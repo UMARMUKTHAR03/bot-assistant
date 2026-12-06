@@ -101,6 +101,30 @@ h1 {
     line-height: 1.55;
 }
 
+.reply-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-top: 0.5rem;
+}
+
+.reply-actions button {
+    padding: 0.25rem 0.55rem;
+    border: 1px solid #92aaa1;
+    background: transparent;
+    color: #176054;
+    font-size: 0.8rem;
+}
+
+.message .speech-status {
+    color: #4b6059;
+    font-size: 0.85rem;
+}
+
+.message .speech-status:empty {
+    margin: 0;
+}
+
 .composer {
     border-top: 1px solid #dce6e1;
 }
@@ -128,7 +152,8 @@ textarea {
     min-width: 0;
     max-height: 8rem;
     padding: 0.55rem 0.75rem;
-    resize: vertical;
+    resize: none;
+    overflow-y: auto;
     color: inherit;
     border: 1px solid #92aaa1;
     background: #fff;
