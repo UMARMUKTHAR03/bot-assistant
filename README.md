@@ -20,6 +20,8 @@ Add `--mock` to the start command to try the chat with simulated replies. Real c
 
 In Chrome or Edge, click **Mic**, allow microphone access if prompted, then speak. Click **Stop** to transcribe. The active input name and level appear while you record. Pauses are fine up to the 60-second recording limit. **Cancel** or Esc discards the recording or pending transcript. Transcripts are appended to the editable draft for review. Audio stays in memory and goes only to the local server and transcription process.
 
+**Live transcript** shows provisional text from the most recent eight seconds. If local preview takes too long, click **Stop** to transcribe the full recording.
+
 On 64-bit Windows, microphone transcription needs these two files. The combined download is **152,030,233 bytes** (about 152 MB).
 
 - The whisper.cpp v1.8.4 CPU ZIP is **4,078,768 bytes**. Extract it so `whisper-cli.exe` and the bundled DLLs are together in the project's `whisper` folder. [whisper-bin-x64.zip](https://github.com/ggml-org/whisper.cpp/releases/download/v1.8.4/whisper-bin-x64.zip)

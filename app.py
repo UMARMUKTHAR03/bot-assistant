@@ -16,8 +16,9 @@ from threading import Lock
 
 from model import DEFAULT_MODEL, MockAdapter, ModelError, OllamaAdapter
 from transcribe import (
-    MAX_AUDIO_BYTES, MAX_SECONDS, MIN_SIGNAL_PEAK, TestTranscriptionAdapter,
-    TranscriptionCancelled, TranscriptionError, WhisperAdapter, validate_audio,
+    MAX_AUDIO_BYTES, MAX_PREVIEW_BYTES, MAX_SECONDS, MIN_SIGNAL_PEAK, PREVIEW_SECONDS,
+    PREVIEW_TIMEOUT, PreviewUnavailable, TestTranscriptionAdapter, TranscriptionCancelled,
+    TranscriptionError, TranscriptionJobs, WhisperAdapter, validate_audio,
 )
 
 
@@ -75,7 +76,7 @@ class Chat:
 class Handler(BaseHTTPRequestHandler):
     def __init__(self, *args, chat, transcriber, **kwargs):
         self.chat = chat
-        self.transcriber = transcriber
+        self.transcription = transcriber
         super().__init__(*args, **kwargs)
 
     def do_GET(self):
@@ -87,7 +88,10 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path == "/api/status":
             self._json(HTTPStatus.OK, self.chat.adapter.status())
         elif self.path == "/api/mic":
-            self._json(HTTPStatus.OK, {**self.transcriber.status(), "maxSeconds": MAX_SECONDS})
+            self._json(HTTPStatus.OK, {
+                **self.transcription.adapter.status(), "maxSeconds": MAX_SECONDS,
+                "previewSeconds": PREVIEW_SECONDS, "previewTimeout": PREVIEW_TIMEOUT,
+            })
         elif self.path == "/api/history":
             try:
                 self._json(HTTPStatus.OK, {"messages": self.chat.history()})
@@ -99,8 +103,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self._is_local():
             return
-        if self.path == "/api/transcribe":
-            self._transcribe()
+        if self.path in ("/api/transcribe", "/api/transcribe/preview"):
+            self._transcribe(preview=self.path.endswith("/preview"))
             return
         if self.path != "/api/chat":
             self._json(HTTPStatus.NOT_FOUND, {"error": "Page not found."})
@@ -139,8 +143,8 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self._json(HTTPStatus.OK, {"messages": messages})
 
-    def _transcribe(self):
-        if not self.transcriber.status()["ready"]:
+    def _transcribe(self, *, preview):
+        if not self.transcription.adapter.status()["ready"]:
             self._json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "Local microphone transcription is not configured."})
             return
         if self.headers.get_content_type() != "audio/wav":
@@ -150,8 +154,10 @@ class Handler(BaseHTTPRequestHandler):
             size = int(self.headers.get("Content-Length", "0"))
         except ValueError:
             size = 0
-        if size > MAX_AUDIO_BYTES:
-            self._json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": "Use a recording of at most 60 seconds."})
+        limit = MAX_PREVIEW_BYTES if preview else MAX_AUDIO_BYTES
+        if size > limit:
+            seconds = PREVIEW_SECONDS if preview else MAX_SECONDS
+            self._json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": f"Use at most {seconds} seconds of audio."})
             return
         try:
             if size <= 44:
@@ -167,19 +173,26 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             if signal["peak"] < MIN_SIGNAL_PEAK:
-                self._json(HTTPStatus.OK, {"outcome": "no-signal", "audio": signal})
-                return
-            text = self.transcriber.transcribe(audio, self._client_disconnected)
-            self._json(HTTPStatus.OK, {
-                "outcome": "transcript" if text else "no-speech", "text": text, "audio": signal,
-            })
-        except (TranscriptionCancelled, ConnectionError):
-            return
+                payload = {"outcome": "no-signal", "audio": signal}
+            else:
+                text = self.transcription.transcribe(audio, self._client_disconnected, preview=preview)
+                payload = {
+                    "outcome": "transcript" if text else "no-speech", "text": text, "audio": signal,
+                }
+        except PreviewUnavailable as exc:
+            payload = {"outcome": str(exc)}
         except TranscriptionError as exc:
-            try:
-                self._json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
-            except ConnectionError:
-                return
+            self._send_transcription(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
+            return
+        except TranscriptionCancelled:
+            return
+        self._send_transcription(HTTPStatus.OK, payload)
+
+    def _send_transcription(self, status, payload):
+        try:
+            self._json(status, payload)
+        except ConnectionError:
+            pass
 
     def _client_disconnected(self):
         try:
@@ -241,7 +254,7 @@ def main():
         TestTranscriptionAdapter() if args.mic_test
         else WhisperAdapter(whisper_exe.resolve(), whisper_model.resolve())
     )
-    handler = partial(Handler, chat=chat, transcriber=transcriber)
+    handler = partial(Handler, chat=chat, transcriber=TranscriptionJobs(transcriber))
     with ThreadingHTTPServer((HOST, args.port), handler) as server:
         print(f"Open http://{HOST}:{server.server_port}/", flush=True)
         try:

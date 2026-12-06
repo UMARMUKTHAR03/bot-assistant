@@ -6,12 +6,16 @@ import wave
 from array import array
 from concurrent.futures import ThreadPoolExecutor
 from math import sqrt
+from threading import Condition
 from time import monotonic
 
 
 SAMPLE_RATE = 16_000
 MAX_SECONDS = 60
 MAX_AUDIO_BYTES = 44 + SAMPLE_RATE * 2 * MAX_SECONDS
+PREVIEW_SECONDS = 8
+PREVIEW_TIMEOUT = 6
+MAX_PREVIEW_BYTES = 44 + SAMPLE_RATE * 2 * PREVIEW_SECONDS
 MIN_SIGNAL_PEAK = 64 / 32768
 TEST_TRANSCRIPT = "This is a simulated transcription."
 
@@ -22,6 +26,61 @@ class TranscriptionError(Exception):
 
 class TranscriptionCancelled(Exception):
     pass
+
+
+class PreviewUnavailable(Exception):
+    pass
+
+
+class TranscriptionJobs:
+    def __init__(self, adapter):
+        self.adapter = adapter
+        self.condition = Condition()
+        self.preview_running = False
+        self.finals = 0
+
+    def transcribe(self, audio, disconnected, *, preview):
+        if preview:
+            return self._preview(audio, disconnected)
+
+        with self.condition:
+            self.finals += 1
+        try:
+            with self.condition:
+                while self.preview_running:
+                    if disconnected():
+                        raise TranscriptionCancelled
+                    self.condition.wait(0.2)
+            return self.adapter.transcribe(audio, disconnected)
+        finally:
+            with self.condition:
+                self.finals -= 1
+
+    def _preview(self, audio, disconnected):
+        with self.condition:
+            if self.preview_running or self.finals:
+                raise PreviewUnavailable("preview-skipped")
+            self.preview_running = True
+        deadline = monotonic() + PREVIEW_TIMEOUT
+
+        def cancelled():
+            with self.condition:
+                return self.finals > 0 or monotonic() >= deadline or disconnected()
+
+        try:
+            text = self.adapter.transcribe(audio, cancelled)
+            if cancelled():
+                raise TranscriptionCancelled
+            return text
+        except TranscriptionCancelled:
+            if disconnected():
+                raise
+            outcome = "preview-slow" if monotonic() >= deadline else "preview-skipped"
+            raise PreviewUnavailable(outcome) from None
+        finally:
+            with self.condition:
+                self.preview_running = False
+                self.condition.notify_all()
 
 
 def validate_audio(audio):

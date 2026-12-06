@@ -6,7 +6,11 @@ const micStatus = document.querySelector("#mic-status");
 const micInput = document.querySelector("#mic-input");
 const micDevice = document.querySelector("#mic-device");
 const micLevel = document.querySelector("#mic-level");
+const liveTranscript = document.querySelector("#live-transcript");
+const liveText = document.querySelector("#live-transcript-text");
+const liveStatus = document.querySelector("#live-transcript-status");
 const MIC_SAMPLE_RATE = 16_000;
+const PREVIEW_INTERVAL_FRAMES = 2.5 * MIC_SAMPLE_RATE;
 const micSupported = Boolean(navigator.mediaDevices?.getUserMedia && window.AudioContext && window.AudioWorkletNode);
 let micConfig;
 let capture = null;
@@ -39,6 +43,13 @@ function releaseMic(session) {
     session.stream = session.node = session.context = null;
 }
 
+function clearPreview(session) {
+    session.preview?.abort();
+    liveTranscript.hidden = true;
+    liveText.textContent = "";
+    liveStatus.textContent = "";
+}
+
 function cancelMic(message = "Microphone input canceled.") {
     if (!capture) {
         return;
@@ -46,6 +57,7 @@ function cancelMic(message = "Microphone input canceled.") {
     const session = capture;
     setCapture(null);
     session.abort.abort();
+    clearPreview(session);
     releaseMic(session);
     session.chunks = [];
     showMicStatus(message);
@@ -64,6 +76,7 @@ async function startMic() {
     const session = {
         phase: "starting", abort: new AbortController(), chunks: [], frames: 0,
         meterPeak: 0, meterUpdated: performance.now(),
+        preview: null, previewDisabled: false, nextPreviewFrame: PREVIEW_INTERVAL_FRAMES,
     };
     setCapture(session);
     micInput.hidden = true;
@@ -111,6 +124,8 @@ async function startMic() {
             }
             if (session.frames === limit) {
                 finishMic(session);
+            } else if (!session.preview && !session.previewDisabled && session.frames >= session.nextPreviewFrame) {
+                updatePreview(session);
             }
         };
         const source = context.createMediaStreamSource(session.stream);
@@ -120,7 +135,9 @@ async function startMic() {
                 cancelMic("Microphone disconnected. Try again when it is available.");
             }
         });
-        showMicStatus(`Recording… Click Stop when finished. Limit ${micConfig.maxSeconds} seconds.`);
+        liveStatus.textContent = "Listening for speech…";
+        liveTranscript.hidden = false;
+        showMicStatus(`Listening… Click Stop when finished. Limit ${micConfig.maxSeconds} seconds.`);
     } catch (error) {
         if (capture !== session) {
             return;
@@ -134,7 +151,7 @@ async function startMic() {
     }
 }
 
-function encodeWav(chunks, frames) {
+function encodeWav(session, frames = session.frames) {
     const data = new DataView(new ArrayBuffer(44 + frames * 2));
     for (const [offset, text] of [[0, "RIFF"], [8, "WAVEfmt "], [36, "data"]]) {
         for (let i = 0; i < text.length; i++) {
@@ -151,14 +168,57 @@ function encodeWav(chunks, frames) {
     data.setUint16(34, 16, true);
     data.setUint32(40, frames * 2, true);
     let offset = 44;
-    for (const chunk of chunks) {
-        for (const sample of chunk) {
+    let skip = session.frames - frames;
+    for (const chunk of session.chunks) {
+        if (skip >= chunk.length) {
+            skip -= chunk.length;
+            continue;
+        }
+        for (const sample of skip ? chunk.subarray(skip) : chunk) {
             const value = Math.max(-1, Math.min(1, sample));
             data.setInt16(offset, value < 0 ? value * 32768 : value * 32767, true);
             offset += 2;
         }
+        skip = 0;
     }
     return data.buffer;
+}
+
+async function updatePreview(session) {
+    const controller = new AbortController();
+    session.preview = controller;
+    session.nextPreviewFrame = session.frames + PREVIEW_INTERVAL_FRAMES;
+    const timeout = setTimeout(() => controller.abort(), (micConfig.previewTimeout + 1) * 1000);
+    const current = () => capture === session && session.phase === "recording";
+    try {
+        const frames = Math.min(session.frames, micConfig.previewSeconds * MIC_SAMPLE_RATE);
+        const { outcome, text } = await request("/api/transcribe/preview", {
+            method: "POST",
+            headers: { "Content-Type": "audio/wav" },
+            body: encodeWav(session, frames),
+            signal: controller.signal,
+        });
+        if (!current()) {
+            return;
+        }
+        if (outcome === "preview-slow" || controller.signal.aborted) {
+            session.previewDisabled = true;
+            liveStatus.textContent = "Live preview is too slow. Click Stop for the full transcript.";
+        } else if (outcome === "transcript") {
+            liveText.textContent = text;
+            liveStatus.textContent = "";
+        }
+    } catch {
+        if (current()) {
+            session.previewDisabled = true;
+            liveStatus.textContent = controller.signal.aborted
+                ? "Live preview is too slow. Click Stop for the full transcript."
+                : "Live preview is unavailable. Click Stop to transcribe.";
+        }
+    } finally {
+        clearTimeout(timeout);
+        session.preview = null;
+    }
 }
 
 async function finishMic(session) {
@@ -167,10 +227,11 @@ async function finishMic(session) {
         return;
     }
     session.phase = "transcribing";
+    clearPreview(session);
     releaseMic(session);
     showMicStatus("Transcribing…");
     try {
-        const body = encodeWav(session.chunks, session.frames);
+        const body = encodeWav(session);
         session.chunks = [];
         const { outcome, text, audio } = await request("/api/transcribe", {
             method: "POST",
