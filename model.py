@@ -5,7 +5,7 @@ from contextlib import closing
 from http.client import HTTPConnection, HTTPException
 
 
-DEFAULT_MODEL = "qwen2.5:3b"
+DEFAULT_MODEL = "qwen3:1.7b"
 OLLAMA_DOWNLOAD = "https://ollama.com/download/windows"
 SYSTEM_MESSAGE = {
     "role": "system",
