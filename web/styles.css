@@ -108,7 +108,8 @@ h1 {
     margin-top: 0.5rem;
 }
 
-.reply-actions button {
+.reply-actions button,
+.mic-feedback button {
     padding: 0.25rem 0.55rem;
     border: 1px solid #92aaa1;
     background: transparent;
@@ -139,6 +140,17 @@ h1 {
     display: flex;
     align-items: stretch;
     gap: 0.65rem;
+}
+
+.mic-feedback {
+    display: flex;
+    align-items: baseline;
+    gap: 0.65rem;
+}
+
+#mic-level {
+    width: 5rem;
+    flex: none;
 }
 
 textarea,

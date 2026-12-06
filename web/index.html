@@ -7,6 +7,7 @@
     <title>Local Assistant</title>
     <link rel="stylesheet" href="/styles.css">
     <script src="/chat.js" defer></script>
+    <script src="/mic.js" defer></script>
 </head>
 <body>
     <main class="chat">
@@ -25,9 +26,18 @@
             <label for="message">Message</label>
             <div class="composer-row">
                 <textarea id="message" name="message" rows="2" maxlength="8000" required disabled></textarea>
+                <button id="mic" type="button" aria-describedby="mic-status" disabled>Mic</button>
                 <button id="send" type="submit" disabled>Send</button>
             </div>
             <p id="turn-status" class="turn-status" role="status"></p>
+            <div class="mic-feedback">
+                <p id="mic-status" class="turn-status" role="status">Checking local microphone setup…</p>
+                <button id="mic-cancel" type="button" hidden>Cancel</button>
+            </div>
+            <div id="mic-input" class="mic-feedback turn-status" hidden>
+                <span id="mic-device"></span>
+                <meter id="mic-level" min="0" max="1" value="0" aria-label="Microphone input level" hidden></meter>
+            </div>
         </form>
     </main>
 </body>

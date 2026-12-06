@@ -2,15 +2,23 @@
 
 import argparse
 import json
+import shutil
+import socket
 import sqlite3
+import wave
 from contextlib import closing
 from functools import partial
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from select import select
 from threading import Lock
 
 from model import DEFAULT_MODEL, MockAdapter, ModelError, OllamaAdapter
+from transcribe import (
+    MAX_AUDIO_BYTES, MAX_SECONDS, MIN_SIGNAL_PEAK, TestTranscriptionAdapter,
+    TranscriptionCancelled, TranscriptionError, WhisperAdapter, validate_audio,
+)
 
 
 ROOT = Path(__file__).resolve().parent
@@ -21,6 +29,8 @@ STATIC_ROUTES = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/styles.css": ("styles.css", "text/css; charset=utf-8"),
     "/chat.js": ("chat.js", "text/javascript; charset=utf-8"),
+    "/mic.js": ("mic.js", "text/javascript; charset=utf-8"),
+    "/mic-capture.js": ("mic-capture.js", "text/javascript; charset=utf-8"),
 }
 
 
@@ -63,8 +73,9 @@ class Chat:
 
 
 class Handler(BaseHTTPRequestHandler):
-    def __init__(self, *args, chat, **kwargs):
+    def __init__(self, *args, chat, transcriber, **kwargs):
         self.chat = chat
+        self.transcriber = transcriber
         super().__init__(*args, **kwargs)
 
     def do_GET(self):
@@ -75,6 +86,8 @@ class Handler(BaseHTTPRequestHandler):
             self._send(HTTPStatus.OK, (ROOT / "web" / filename).read_bytes(), content_type)
         elif self.path == "/api/status":
             self._json(HTTPStatus.OK, self.chat.adapter.status())
+        elif self.path == "/api/mic":
+            self._json(HTTPStatus.OK, {**self.transcriber.status(), "maxSeconds": MAX_SECONDS})
         elif self.path == "/api/history":
             try:
                 self._json(HTTPStatus.OK, {"messages": self.chat.history()})
@@ -85,6 +98,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         if not self._is_local():
+            return
+        if self.path == "/api/transcribe":
+            self._transcribe()
             return
         if self.path != "/api/chat":
             self._json(HTTPStatus.NOT_FOUND, {"error": "Page not found."})
@@ -123,6 +139,55 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self._json(HTTPStatus.OK, {"messages": messages})
 
+    def _transcribe(self):
+        if not self.transcriber.status()["ready"]:
+            self._json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "Local microphone transcription is not configured."})
+            return
+        if self.headers.get_content_type() != "audio/wav":
+            self._json(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, {"error": "Expected microphone audio in WAV format."})
+            return
+        try:
+            size = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            size = 0
+        if size > MAX_AUDIO_BYTES:
+            self._json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": "Use a recording of at most 60 seconds."})
+            return
+        try:
+            if size <= 44:
+                raise ValueError
+            audio = self.rfile.read(size)
+            if len(audio) != size:
+                return
+            signal = validate_audio(audio)
+        except ConnectionError:
+            return
+        except (EOFError, ValueError, wave.Error):
+            self._json(HTTPStatus.BAD_REQUEST, {"error": "Invalid microphone WAV. Expected 16 kHz, 16-bit mono PCM."})
+            return
+        try:
+            if signal["peak"] < MIN_SIGNAL_PEAK:
+                self._json(HTTPStatus.OK, {"outcome": "no-signal", "audio": signal})
+                return
+            text = self.transcriber.transcribe(audio, self._client_disconnected)
+            self._json(HTTPStatus.OK, {
+                "outcome": "transcript" if text else "no-speech", "text": text, "audio": signal,
+            })
+        except (TranscriptionCancelled, ConnectionError):
+            return
+        except TranscriptionError as exc:
+            try:
+                self._json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
+            except ConnectionError:
+                return
+
+    def _client_disconnected(self):
+        try:
+            readable, _, _ = select([self.connection], [], [], 0)
+            return bool(readable) and not self.connection.recv(1, socket.MSG_PEEK)
+        except OSError:
+            return True
+
     def _is_local(self):
         port = self.server.server_port
         host = HOST if port == 80 else f"{HOST}:{port}"
@@ -145,6 +210,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Permissions-Policy", "microphone=(self)")
         self.send_header(
             "Content-Security-Policy",
             "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
@@ -159,6 +225,9 @@ def main():
     parser.add_argument("--model", default=DEFAULT_MODEL, help="Ollama model tag.")
     parser.add_argument("--port", type=int, default=8000, help="Local HTTP port (0 for a free port).")
     parser.add_argument("--database", type=Path, help="Override the SQLite database path.")
+    parser.add_argument("--mic-test", action="store_true", help="Return a simulated microphone transcript.")
+    parser.add_argument("--whisper-exe", type=Path, help="Local whisper-cli.exe path.")
+    parser.add_argument("--whisper-model", type=Path, help="Local multilingual whisper.cpp model path.")
     args = parser.parse_args()
 
     if not 0 <= args.port <= 65535:
@@ -166,7 +235,14 @@ def main():
     database_name = "assistant-mock.sqlite3" if args.mock else "assistant.sqlite3"
     adapter = MockAdapter() if args.mock else OllamaAdapter(args.model)
     chat = Chat(args.database or ROOT / database_name, adapter)
-    with ThreadingHTTPServer((HOST, args.port), partial(Handler, chat=chat)) as server:
+    whisper_exe = args.whisper_exe or Path(shutil.which("whisper-cli") or ROOT / "whisper" / "whisper-cli.exe")
+    whisper_model = args.whisper_model or ROOT / "models" / "ggml-base.bin"
+    transcriber = (
+        TestTranscriptionAdapter() if args.mic_test
+        else WhisperAdapter(whisper_exe.resolve(), whisper_model.resolve())
+    )
+    handler = partial(Handler, chat=chat, transcriber=transcriber)
+    with ThreadingHTTPServer((HOST, args.port), handler) as server:
         print(f"Open http://{HOST}:{server.server_port}/", flush=True)
         try:
             server.serve_forever()
