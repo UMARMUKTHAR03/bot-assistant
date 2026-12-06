@@ -1,0 +1,172 @@
+:root {
+    color-scheme: light;
+    font-family: Inter, system-ui, sans-serif;
+    color: #182c28;
+    background: #edf2ef;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    padding: clamp(0.75rem, 4vw, 2.5rem);
+}
+
+.chat {
+    display: grid;
+    grid-template-rows: auto minmax(12rem, 1fr) auto;
+    max-width: 48rem;
+    height: calc(100dvh - clamp(1.5rem, 8vw, 5rem));
+    min-height: 27rem;
+    margin: auto;
+    overflow: hidden;
+    background: #fff;
+    border: 1px solid #cddad4;
+    border-radius: 1rem;
+}
+
+.chat-header,
+.conversation,
+.composer {
+    padding: 1.25rem clamp(1rem, 4vw, 2rem);
+}
+
+.chat-header {
+    border-bottom: 1px solid #dce6e1;
+}
+
+h1 {
+    margin: 0;
+    font-size: clamp(1.45rem, 4vw, 1.85rem);
+    letter-spacing: -0.035em;
+}
+
+.model-status {
+    margin: 0.4rem 0 0;
+    color: #4b6059;
+    line-height: 1.5;
+}
+
+.chat-header a {
+    display: inline-block;
+    margin-top: 0.4rem;
+    color: #176054;
+    text-underline-offset: 0.2em;
+}
+
+[hidden] {
+    display: none !important;
+}
+
+.conversation {
+    overflow-y: auto;
+}
+
+.empty {
+    margin: 0;
+    color: #4b6059;
+}
+
+#messages {
+    display: grid;
+    gap: 1rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.message {
+    width: fit-content;
+    max-width: 92%;
+    padding: 0.75rem 1rem;
+    border-radius: 0.8rem;
+    background: #f0f4f2;
+    overflow-wrap: anywhere;
+}
+
+.message.user {
+    justify-self: end;
+    background: #dcefe7;
+}
+
+.message strong {
+    font-size: 0.85rem;
+}
+
+.message p {
+    margin: 0.25rem 0 0;
+    white-space: pre-wrap;
+    line-height: 1.55;
+}
+
+.composer {
+    border-top: 1px solid #dce6e1;
+}
+
+.composer label {
+    display: block;
+    margin-bottom: 0.4rem;
+    font-weight: 600;
+}
+
+.composer-row {
+    display: flex;
+    align-items: stretch;
+    gap: 0.65rem;
+}
+
+textarea,
+button {
+    font: inherit;
+    border-radius: 0.55rem;
+}
+
+textarea {
+    flex: 1;
+    min-width: 0;
+    max-height: 8rem;
+    padding: 0.55rem 0.75rem;
+    resize: vertical;
+    color: inherit;
+    border: 1px solid #92aaa1;
+    background: #fff;
+}
+
+button {
+    padding: 0.55rem 1rem;
+    border: 0;
+    color: #fff;
+    background: #176054;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+button:disabled {
+    background: #596c65;
+    cursor: default;
+}
+
+textarea:disabled {
+    background: #f5f7f6;
+}
+
+:focus-visible {
+    outline: 2px solid #176054;
+    outline-offset: 3px;
+}
+
+.turn-status {
+    margin: 0.5rem 0 0;
+    color: #4b6059;
+    font-size: 0.9rem;
+}
+
+.turn-status:empty {
+    margin: 0;
+}
+
+.turn-status.error {
+    color: #902d24;
+}
