@@ -1,10 +1,10 @@
 # Local Assistant
 
-A Windows-first browser chat with local SQLite history. Python 3.13 is the only runtime dependency for mock mode. Real replies use Ollama on this PC.
+A Windows-first browser chat with local SQLite history. Real replies use local Ollama (`qwen3:1.7b` by default) and local `whisper.cpp` on this PC.
 
 ## Start
 
-Run this command from the project folder in PowerShell.
+Run this command from the project folder in PowerShell:
 
 ```powershell
 python app.py
@@ -12,21 +12,29 @@ python app.py
 
 Open [http://127.0.0.1:8000/](http://127.0.0.1:8000/). Press Ctrl+C in PowerShell to stop.
 
-With Ollama running, the app automatically uses the installed `qwen3:1.7b` model. On a fresh setup, install and start [Ollama for Windows](https://ollama.com/download/windows). If the model is missing, run `ollama pull qwen3:1.7b` in PowerShell and reload the page. To use a different installed chat model, add `--model` followed by the tag from `ollama list` to the start command.
+With Ollama running, the app warms up and uses `qwen3:1.7b` by default. On a fresh setup, install and start [Ollama for Windows](https://ollama.com/download/windows) and run `ollama pull qwen3:1.7b` if needed. Pass `--model` to use another installed Ollama chat model, or `--mock` to use simulated replies in `assistant-mock.sqlite3` instead of `assistant.sqlite3`.
 
-Add `--mock` to the start command to try the chat with simulated replies. Real chats are stored in `assistant.sqlite3`. Mock chats are stored separately in `assistant-mock.sqlite3`. Each mode reloads its chat history on restart.
+## Composer, Dictation & Calls
 
-## Microphone
+- **Composer**: Single row with **+ → Attach files**, an auto-expanding text box (10+ visible lines before scrolling, bounded to viewport space on mobile), **Dictate** mic button, and **Send / Stop**. Click **Stop** while Sending/Thinking to abort pending generation cleanly. Each sent message supports **Copy**, and user messages support inline **Edit** and explicit **Resubmit** without altering unrelated history.
+- **Dictation**: Clicking the composer mic shows a live audio waveform inside the same composer with compact **Cancel (×)** and **Confirm (✓)** icon buttons. Long dictation sessions stream bounded <=25-second audio chunks to `/api/transcribe` so browser memory stays bounded without a 1-minute UX cutoff, appending the editable draft without losing prior text.
+- **Calls**: On desktop, **Call** opens a compact active call card (avatar, name, timer, **Mute**, **End Call**) separate from **Profile** (**Call**, **Slack** status modal, **Browser**, **Recent activity**), while typed chat remains usable. On mobile, calls open full-screen with **Minimize**, system **Audio**, **Mute**, **End**, and a top minimized bar that restores the active call and timer. **End Call** immediately stops audio. Voice turns stay out of typed chat; completed voice exchanges generate a factual **Call ended** recap saved in SQLite. If the browser has no local TTS voice for the reply's language, the call card explains briefly and displays the text rather than speaking in the wrong language.
 
-In Chrome or Edge, click **Mic**, allow microphone access if prompted, then speak. Click **Stop** to transcribe. The active input name and level appear while you record. Pauses are fine up to the 60-second recording limit. **Cancel** or Esc discards the recording or pending transcript. Transcripts are appended to the editable draft for review. Audio stays in memory and goes only to the local server and transcription process.
+## Attachments
 
-**Live transcript** shows provisional text from the most recent eight seconds. If local preview takes too long, click **Stop** to transcribe the full recording.
+Open **+ → Attach files** to attach up to 5 files (up to 25 MiB each) with removable file chips. Extraction runs locally on your PC:
 
-On 64-bit Windows, microphone transcription needs these two files. The combined download is **152,030,233 bytes** (about 152 MB).
+- **Text & code**: `.txt`, `.md`, `.markdown`, `.csv`, `.tsv`, `.json`, `.log`, `.yaml`, `.yml`, `.xml`, `.html`, `.htm`
+- **Documents**: `.pdf` (`pypdf`, selectable text; scanned image-only PDFs report an explicit error), `.docx` (`python-docx`), `.xlsx` (`openpyxl`), `.pptx` (`python-pptx`)
+- **Images**: `.png`, `.jpg`, `.jpeg`, `.webp`, `.bmp`, `.gif` (Pillow validation + local Windows OCR via `Windows.Media.Ocr`; images without text note that no local vision model is installed)
+- **Audio & Video**: `.wav`, `.mp3`, `.m4a`, `.ogg`, `.flac`, `.aac`, `.wma`, `.mp4`, `.mov`, `.avi`, `.mkv`, `.webm` (local audio extraction via Windows `MediaTranscoder` + `whisper-cli.exe` speech transcription, plus OpenCV keyframe sampling + Windows OCR for video)
 
-- The whisper.cpp v1.8.4 CPU ZIP is **4,078,768 bytes**. Extract it so `whisper-cli.exe` and the bundled DLLs are together in the project's `whisper` folder. [whisper-bin-x64.zip](https://github.com/ggml-org/whisper.cpp/releases/download/v1.8.4/whisper-bin-x64.zip)
-- The multilingual base model is **147,951,465 bytes**. Save it as `models/ggml-base.bin` in the project. [ggml-base.bin](https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin)
+## Setup & Tests
 
-Restart the app with the normal start command. If the files are elsewhere, pass their paths with `--whisper-exe` and `--whisper-model`. The adapter detects the spoken language and transcribes it in that language.
+On 64-bit Windows, microphone transcription uses `whisper/whisper-cli.exe` (v1.8.4) and `models/ggml-base.bin`. Add `--mic-test` for simulated microphone transcripts.
 
-Add `--mic-test` to the start command to exercise the microphone flow with a clearly labeled simulated transcript. It uses the browser's microphone without requiring whisper.cpp or a model.
+Run the unit test suite:
+
+```powershell
+python -m unittest discover -s tests -v
+```

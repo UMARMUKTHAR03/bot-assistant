@@ -2,19 +2,46 @@
 
 import argparse
 import json
+import logging
+import mimetypes
+import os
+import re
 import shutil
 import socket
 import sqlite3
 import wave
 from contextlib import closing
+from datetime import datetime, timezone
 from functools import partial
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from select import select
-from threading import Lock
+from threading import Event, Lock, Thread
+from time import perf_counter
+from urllib.parse import parse_qs, quote, unquote
+from uuid import uuid4
 
-from model import DEFAULT_MODEL, MockAdapter, ModelError, OllamaAdapter
+from assistant_state import AssistantState, AssistantUnavailable, call_uuid, record_activity
+from attachments import (
+    IMAGE_EXTENSIONS, AttachmentError, MAX_ATTACHMENTS, MAX_TOTAL_ATTACHMENT_BYTES,
+    MAX_UPLOAD_BYTES, extract_attachment, validate_filename,
+)
+from avatar import MAX_AVATAR_REQUEST
+from browser_agent import DotBrowserManager
+from connectors import plugin_catalog, send_slack_message
+from files_gen import (
+    FileGenerationBlocked, FileGenerationError, build_audio_from_text,
+    build_docx_from_text, build_generated_image, build_pdf_from_text, convert_image_to_pdf,
+    convert_pdf_to_images, detect_file_action,
+)
+from model import (
+    DEFAULT_MODEL, HybridRouterAdapter, MockAdapter, ModelError, OllamaAdapter,
+    ReplyCancelled, VoiceTurnCancelled, detect_auto_memory,
+)
+from research import find_sources, research_unavailable, topic_for
+from scheduler import DotScheduler
+from tts_engine import synthesize_speech, tts_capabilities
 from transcribe import (
     MAX_AUDIO_BYTES, MAX_PREVIEW_BYTES, MAX_SECONDS, MIN_SIGNAL_PEAK, PREVIEW_SECONDS,
     PREVIEW_TIMEOUT, PreviewUnavailable, TestTranscriptionAdapter, TranscriptionCancelled,
@@ -24,15 +51,54 @@ from transcribe import (
 
 ROOT = Path(__file__).resolve().parent
 HOST = "127.0.0.1"
-MAX_MESSAGE_LENGTH = 8_000
-MAX_REQUEST_BYTES = 64 * 1024
+MAX_MESSAGE_LENGTH = 20_000
+MAX_REQUEST_BYTES = 256 * 1024
+MAX_ATTACHMENT_BYTES = MAX_TOTAL_ATTACHMENT_BYTES
+logger = logging.getLogger(__name__)
 STATIC_ROUTES = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/styles.css": ("styles.css", "text/css; charset=utf-8"),
     "/chat.js": ("chat.js", "text/javascript; charset=utf-8"),
     "/mic.js": ("mic.js", "text/javascript; charset=utf-8"),
+    "/call.js": ("call.js", "text/javascript; charset=utf-8"),
+    "/profile.js": ("profile.js", "text/javascript; charset=utf-8"),
+    "/memory.js": ("memory.js", "text/javascript; charset=utf-8"),
     "/mic-capture.js": ("mic-capture.js", "text/javascript; charset=utf-8"),
 }
+
+
+ALLOWED_REACTIONS = ("👍", "❤️", "😂", "🎉", "🤔")
+MAX_STORED_BLOBS = 50
+
+
+def read_attachments(value):
+    if not isinstance(value, list) or len(value) > MAX_ATTACHMENTS:
+        raise ValueError(f"Attach up to {MAX_ATTACHMENTS} files.")
+    attachments = []
+    total = 0
+    for item in value:
+        if not isinstance(item, dict):
+            raise ValueError("Invalid attachment.")
+        name, content = item.get("name"), item.get("content")
+        try:
+            name = validate_filename(name)
+        except AttachmentError as exc:
+            raise ValueError(str(exc)) from exc
+        if not isinstance(content, str) or any(
+            (ord(char) < 32 and char not in "\t\n\r") or 127 <= ord(char) <= 159 for char in content
+        ):
+            raise ValueError("Attachments must contain readable UTF-8 text.")
+        try:
+            total += len(content.encode("utf-8"))
+        except UnicodeError as exc:
+            raise ValueError("Attachments must contain readable UTF-8 text.") from exc
+        if total > MAX_ATTACHMENT_BYTES:
+            raise ValueError("Extracted attachment text is too large.")
+        entry = {"name": name, "content": content}
+        if "blobId" in item and item["blobId"] is not None:
+            entry["blobId"] = call_uuid(item["blobId"])
+        attachments.append(entry)
+    return attachments
 
 
 class Chat:
@@ -40,6 +106,7 @@ class Chat:
         self.database = database
         self.adapter = adapter
         self.turn_lock = Lock()
+        self.recap_ready = Event()
         with closing(sqlite3.connect(database)) as connection, connection:
             connection.execute(
                 """
@@ -50,27 +117,555 @@ class Chat:
                 )
                 """
             )
+            columns = {row[1] for row in connection.execute("PRAGMA table_info(messages)")}
+            if "attachments" not in columns:
+                connection.execute("ALTER TABLE messages ADD COLUMN attachments TEXT NOT NULL DEFAULT '[]'")
+            if "voice_session" not in columns:
+                connection.execute("ALTER TABLE messages ADD COLUMN voice_session TEXT")
+            if "voice_turn" not in columns:
+                connection.execute("ALTER TABLE messages ADD COLUMN voice_turn TEXT")
+            if "sources" not in columns:
+                connection.execute("ALTER TABLE messages ADD COLUMN sources TEXT NOT NULL DEFAULT '[]'")
+            if "client_turn" not in columns:
+                connection.execute("ALTER TABLE messages ADD COLUMN client_turn TEXT")
+            if "reactions" not in columns:
+                connection.execute("ALTER TABLE messages ADD COLUMN reactions TEXT NOT NULL DEFAULT '[]'")
+            if "files" not in columns:
+                connection.execute("ALTER TABLE messages ADD COLUMN files TEXT NOT NULL DEFAULT '[]'")
+            if "thread_id" not in columns:
+                connection.execute("ALTER TABLE messages ADD COLUMN thread_id TEXT NOT NULL DEFAULT 'dot'")
+            if "created_at" not in columns:
+                connection.execute("ALTER TABLE messages ADD COLUMN created_at TEXT")
+            if "active_version" not in columns:
+                connection.execute("ALTER TABLE messages ADD COLUMN active_version INTEGER NOT NULL DEFAULT 1")
+            connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS message_versions (
+                    id INTEGER PRIMARY KEY,
+                    root_user_id INTEGER NOT NULL,
+                    thread_id TEXT NOT NULL,
+                    user_content TEXT NOT NULL,
+                    assistant_content TEXT NOT NULL,
+                    sources TEXT NOT NULL DEFAULT '[]',
+                    files TEXT NOT NULL DEFAULT '[]',
+                    created_at TEXT NOT NULL
+                )
+                """
+            )
+            connection.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS client_turn_role ON messages(client_turn, role) "
+                "WHERE client_turn IS NOT NULL"
+            )
+            connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS attachment_blobs (
+                    id TEXT PRIMARY KEY,
+                    filename TEXT NOT NULL,
+                    mime_type TEXT NOT NULL,
+                    data BLOB NOT NULL,
+                    created_at TEXT NOT NULL
+                )
+                """
+            )
+            connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS generated_files (
+                    id TEXT PRIMARY KEY,
+                    filename TEXT NOT NULL,
+                    mime_type TEXT NOT NULL,
+                    size_bytes INTEGER NOT NULL,
+                    data BLOB NOT NULL,
+                    created_at TEXT NOT NULL
+                )
+                """
+            )
+        self.state = AssistantState(database)
+        self.browser = DotBrowserManager()
+        self.scheduler = DotScheduler(database, self.state, on_due=self._on_scheduled_due)
 
-    def history(self):
+    def _on_scheduled_due(self, task_id, title, prompt):
+        body = f"**Scheduled Reminder: {title}**\n\n{prompt}"
+        now = datetime.now(timezone.utc).isoformat()
+        with self.state.lock, closing(sqlite3.connect(self.database)) as conn, conn:
+            conn.execute(
+                """INSERT INTO messages
+                   (role, content, attachments, voice_session, voice_turn, sources, client_turn, files, thread_id, created_at)
+                   VALUES ('assistant', ?, '[]', NULL, NULL, '[]', NULL, '[]', 'dot', ?)""",
+                (body, now),
+            )
+            self.state.touch_conversation(conn, "dot")
+            record_activity(conn, f"Reminder triggered: {title}", now)
+
+    def start_recaps(self):
+        Thread(target=self._run_recaps, daemon=True, name="call-recaps").start()
+        self.recap_ready.set()
+
+    def _run_recaps(self):
+        while True:
+            self.recap_ready.wait()
+            self.recap_ready.clear()
+            try:
+                while job := self.state.next_call_recap():
+                    session, turns, exchanges = job
+                    recap = None
+                    if exchanges:
+                        # Wait for any foreground turn already underway, without holding
+                        # its lock during the separate Ollama request.
+                        with self.turn_lock:
+                            pass
+                        try:
+                            recap = self.adapter.call_recap(exchanges)
+                        except ModelError:
+                            logger.warning("Local call recap could not be generated.")
+                    self.state.finish_call_recap(session, turns, recap)
+            except sqlite3.Error:
+                logger.warning("Could not process pending call recaps.")
+
+    def history(self, thread_id="dot"):
         with closing(sqlite3.connect(self.database)) as connection:
-            return [
-                {"role": role, "content": content}
-                for role, content in connection.execute(
-                    "SELECT role, content FROM messages ORDER BY id"
-                )
-            ]
+            return self._messages(connection, thread_id=thread_id)
 
-    def turn(self, content):
-        user = {"role": "user", "content": content}
-        with self.turn_lock:
-            history = self.history()
-            assistant = {"role": "assistant", "content": self.adapter.reply([*history, user])}
-            with closing(sqlite3.connect(self.database)) as connection, connection:
-                connection.executemany(
-                    "INSERT INTO messages (role, content) VALUES (:role, :content)",
-                    (user, assistant),
+    @staticmethod
+    def _messages(connection, *, context_after=None, context_before=None, voice_session=None, thread_id="dot"):
+        clauses = ["id > ?", "thread_id = ?", "(voice_session IS NULL OR voice_session = ?)"]
+        params = [context_after or 0, thread_id or "dot", voice_session]
+        if context_before is not None:
+            clauses.append("id < ?")
+            params.append(context_before)
+        rows = connection.execute(
+            f"""SELECT id, role, content, attachments, sources, client_turn, reactions, files, created_at, active_version
+                FROM messages WHERE {' AND '.join(clauses)} ORDER BY id""",
+            tuple(params),
+        )
+        version_counts = {}
+        if context_after is None:
+            for uid, cnt in connection.execute(
+                "SELECT root_user_id, COUNT(*) FROM message_versions WHERE thread_id = ? GROUP BY root_user_id",
+                (thread_id or "dot",),
+            ):
+                version_counts[uid] = cnt
+        messages = []
+        for row_id, role, content, encoded, source_json, client_turn, react_json, files_json, created_at, active_version in rows:
+            message = {"role": role, "content": content}
+            if context_after is None:
+                message["id"] = row_id
+                if created_at:
+                    message["createdAt"] = created_at
+                if role == "user" and row_id in version_counts:
+                    message["versionCount"] = version_counts[row_id]
+                    message["activeVersion"] = active_version or 1
+            files = json.loads(encoded)
+            if files:
+                message["attachments"] = files if context_after is not None else [
+                    {"name": item["name"]} for item in files
+                ]
+            if context_after is None and (sources := json.loads(source_json)):
+                message["sources"] = sources
+            if context_after is None and role == "user" and client_turn is not None:
+                message["requestId"] = client_turn
+            if context_after is None and (reactions := json.loads(react_json)):
+                message["reactions"] = reactions
+            if context_after is None and (generated := json.loads(files_json)):
+                message["files"] = generated
+            messages.append(message)
+        return messages
+
+    def save_blob(self, filename, raw):
+        blob_id = str(uuid4())
+        mime_type = mimetypes.guess_type(filename)[0] or "application/octet-stream"
+        now = datetime.now(timezone.utc).isoformat()
+        with self.state.lock, closing(sqlite3.connect(self.database)) as connection, connection:
+            connection.execute(
+                "INSERT INTO attachment_blobs (id, filename, mime_type, data, created_at) VALUES (?, ?, ?, ?, ?)",
+                (blob_id, filename, mime_type, raw, now),
+            )
+            connection.execute(
+                """DELETE FROM attachment_blobs WHERE id NOT IN (
+                       SELECT id FROM attachment_blobs ORDER BY created_at DESC LIMIT ?
+                   )""",
+                (MAX_STORED_BLOBS,),
+            )
+        return blob_id
+
+    def get_generated_file(self, file_id):
+        file_id = call_uuid(file_id)
+        with self.state.lock, closing(sqlite3.connect(self.database)) as connection:
+            return connection.execute(
+                "SELECT filename, mime_type, data FROM generated_files WHERE id = ?",
+                (file_id,),
+            ).fetchone()
+
+    def toggle_reaction(self, message_id, emoji):
+        if type(message_id) is not int or message_id <= 0:
+            raise ValueError("Invalid message ID.")
+        if emoji not in ALLOWED_REACTIONS:
+            raise ValueError("Unsupported reaction emoji.")
+        with self.state.lock, closing(sqlite3.connect(self.database)) as connection, connection:
+            row = connection.execute(
+                "SELECT reactions FROM messages WHERE id = ? AND voice_session IS NULL",
+                (message_id,),
+            ).fetchone()
+            if row is None:
+                raise ValueError("Message not found.")
+            reactions = json.loads(row[0])
+            if emoji in reactions:
+                reactions = [item for item in reactions if item != emoji]
+            else:
+                reactions.append(emoji)
+            connection.execute(
+                "UPDATE messages SET reactions = ? WHERE id = ?",
+                (json.dumps(reactions), message_id),
+            )
+            return reactions
+
+    def switch_message_version(self, message_id, version):
+        if type(message_id) is not int or message_id <= 0 or type(version) is not int or version <= 0:
+            raise ValueError("Invalid message version request.")
+        with self.state.lock, closing(sqlite3.connect(self.database)) as connection, connection:
+            user_row = connection.execute(
+                "SELECT thread_id FROM messages WHERE id = ? AND role = 'user' AND voice_session IS NULL",
+                (message_id,),
+            ).fetchone()
+            if user_row is None:
+                raise ValueError("Message not found.")
+            thread_id = user_row[0]
+            versions = connection.execute(
+                """SELECT user_content, assistant_content, sources, files, created_at
+                   FROM message_versions WHERE root_user_id = ? ORDER BY id ASC""",
+                (message_id,),
+            ).fetchall()
+            if not versions or version > len(versions):
+                raise ValueError("Requested version does not exist.")
+            u_text, a_text, src_json, files_json, ts = versions[version - 1]
+            connection.execute(
+                "UPDATE messages SET content = ?, active_version = ? WHERE id = ?",
+                (u_text, version, message_id),
+            )
+            paired = connection.execute(
+                """SELECT id FROM messages
+                   WHERE id > ? AND thread_id = ? AND voice_session IS NULL AND role = 'assistant'
+                   ORDER BY id ASC LIMIT 1""",
+                (message_id, thread_id),
+            ).fetchone()
+            if paired is not None:
+                connection.execute(
+                    "UPDATE messages SET content = ?, sources = ?, files = ?, created_at = ? WHERE id = ?",
+                    (a_text, src_json, files_json, ts, paired[0]),
                 )
-        return [*history, user, assistant]
+            return self._messages(connection, thread_id=thread_id)
+
+    @staticmethod
+    def _find_blob_for_kind(connection, attachments, context, suffixes):
+        candidates = list(attachments)
+        for msg in reversed(context):
+            if msg.get("role") == "user" and msg.get("attachments"):
+                candidates.extend(msg["attachments"])
+        for item in candidates:
+            blob_id = item.get("blobId")
+            name = item.get("name", "")
+            if blob_id and Path(name).suffix.lower() in suffixes:
+                row = connection.execute(
+                    "SELECT filename, mime_type, data FROM attachment_blobs WHERE id = ?",
+                    (blob_id,),
+                ).fetchone()
+                if row is not None:
+                    return row
+        return None
+
+    def _store_generated_files(self, connection, items):
+        now = datetime.now(timezone.utc).isoformat()
+        stored = []
+        for filename, mime_type, data in items:
+            file_id = str(uuid4())
+            connection.execute(
+                """INSERT INTO generated_files (id, filename, mime_type, size_bytes, data, created_at)
+                   VALUES (?, ?, ?, ?, ?, ?)""",
+                (file_id, filename, mime_type, len(data), data, now),
+            )
+            stored.append({"id": file_id, "name": filename, "mime": mime_type, "size": len(data)})
+        return stored
+
+    @staticmethod
+    def _literal_or_referenced_text(content, context):
+        if m := re.search(r'(?:"([^"]{2,})"|:\s*(.+))$', content.strip(), re.S):
+            candidate = (m.group(1) or m.group(2) or "").strip()
+            if candidate:
+                return candidate
+        if re.search(r"\b(?:that|this|above|previous|last\s+reply|it)\b", content, re.I):
+            for msg in reversed(context):
+                if msg.get("role") == "assistant" and msg.get("content", "").strip():
+                    return msg["content"].strip()
+        return ""
+
+    def _run_file_action(self, action, content, attachments, context, instructions, memory, progress, cancelled):
+        if action == "image_to_pdf":
+            with self.state.lock, closing(sqlite3.connect(self.database)) as connection:
+                blob = self._find_blob_for_kind(connection, attachments, context, IMAGE_EXTENSIONS)
+            if blob is None:
+                return "No uploaded image was found in this conversation. Attach a PNG, JPEG, WEBP, BMP, or GIF image and ask again.", []
+            filename, _, raw = blob
+            try:
+                out_name, mime, data = convert_image_to_pdf(filename, raw)
+            except FileGenerationError as exc:
+                return str(exc), []
+            return f"Converted **{filename}** to PDF: **{out_name}**.", [(out_name, mime, data)]
+
+        if action == "pdf_to_images":
+            with self.state.lock, closing(sqlite3.connect(self.database)) as connection:
+                blob = self._find_blob_for_kind(connection, attachments, context, {".pdf"})
+            if blob is None:
+                return "No uploaded PDF was found in this conversation. Attach a PDF file and ask again.", []
+            filename, _, raw = blob
+            try:
+                outputs = convert_pdf_to_images(filename, raw)
+            except FileGenerationError as exc:
+                return str(exc), []
+            return f"Converted **{filename}** into {len(outputs)} PNG page image(s).", outputs
+
+        if action == "create_audio":
+            spoken = self._literal_or_referenced_text(content, context)
+            if not spoken:
+                user_msg = {"role": "user", "content": content}
+                if attachments:
+                    user_msg["attachments"] = attachments
+                spoken = self.adapter.reply([*context, user_msg], instructions=instructions, memory=memory, cancelled=cancelled)
+            fmt = "mp3" if re.search(r"\bmp3\b", content, re.I) else "wav"
+            try:
+                out_name, mime, data = build_audio_from_text(spoken, fmt=fmt)
+            except FileGenerationError as exc:
+                return str(exc), []
+            return f"Created audio file **{out_name}**.", [(out_name, mime, data)]
+
+        if action == "create_image":
+            try:
+                out_name, mime, data, note = build_generated_image(content, cfg=self.state.get_config())
+            except FileGenerationError as exc:
+                return str(exc), []
+            return note, [(out_name, mime, data)]
+
+        if action in ("create_pdf", "create_docx"):
+            doc_text = ""
+            if re.search(r"\b(?:with\s+(?:exact\s+)?text|containing|saying)\b", content, re.I) or (
+                re.search(r"\b(?:that|this|above|previous|last\s+reply)\b", content, re.I) and not attachments
+            ):
+                doc_text = self._literal_or_referenced_text(content, context)
+            if not doc_text:
+                draft_prompt = (
+                    f"Write only the clean document text (using headings and bullet points where helpful) "
+                    f"for this user request, without meta commentary about creating files:\n{content}"
+                )
+                user_msg = {"role": "user", "content": draft_prompt}
+                if attachments:
+                    user_msg["attachments"] = attachments
+                doc_text = self.adapter.reply([*context, user_msg], instructions=instructions, memory=memory, cancelled=cancelled)
+            try:
+                if action == "create_pdf":
+                    out_name, mime, data = build_pdf_from_text("Document", doc_text, "document.pdf")
+                    return f"Created PDF **{out_name}**.\n\n{doc_text}", [(out_name, mime, data)]
+                out_name, mime, data = build_docx_from_text("Document", doc_text, "document.docx")
+                return f"Created Word document **{out_name}**.\n\n{doc_text}", [(out_name, mime, data)]
+            except FileGenerationError as exc:
+                return str(exc), []
+        return None, []
+
+    def turn(self, content, attachments=(), *, voice=(None, None), progress=None, disconnected=None,
+             request_id=None, generation=None, timing=None, reuse_attachments_from=None,
+             edit_message_id=None, thread_id="dot", resolved_thread=None):
+        attachments = list(attachments)
+        is_draft = (thread_id == "__draft__")
+        thread_id = "dot" if not thread_id else str(thread_id)[:64]
+        generation = self.state.ensure_available(generation)
+        voice_session = voice[0]
+        cfg = self.state.get_config()
+
+        def lookup_sources(topic_name):
+            if cfg.get("search_provider", "builtin") != "builtin" and cfg.get("search_api_key"):
+                return find_sources(topic_name, content, config=cfg)
+            return find_sources(topic_name, content)
+
+        def cancelled():
+            return generation != self.state.generation or (disconnected is not None and disconnected())
+
+        def check_voice(connection):
+            if voice_session is not None and (cancelled() or connection.execute(
+                "SELECT 1 FROM call_ends WHERE session = ?", (voice_session,)
+            ).fetchone()):
+                raise VoiceTurnCancelled
+
+        topic = None if (voice_session is None and detect_file_action(content)) else topic_for(content)
+        voice_research = None
+        if voice_session is not None and topic:
+            # A public feed read can outlast an ended call. Do not hold up the next turn.
+            with self.state.lock, closing(sqlite3.connect(self.database)) as connection:
+                check_voice(connection)
+                enabled = self.state.online_research(connection)
+            voice_research = enabled, lookup_sources(topic) if enabled else []
+
+        queued_at = perf_counter()
+        with self.turn_lock:
+            if timing is not None:
+                timing["queue"] = (perf_counter() - queued_at) * 1000
+            with self.state.lock, closing(sqlite3.connect(self.database)) as connection:
+                self.state.check_generation(generation)
+                check_voice(connection)
+                if not attachments and reuse_attachments_from is not None:
+                    source_row = connection.execute(
+                        "SELECT attachments FROM messages WHERE id = ? AND role = 'user' AND voice_session IS NULL",
+                        (reuse_attachments_from,),
+                    ).fetchone()
+                    if source_row is not None:
+                        attachments = json.loads(source_row[0])
+                user = {"role": "user", "content": content}
+                if attachments:
+                    user["attachments"] = attachments
+                if request_id is not None:
+                    if cancelled():
+                        raise ReplyCancelled
+                    saved = connection.execute(
+                        "SELECT content, attachments FROM messages WHERE client_turn = ? AND role = 'user'",
+                        (request_id,),
+                    ).fetchone()
+                    if saved is not None:
+                        if saved[0] != content or json.loads(saved[1]) != list(attachments):
+                            raise AssistantUnavailable("This send ID belongs to a different message.")
+                        return self._messages(connection, thread_id=thread_id)
+                _, _, instructions, _, context_after, _ = self.state.snapshot(connection)
+                context_thread = "dot" if is_draft else thread_id
+                context = [] if is_draft else self._messages(
+                    connection,
+                    context_after=context_after,
+                    context_before=edit_message_id,
+                    voice_session=voice_session,
+                    thread_id=context_thread,
+                )
+                memory = self.state.relevant_memories(connection, content)
+                research_enabled = self.state.online_research(connection)
+            if voice_research is None:
+                articles = lookup_sources(topic) if topic and research_enabled else []
+            else:
+                research_enabled, articles = voice_research
+            sources = [
+                {key: value for key, value in article.items() if key != "detail"} for article in articles
+            ]
+            file_action = detect_file_action(content) if voice_session is None else None
+            generated_blobs = []
+            if file_action is not None:
+                model_started = perf_counter()
+                try:
+                    answer, generated_blobs = self._run_file_action(
+                        file_action, content, attachments, context, instructions, memory, progress, cancelled
+                    )
+                    if progress is not None and answer:
+                        progress({"modelFirstMs": round((perf_counter() - model_started) * 1000), "fragment": answer})
+                        progress({"modelCompleteMs": round((perf_counter() - model_started) * 1000)})
+                finally:
+                    if timing is not None:
+                        timing["model"] = (perf_counter() - model_started) * 1000
+            elif topic and not articles:
+                answer = research_unavailable(content, enabled=research_enabled)
+            else:
+                options = {}
+                if memory:
+                    options["memory"] = memory
+                if articles:
+                    options["articles"] = articles
+                if progress is not None:
+                    options.update(progress=progress, cancelled=cancelled, voice_call=(voice_session is not None))
+                elif request_id is not None:
+                    options["cancelled"] = cancelled
+                model_started = perf_counter()
+                try:
+                    answer = self.adapter.reply([*context, user], instructions=instructions, **options)
+                finally:
+                    if timing is not None:
+                        timing["model"] = (perf_counter() - model_started) * 1000
+            with self.state.lock, closing(sqlite3.connect(self.database)) as connection, connection:
+                self.state.check_generation(generation)
+                check_voice(connection)
+                if request_id is not None and cancelled():
+                    raise ReplyCancelled
+                now_ts = datetime.now(timezone.utc).isoformat()
+                if is_draft:
+                    new_id = str(uuid4())
+                    title = " ".join(content.split())[:44] or "New chat"
+                    connection.execute(
+                        """INSERT INTO conversations (id, title, mode, space, pinned, locked, archived, created_at, updated_at)
+                           VALUES (?, ?, 'chat', 'General', 0, 0, 0, ?, ?)""",
+                        (new_id, title, now_ts, now_ts),
+                    )
+                    thread_id = new_id
+                if isinstance(resolved_thread, dict):
+                    resolved_thread["id"] = thread_id
+                stored_files = self._store_generated_files(connection, generated_blobs) if generated_blobs else []
+                if edit_message_id is not None and voice_session is None:
+                    existing_user = connection.execute(
+                        "SELECT content, created_at FROM messages WHERE id = ? AND thread_id = ? AND role = 'user' AND voice_session IS NULL",
+                        (edit_message_id, thread_id),
+                    ).fetchone()
+                    paired_asst = connection.execute(
+                        """SELECT id, content, sources, files, created_at FROM messages
+                           WHERE id > ? AND thread_id = ? AND voice_session IS NULL AND role = 'assistant'
+                           ORDER BY id ASC LIMIT 1""",
+                        (edit_message_id, thread_id),
+                    ).fetchone()
+                    if existing_user is not None and paired_asst is not None:
+                        existing_versions = connection.execute(
+                            "SELECT COUNT(*) FROM message_versions WHERE root_user_id = ?", (edit_message_id,)
+                        ).fetchone()[0]
+                        if existing_versions == 0:
+                            connection.execute(
+                                """INSERT INTO message_versions
+                                   (root_user_id, thread_id, user_content, assistant_content, sources, files, created_at)
+                                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                                (
+                                    edit_message_id, thread_id, existing_user[0], paired_asst[1],
+                                    paired_asst[2], paired_asst[3], existing_user[1] or now_ts,
+                                ),
+                            )
+                        connection.execute(
+                            """INSERT INTO message_versions
+                               (root_user_id, thread_id, user_content, assistant_content, sources, files, created_at)
+                               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                            (
+                                edit_message_id, thread_id, content, answer,
+                                json.dumps(sources), json.dumps(stored_files), now_ts,
+                            ),
+                        )
+                        next_v = connection.execute(
+                            "SELECT COUNT(*) FROM message_versions WHERE root_user_id = ?", (edit_message_id,)
+                        ).fetchone()[0]
+                        connection.execute(
+                            "UPDATE messages SET content = ?, attachments = ?, created_at = ?, active_version = ? WHERE id = ?",
+                            (content, json.dumps(attachments), now_ts, next_v, edit_message_id),
+                        )
+                        connection.execute(
+                            "UPDATE messages SET content = ?, sources = ?, files = ?, created_at = ? WHERE id = ?",
+                            (answer, json.dumps(sources), json.dumps(stored_files), now_ts, paired_asst[0]),
+                        )
+                    else:
+                        edit_message_id = None
+                if edit_message_id is None:
+                    connection.executemany(
+                        """INSERT INTO messages
+                           (role, content, attachments, voice_session, voice_turn, sources, client_turn, files, thread_id, created_at)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                        (
+                            ("user", content, json.dumps(attachments), *voice, "[]", request_id, "[]", thread_id, now_ts),
+                            ("assistant", answer, "[]", *voice, json.dumps(sources), request_id, json.dumps(stored_files), thread_id, now_ts),
+                        ),
+                    )
+                self.state.touch_conversation(connection, thread_id, fallback_title=content)
+                if cfg.get("auto_memory", "1") == "1":
+                    existing = self.state._memories(connection)
+                    if candidate := detect_auto_memory(content, existing):
+                        now = datetime.now(timezone.utc).isoformat()
+                        if len(existing) < 100:
+                            connection.execute(
+                                "INSERT INTO assistant_memories (note, updated_at) VALUES (?, ?)", (candidate, now)
+                            )
+                            record_activity(connection, "Auto-saved memory note", now)
+                self.state.record_reply(connection)
+                return {"reply": answer, "sources": sources} if voice_session is not None else self._messages(connection, thread_id=thread_id)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -82,21 +677,142 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self._is_local():
             return
-        if self.path in STATIC_ROUTES:
-            filename, content_type = STATIC_ROUTES[self.path]
+        path_only, _, raw_query = self.path.partition("?")
+        query_params = parse_qs(raw_query)
+        thread_id = (query_params.get("thread") or ["dot"])[0] or "dot"
+        if path_only in STATIC_ROUTES:
+            filename, content_type = STATIC_ROUTES[path_only]
             self._send(HTTPStatus.OK, (ROOT / "web" / filename).read_bytes(), content_type)
-        elif self.path == "/api/status":
+        elif path_only == "/favicon.ico":
+            self.send_response(HTTPStatus.NO_CONTENT)
+            self.end_headers()
+        elif path_only == "/manifest.webmanifest":
+            manifest = {
+                "name": "Oxygen — Slash",
+                "short_name": "Slash",
+                "start_url": "/",
+                "display": "standalone",
+                "background_color": "#000000",
+                "theme_color": "#000000",
+            }
+            self._send(HTTPStatus.OK, json.dumps(manifest).encode("utf-8"), "application/manifest+json; charset=utf-8")
+        elif path_only == "/api/status":
             self._json(HTTPStatus.OK, self.chat.adapter.status())
-        elif self.path == "/api/mic":
+        elif path_only == "/api/mic":
             self._json(HTTPStatus.OK, {
                 **self.transcription.adapter.status(), "maxSeconds": MAX_SECONDS,
                 "previewSeconds": PREVIEW_SECONDS, "previewTimeout": PREVIEW_TIMEOUT,
             })
-        elif self.path == "/api/history":
+        elif path_only == "/api/conversations":
             try:
-                self._json(HTTPStatus.OK, {"messages": self.chat.history()})
+                self._json(HTTPStatus.OK, {"conversations": self.chat.state.list_conversations()})
             except sqlite3.Error as exc:
                 self._database_error(exc)
+        elif path_only == "/api/history":
+            try:
+                self._json(HTTPStatus.OK, {
+                    "messages": self.chat.history(thread_id=thread_id),
+                    "calls": self.chat.state.call_cards(thread_id=thread_id),
+                    "thread": thread_id,
+                })
+            except sqlite3.Error as exc:
+                self._database_error(exc)
+        elif path_only == "/api/profile":
+            try:
+                self._json(HTTPStatus.OK, self.chat.state.profile())
+            except sqlite3.Error as exc:
+                self._database_error(exc)
+        elif path_only == "/api/settings":
+            try:
+                raw_cfg = self.chat.state.get_config()
+                tts = tts_capabilities(raw_cfg)
+                tasks = self.chat.scheduler.list_tasks()
+                self._json(HTTPStatus.OK, {
+                    "config": self.chat.state.public_config(),
+                    "tts": tts,
+                    "plugins": plugin_catalog(
+                        raw_cfg,
+                        scheduler_count=len(tasks),
+                        browser_active=self.chat.browser.status()["active"],
+                        tts_caps=tts,
+                    ),
+                    "modelStatus": self.chat.adapter.status(),
+                })
+            except sqlite3.Error as exc:
+                self._database_error(exc)
+        elif path_only == "/api/tasks":
+            try:
+                self._json(HTTPStatus.OK, {"tasks": self.chat.scheduler.list_tasks()})
+            except sqlite3.Error as exc:
+                self._database_error(exc)
+        elif path_only == "/api/browser":
+            self._json(HTTPStatus.OK, self.chat.browser.status())
+        elif path_only == "/api/browser/frame.jpg":
+            try:
+                data = self.chat.browser.screenshot() or self.chat.browser.cached_screenshot()
+            except Exception as exc:
+                self._json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
+            else:
+                if not data:
+                    self._json(HTTPStatus.NOT_FOUND, {"error": "Browser is not open."})
+                else:
+                    self._send(HTTPStatus.OK, data, "image/jpeg")
+        elif path_only == "/api/avatar-image":
+            try:
+                image = self.chat.state.avatar_image()
+            except sqlite3.Error as exc:
+                self._database_error(exc)
+            else:
+                if image:
+                    self._send(HTTPStatus.OK, image, "image/png")
+                else:
+                    self._json(HTTPStatus.NOT_FOUND, {"error": "No custom avatar is saved."})
+        elif path_only == "/api/calls":
+            try:
+                self._json(HTTPStatus.OK, {"calls": self.chat.state.call_cards(thread_id=thread_id)})
+            except sqlite3.Error as exc:
+                self._database_error(exc)
+        elif path_only.startswith("/api/calls/"):
+            session_id = path_only[len("/api/calls/"):]
+            try:
+                transcript = self.chat.state.call_transcript(session_id)
+            except ValueError:
+                self._json(HTTPStatus.BAD_REQUEST, {"error": "Invalid call session ID."})
+            except sqlite3.Error as exc:
+                self._database_error(exc)
+            else:
+                self._json(HTTPStatus.OK, transcript)
+        elif path_only == "/api/memory":
+            try:
+                self._json(HTTPStatus.OK, {"memories": self.chat.state.memories()})
+            except sqlite3.Error as exc:
+                self._database_error(exc)
+        elif path_only.startswith("/api/files/"):
+            file_id = path_only[len("/api/files/"):]
+            try:
+                row = self.chat.get_generated_file(file_id)
+            except ValueError:
+                self._json(HTTPStatus.BAD_REQUEST, {"error": "Invalid file ID."})
+            except sqlite3.Error as exc:
+                self._database_error(exc)
+            else:
+                if row is None:
+                    self._json(HTTPStatus.NOT_FOUND, {"error": "File not found."})
+                else:
+                    filename, mime_type, data = row
+                    ascii_name = re.sub(r'[^A-Za-z0-9._-]', "_", filename) or "download"
+                    disposition = "inline" if "inline=1" in raw_query.split("&") else "attachment"
+                    self.send_response(HTTPStatus.OK)
+                    self.send_header("Content-Type", mime_type)
+                    self.send_header("Content-Length", str(len(data)))
+                    self.send_header(
+                        "Content-Disposition",
+                        f'{disposition}; filename="{ascii_name}"; filename*=UTF-8\'\'{quote(filename)}',
+                    )
+                    self.send_header("Cache-Control", "no-store")
+                    self.send_header("X-Content-Type-Options", "nosniff")
+                    self.end_headers()
+                    self.wfile.write(data)
         else:
             self._json(HTTPStatus.NOT_FOUND, {"error": "Page not found."})
 
@@ -105,6 +821,42 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self.path in ("/api/transcribe", "/api/transcribe/preview"):
             self._transcribe(preview=self.path.endswith("/preview"))
+            return
+        if self.path == "/api/profile":
+            self._update_profile()
+            return
+        if self.path == "/api/conversations":
+            self._update_conversations()
+            return
+        if self.path == "/api/settings":
+            self._update_settings()
+            return
+        if self.path == "/api/tasks":
+            self._update_tasks()
+            return
+        if self.path == "/api/browser":
+            self._update_browser()
+            return
+        if self.path == "/api/slack":
+            self._send_slack()
+            return
+        if self.path == "/api/tts":
+            self._speak_tts()
+            return
+        if self.path == "/api/memory":
+            self._update_memory()
+            return
+        if self.path == "/api/call-end":
+            self._record_call_end()
+            return
+        if self.path == "/api/attachments":
+            self._extract_attachment()
+            return
+        if self.path == "/api/reactions":
+            self._toggle_reaction()
+            return
+        if self.path == "/api/messages/version":
+            self._switch_message_version()
             return
         if self.path != "/api/chat":
             self._json(HTTPStatus.NOT_FOUND, {"error": "Page not found."})
@@ -122,28 +874,295 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if size <= 0:
                 raise ValueError
-            message = json.loads(self.rfile.read(size)).get("message")
-            if not isinstance(message, str) or not message.strip():
+            payload = json.loads(self.rfile.read(size))
+            if not isinstance(payload, dict) or not isinstance(payload.get("message"), str):
                 raise ValueError
-            message = message.strip()
+            message = payload["message"].strip()
             message.encode("utf-8")
         except (AttributeError, RecursionError, ValueError):
             self._json(HTTPStatus.BAD_REQUEST, {"error": "Enter a message to send."})
             return
+        try:
+            attachments = read_attachments(payload.get("attachments", []))
+        except ValueError as exc:
+            self._json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            return
+        voice = (None, None)
+        if "voice" in payload:
+            source = payload["voice"]
+            try:
+                if not isinstance(source, dict) or not message or attachments:
+                    raise ValueError
+                voice = (call_uuid(source.get("session")), call_uuid(source.get("turn")))
+            except ValueError:
+                self._json(HTTPStatus.BAD_REQUEST, {"error": "Invalid voice turn."})
+                return
+        thread_id = str(payload.get("threadId") or "dot")[:64]
+        if thread_id != "__draft__" and self.chat.state.is_locked(thread_id):
+            self._json(HTTPStatus.CONFLICT, {"error": "This conversation is locked. Unlock it from the sidebar menu first."})
+            return
         if len(message) > MAX_MESSAGE_LENGTH:
             self._json(HTTPStatus.BAD_REQUEST, {"error": f"Use at most {MAX_MESSAGE_LENGTH:,} characters."})
             return
+        if voice[0] is not None:
+            self._voice_reply(message, voice, thread_id=thread_id)
+            return
+
+        request_id = None
+        generation = payload.get("generation")
+        reuse_from = payload.get("reuseAttachmentsFrom")
+        edit_message_id = payload.get("editMessageId")
+        stream = bool(payload.get("stream"))
+        try:
+            if "requestId" in payload:
+                request_id = call_uuid(payload["requestId"])
+            if generation is not None and (type(generation) is not int or generation < 0):
+                raise ValueError
+            if reuse_from is not None and (type(reuse_from) is not int or reuse_from <= 0):
+                raise ValueError
+            if edit_message_id is not None and (type(edit_message_id) is not int or edit_message_id <= 0):
+                raise ValueError
+        except ValueError:
+            self._json(HTTPStatus.BAD_REQUEST, {"error": "Invalid send ID or assistant session."})
+            return
+        if not message and not attachments and reuse_from is None:
+            self._json(HTTPStatus.BAD_REQUEST, {"error": "Enter a message or choose an attachment."})
+            return
+        self._typed_reply(message, attachments, request_id, generation, stream=stream, reuse_from=reuse_from, edit_message_id=edit_message_id, thread_id=thread_id)
+
+    def _typed_reply(self, message, attachments, request_id, generation, *, stream=False, reuse_from=None, edit_message_id=None, thread_id="dot"):
+        started = perf_counter()
+        timing = {}
+        resolved_thread = {"id": thread_id}
+        label = request_id[:8] if request_id else "legacy"
+        self.log_message("Text send %s started", label)
+        if stream:
+            def send(event):
+                self.wfile.write((json.dumps(event) + "\n").encode("utf-8"))
+                self.wfile.flush()
+
+            try:
+                self.close_connection = True
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+                self.send_header("Connection", "close")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.end_headers()
+                try:
+                    messages = self.chat.turn(
+                        message, attachments, request_id=request_id, generation=generation,
+                        timing=timing, progress=send, disconnected=self._client_disconnected,
+                        reuse_attachments_from=reuse_from, edit_message_id=edit_message_id,
+                        thread_id=thread_id, resolved_thread=resolved_thread,
+                    )
+                except ReplyCancelled:
+                    if not self._client_disconnected():
+                        send({"error": "Stopped."})
+                except (AssistantUnavailable, ModelError) as exc:
+                    send({"error": str(exc)})
+                except sqlite3.Error:
+                    send({"error": "Could not access the local chat history."})
+                else:
+                    timing["total"] = round((perf_counter() - started) * 1000)
+                    out = {"messages": messages, "timing": timing, "threadId": resolved_thread["id"]}
+                    if thread_id == "__draft__":
+                        out["conversations"] = self.chat.state.list_conversations()
+                    send(out)
+            except ConnectionError:
+                pass
+            finally:
+                self.log_message("Text send %s finished in %.0f ms (queue %.0f ms, model %.0f ms)", label,
+                                 (perf_counter() - started) * 1000, timing.get("queue", 0), timing.get("model", 0))
+            return
+        try:
+            try:
+                messages = self.chat.turn(message, attachments, request_id=request_id, generation=generation,
+                                          timing=timing, disconnected=self._client_disconnected,
+                                          reuse_attachments_from=reuse_from, edit_message_id=edit_message_id,
+                                          thread_id=thread_id, resolved_thread=resolved_thread)
+            except ReplyCancelled:
+                if not self._client_disconnected():
+                    self._json(HTTPStatus.CONFLICT, {"error": "This send was interrupted. Retry when ready."})
+            except AssistantUnavailable as exc:
+                self._json(HTTPStatus.CONFLICT, {"error": str(exc)})
+            except ModelError as exc:
+                self._json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
+            except sqlite3.Error as exc:
+                self._database_error(exc)
+            else:
+                out = {"messages": messages, "threadId": resolved_thread["id"]}
+                if thread_id == "__draft__":
+                    out["conversations"] = self.chat.state.list_conversations()
+                self._json(HTTPStatus.OK, out)
+        except ConnectionError:
+            pass
+        finally:
+            self.log_message("Text send %s finished in %.0f ms (queue %.0f ms, model %.0f ms)", label,
+                             (perf_counter() - started) * 1000, timing.get("queue", 0), timing.get("model", 0))
+
+    def _voice_reply(self, message, voice, *, thread_id="dot"):
+        def send(event):
+            self.wfile.write((json.dumps(event) + "\n").encode("utf-8"))
 
         try:
-            messages = self.chat.turn(message)
-        except ModelError as exc:
-            self._json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
+            self.close_connection = True
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+            self.send_header("Connection", "close")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            try:
+                result = self.chat.turn(
+                    message, voice=voice, progress=send, disconnected=self._client_disconnected, thread_id=thread_id
+                )
+            except VoiceTurnCancelled:
+                return
+            except (AssistantUnavailable, ModelError) as exc:
+                send({"error": str(exc)})
+            except sqlite3.Error:
+                send({"error": "Could not access the local chat history."})
+            else:
+                send(result)
+        except ConnectionError:
+            pass
+
+    def _update_profile(self):
+        if self.headers.get_content_type() != "application/json":
+            self._json(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, {"error": "Expected a JSON request."})
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 < length <= MAX_AVATAR_REQUEST:
+                raise ValueError("Invalid assistant settings request size.")
+            data = json.loads(self.rfile.read(length))
+            if not isinstance(data, dict) or not isinstance(data.get("action"), str):
+                raise ValueError("Choose an assistant action.")
+            result = self.chat.state.change(data)
+        except (ValueError, RecursionError) as exc:
+            self._json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+        except sqlite3.Error as exc:
+            self._database_error(exc)
+        else:
+            if data["action"] == "resume":
+                self.chat.recap_ready.set()
+            self._json(HTTPStatus.OK, result)
+
+    def _update_memory(self):
+        if self.headers.get_content_type() != "application/json":
+            self._json(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, {"error": "Expected a JSON request."})
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 < length <= 8192:
+                raise ValueError("Invalid memory request size.")
+            data = json.loads(self.rfile.read(length))
+            if not isinstance(data, dict):
+                raise ValueError("Invalid memory request.")
+            memories = self.chat.state.change_memory(data)
+        except (ValueError, RecursionError) as exc:
+            self._json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+        except sqlite3.Error as exc:
+            self._database_error(exc)
+        else:
+            self._json(HTTPStatus.OK, {"memories": memories})
+
+    def _record_call_end(self):
+        if self.headers.get_content_type() != "application/json":
+            self._json(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, {"error": "Expected a JSON request."})
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 < length <= MAX_REQUEST_BYTES:
+                raise ValueError("Invalid call record.")
+            data = json.loads(self.rfile.read(length))
+            if not isinstance(data, dict):
+                raise ValueError("Invalid call record.")
+            calls = self.chat.state.record_call_end(data)
+        except (ValueError, RecursionError):
+            self._json(HTTPStatus.BAD_REQUEST, {"error": "Invalid call record."})
+        except AssistantUnavailable as exc:
+            self._json(HTTPStatus.CONFLICT, {"error": str(exc)})
+        except sqlite3.Error as exc:
+            self._database_error(exc)
+        else:
+            self.chat.recap_ready.set()
+            self._json(HTTPStatus.OK, {"calls": calls})
+
+    def _toggle_reaction(self):
+        if self.headers.get_content_type() != "application/json":
+            self._json(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, {"error": "Expected a JSON request."})
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 < length <= 1024:
+                raise ValueError("Invalid reaction request.")
+            data = json.loads(self.rfile.read(length))
+            if not isinstance(data, dict):
+                raise ValueError("Invalid reaction request.")
+            reactions = self.chat.toggle_reaction(data.get("messageId"), data.get("emoji"))
+        except (ValueError, RecursionError) as exc:
+            self._json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+        except sqlite3.Error as exc:
+            self._database_error(exc)
+        else:
+            self._json(HTTPStatus.OK, {"messageId": data["messageId"], "reactions": reactions})
+
+    def _switch_message_version(self):
+        try:
+            data = self._read_json_body(1024)
+            messages = self.chat.switch_message_version(data.get("messageId"), data.get("version"))
+        except (ValueError, RecursionError) as exc:
+            self._json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
         except sqlite3.Error as exc:
             self._database_error(exc)
         else:
             self._json(HTTPStatus.OK, {"messages": messages})
 
+    def _extract_attachment(self):
+        try:
+            self.chat.state.ensure_available()
+        except AssistantUnavailable as exc:
+            self._json(HTTPStatus.CONFLICT, {"error": str(exc)})
+            return
+        raw_name = self.headers.get("X-File-Name", "")
+        filename = unquote(raw_name).strip()
+        try:
+            size = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            size = 0
+        if size <= 0:
+            self._json(HTTPStatus.BAD_REQUEST, {"error": f"{filename or 'File'} is empty."})
+            return
+        if size > MAX_UPLOAD_BYTES:
+            self._json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {
+                "error": f"{filename or 'File'} exceeds the {MAX_UPLOAD_BYTES // (1024 * 1024)} MiB upload limit."
+            })
+            return
+        try:
+            raw = self.rfile.read(size)
+            if len(raw) != size:
+                return
+            extracted = extract_attachment(filename, raw, transcriber_adapter=self.transcription.adapter)
+            if Path(extracted["name"]).suffix.lower() in (IMAGE_EXTENSIONS | {".pdf"}):
+                extracted["blobId"] = self.chat.save_blob(extracted["name"], raw)
+        except AttachmentError as exc:
+            self._json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+        except sqlite3.Error as exc:
+            self._database_error(exc)
+        except Exception:
+            self.log_error("Attachment extraction error for %s", filename)
+            self._json(HTTPStatus.BAD_REQUEST, {"error": f"Could not read {filename or 'this attachment'}."})
+        else:
+            self._json(HTTPStatus.OK, extracted)
+
     def _transcribe(self, *, preview):
+        try:
+            generation = self.chat.state.ensure_available()
+        except AssistantUnavailable as exc:
+            self._send_transcription(HTTPStatus.CONFLICT, {"error": str(exc)})
+            return
         if not self.transcription.adapter.status()["ready"]:
             self._json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "Local microphone transcription is not configured."})
             return
@@ -175,7 +1194,8 @@ class Handler(BaseHTTPRequestHandler):
             if signal["peak"] < MIN_SIGNAL_PEAK:
                 payload = {"outcome": "no-signal", "audio": signal}
             else:
-                text = self.transcription.transcribe(audio, self._client_disconnected, preview=preview)
+                cancelled = lambda: generation != self.chat.state.generation or self._client_disconnected()
+                text = self.transcription.transcribe(audio, cancelled, preview=preview)
                 payload = {
                     "outcome": "transcript" if text else "no-speech", "text": text, "audio": signal,
                 }
@@ -185,6 +1205,11 @@ class Handler(BaseHTTPRequestHandler):
             self._send_transcription(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
             return
         except TranscriptionCancelled:
+            if generation != self.chat.state.generation:
+                self._send_transcription(HTTPStatus.CONFLICT, {"error": "Assistant session changed."})
+            return
+        if generation != self.chat.state.generation:
+            self._send_transcription(HTTPStatus.CONFLICT, {"error": "Assistant session changed."})
             return
         self._send_transcription(HTTPStatus.OK, payload)
 
@@ -201,7 +1226,161 @@ class Handler(BaseHTTPRequestHandler):
         except OSError:
             return True
 
+    def _read_json_body(self, max_bytes=8192):
+        if self.headers.get_content_type() != "application/json":
+            raise ValueError("Expected a JSON request.")
+        length = int(self.headers.get("Content-Length", "0"))
+        if not 0 < length <= max_bytes:
+            raise ValueError("Invalid request size.")
+        data = json.loads(self.rfile.read(length))
+        if not isinstance(data, dict):
+            raise ValueError("Expected a JSON object.")
+        return data
+
+    def _update_conversations(self):
+        try:
+            data = self._read_json_body(4096)
+            action = data.get("action")
+            if action == "create":
+                created = self.chat.state.create_conversation(
+                    title=data.get("title") or "New chat",
+                    mode=data.get("mode") or "chat",
+                    space=data.get("space") or "General",
+                )
+                self._json(HTTPStatus.OK, {"created": created, "conversations": self.chat.state.list_conversations()})
+            elif action == "rename":
+                items = self.chat.state.rename_conversation(data.get("id"), data.get("title"))
+                self._json(HTTPStatus.OK, {"conversations": items})
+            elif action == "pin":
+                items = self.chat.state.update_conversation_meta(data.get("id"), pinned=data.get("pinned"))
+                self._json(HTTPStatus.OK, {"conversations": items})
+            elif action == "lock":
+                items = self.chat.state.update_conversation_meta(data.get("id"), locked=data.get("locked"))
+                self._json(HTTPStatus.OK, {"conversations": items})
+            elif action == "archive":
+                items = self.chat.state.update_conversation_meta(data.get("id"), archived=data.get("archived"))
+                self._json(HTTPStatus.OK, {"conversations": items})
+            elif action == "move":
+                items = self.chat.state.update_conversation_meta(data.get("id"), space=data.get("space"))
+                self._json(HTTPStatus.OK, {"conversations": items})
+            elif action == "delete":
+                items = self.chat.state.delete_conversation(data.get("id"))
+                self._json(HTTPStatus.OK, {"conversations": items})
+            else:
+                raise ValueError("Choose create, rename, pin, lock, archive, move, or delete.")
+        except (ValueError, RecursionError) as exc:
+            self._json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+        except sqlite3.Error as exc:
+            self._database_error(exc)
+
+    def _update_settings(self):
+        try:
+            data = self._read_json_body(8192)
+            self.chat.state.update_config(data)
+            raw_cfg = self.chat.state.get_config()
+            tts = tts_capabilities(raw_cfg)
+            self._json(HTTPStatus.OK, {
+                "config": self.chat.state.public_config(),
+                "tts": tts,
+                "plugins": plugin_catalog(
+                    raw_cfg,
+                    scheduler_count=len(self.chat.scheduler.list_tasks()),
+                    browser_active=self.chat.browser.status()["active"],
+                    tts_caps=tts,
+                ),
+                "modelStatus": self.chat.adapter.status(),
+            })
+        except (ValueError, RecursionError) as exc:
+            self._json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+        except sqlite3.Error as exc:
+            self._database_error(exc)
+
+    def _update_tasks(self):
+        try:
+            data = self._read_json_body(4096)
+            action = data.get("action")
+            if action == "add":
+                tasks = self.chat.scheduler.add_task(
+                    data.get("title"),
+                    data.get("prompt"),
+                    delay_minutes=data.get("delayMinutes", 5),
+                    interval_minutes=data.get("intervalMinutes", 0),
+                )
+            elif action == "toggle":
+                tasks = self.chat.scheduler.toggle_task(data.get("id"), data.get("enabled"))
+            elif action == "delete":
+                tasks = self.chat.scheduler.delete_task(data.get("id"))
+            elif action == "run-due":
+                self.chat.scheduler.run_due_once()
+                tasks = self.chat.scheduler.list_tasks()
+            else:
+                raise ValueError("Choose add, toggle, delete, or run-due.")
+            self._json(HTTPStatus.OK, {"tasks": tasks})
+        except (ValueError, RecursionError) as exc:
+            self._json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+        except sqlite3.Error as exc:
+            self._database_error(exc)
+
+    def _update_browser(self):
+        try:
+            data = self._read_json_body(4096)
+            action = data.get("action")
+            if action == "navigate":
+                st = self.chat.browser.navigate(data.get("url", ""))
+            elif action == "control":
+                st = self.chat.browser.set_control(data.get("control"))
+            elif action in ("click", "type", "key", "scroll", "back", "reload"):
+                st = self.chat.browser.interact(action, data)
+            elif action == "read":
+                text = self.chat.browser.read_text()
+                st = {**self.chat.browser.status(), "text": text}
+            elif action == "close":
+                self.chat.browser.close()
+                st = self.chat.browser.status()
+            else:
+                raise ValueError("Unsupported browser command.")
+            self._json(HTTPStatus.OK, st)
+        except ValueError as exc:
+            self._json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+        except Exception as exc:
+            self._json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
+
+    def _send_slack(self):
+        try:
+            data = self._read_json_body(4096)
+            cfg = self.chat.state.get_config()
+            send_slack_message(cfg.get("slack_webhook_url"), data.get("text", ""), title=data.get("title"))
+            self._json(HTTPStatus.OK, {"ok": True})
+        except ValueError as exc:
+            self._json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+        except Exception as exc:
+            self._json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
+
+    def _speak_tts(self):
+        try:
+            data = self._read_json_body(8192)
+            text = data.get("text", "")
+            cfg = self.chat.state.get_config()
+            mime, audio_bytes, engine = synthesize_speech(text, config=cfg)
+        except (ValueError, FileGenerationError) as exc:
+            status = HTTPStatus.UNPROCESSABLE_ENTITY if isinstance(exc, FileGenerationBlocked) else HTTPStatus.BAD_REQUEST
+            self._json(status, {"error": str(exc)})
+        except Exception as exc:
+            self._json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
+        else:
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", mime)
+            self.send_header("Content-Length", str(len(audio_bytes)))
+            self.send_header("X-Voice-Engine", engine)
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(audio_bytes)
+
     def _is_local(self):
+        bound_host = getattr(self.server, "server_address", (HOST, 8000))[0]
+        if bound_host not in ("127.0.0.1", "localhost"):
+            if self.headers.get("Host"):
+                return True
         port = self.server.server_port
         host = HOST if port == 80 else f"{HOST}:{port}"
         origin = self.headers.get("Origin")
@@ -226,7 +1405,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Permissions-Policy", "microphone=(self)")
         self.send_header(
             "Content-Security-Policy",
-            "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+            "default-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; frame-src http: https:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
         )
         self.end_headers()
         self.wfile.write(body)
@@ -236,7 +1415,8 @@ def main():
     parser = argparse.ArgumentParser(description="Run the local browser assistant.")
     parser.add_argument("--mock", action="store_true", help="Use a simulated model.")
     parser.add_argument("--model", default=DEFAULT_MODEL, help="Ollama model tag.")
-    parser.add_argument("--port", type=int, default=8000, help="Local HTTP port (0 for a free port).")
+    parser.add_argument("--host", default=os.environ.get("BOT_HOST") or HOST, help="Bind host (0.0.0.0 for LAN/online host).")
+    parser.add_argument("--port", type=int, default=int(os.environ.get("PORT") or 8000), help="HTTP port (0 for a free port).")
     parser.add_argument("--database", type=Path, help="Override the SQLite database path.")
     parser.add_argument("--mic-test", action="store_true", help="Return a simulated microphone transcript.")
     parser.add_argument("--whisper-exe", type=Path, help="Local whisper-cli.exe path.")
@@ -246,8 +1426,18 @@ def main():
     if not 0 <= args.port <= 65535:
         parser.error("--port must be between 0 and 65535")
     database_name = "assistant-mock.sqlite3" if args.mock else "assistant.sqlite3"
-    adapter = MockAdapter() if args.mock else OllamaAdapter(args.model)
-    chat = Chat(args.database or ROOT / database_name, adapter)
+    db_path = args.database or ROOT / database_name
+    if args.mock:
+        adapter = MockAdapter()
+        chat = Chat(db_path, adapter)
+    else:
+        tmp_state = AssistantState(db_path)
+        adapter = HybridRouterAdapter(args.model, tmp_state.get_config)
+        chat = Chat(db_path, adapter)
+        adapter.config_getter = chat.state.get_config
+    chat.start_recaps()
+    chat.scheduler.start()
+    Thread(target=adapter.warmup, daemon=True, name="model-warmup").start()
     whisper_exe = args.whisper_exe or Path(shutil.which("whisper-cli") or ROOT / "whisper" / "whisper-cli.exe")
     whisper_model = args.whisper_model or ROOT / "models" / "ggml-base.bin"
     transcriber = (
@@ -255,12 +1445,16 @@ def main():
         else WhisperAdapter(whisper_exe.resolve(), whisper_model.resolve())
     )
     handler = partial(Handler, chat=chat, transcriber=TranscriptionJobs(transcriber))
-    with ThreadingHTTPServer((HOST, args.port), handler) as server:
-        print(f"Open http://{HOST}:{server.server_port}/", flush=True)
+    with ThreadingHTTPServer((args.host, args.port), handler) as server:
+        display_host = "127.0.0.1" if args.host == "0.0.0.0" else args.host
+        print(f"Open http://{display_host}:{server.server_port}/", flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:
             pass
+        finally:
+            chat.scheduler.stop()
+            chat.browser.close()
 
 
 if __name__ == "__main__":

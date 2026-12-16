@@ -1,33 +1,85 @@
 "use strict";
 
 const mic = document.querySelector("#mic");
-const micCancel = document.querySelector("#mic-cancel");
+const micDiagnostic = document.querySelector("#mic-diagnostic");
 const micStatus = document.querySelector("#mic-status");
-const micInput = document.querySelector("#mic-input");
-const micDevice = document.querySelector("#mic-device");
-const micLevel = document.querySelector("#mic-level");
-const liveTranscript = document.querySelector("#live-transcript");
-const liveText = document.querySelector("#live-transcript-text");
-const liveStatus = document.querySelector("#live-transcript-status");
+const dictationBar = document.querySelector("#dictation-bar");
+const dictationWave = document.querySelector("#dictation-wave");
+const dictationCancel = document.querySelector("#dictation-cancel");
+const dictationConfirm = document.querySelector("#dictation-confirm");
 const MIC_SAMPLE_RATE = 16_000;
-const PREVIEW_INTERVAL_FRAMES = 2.5 * MIC_SAMPLE_RATE;
+const CHUNK_SOFT_FRAMES = 18 * MIC_SAMPLE_RATE;
+const CHUNK_HARD_FRAMES = 25 * MIC_SAMPLE_RATE;
+const SILENCE_FLUSH_FRAMES = Math.round(0.4 * MIC_SAMPLE_RATE);
+const PREVIEW_WINDOW_FRAMES = Math.round(6.5 * MIC_SAMPLE_RATE);
+const PREVIEW_INTERVAL_MS = 1600;
+const MIN_DICTATION_PEAK = 64 / 32768;
+const WAVE_BARS = 48;
 const micSupported = Boolean(navigator.mediaDevices?.getUserMedia && window.AudioContext && window.AudioWorkletNode);
 let micConfig;
 let capture = null;
 
-function showMicStatus(message, error = false) {
-    const recording = capture?.phase === "recording";
-    mic.textContent = recording ? "Stop" : "Mic";
-    mic.disabled = !micConfig?.ready || !micSupported || (capture !== null && !recording);
-    micLevel.hidden = !recording;
-    micStatus.textContent = micConfig?.test ? `Test adapter. ${message}` : message;
-    micStatus.classList.toggle("error", error);
-    micCancel.hidden = capture === null;
+function showMicError(message = "") {
+    micStatus.textContent = message;
+    micStatus.classList.toggle("error", Boolean(message));
+}
+
+function syncDictationUI() {
+    const active = capture !== null;
+    const transcribing = capture?.phase === "transcribing";
+    const ready = Boolean(micConfig?.ready && micSupported);
+    dictationBar.hidden = !active;
+    mic.hidden = active;
+    mic.disabled = !ready || active || Boolean(handleCallText);
+    dictationCancel.disabled = !active;
+    dictationConfirm.disabled = !active || transcribing;
+    dictationConfirm.classList.toggle("is-busy", transcribing);
+    if (typeof syncSendButton === "function") {
+        syncSendButton();
+    }
 }
 
 function setCapture(session) {
     capture = session;
-    send.disabled = session !== null;
+    syncDictationUI();
+}
+
+function drawWaveform(levels) {
+    if (!dictationWave) {
+        return;
+    }
+    const rect = dictationWave.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const width = Math.max(120, Math.round((rect.width || 240) * dpr));
+    const height = Math.max(24, Math.round((rect.height || 34) * dpr));
+    if (dictationWave.width !== width || dictationWave.height !== height) {
+        dictationWave.width = width;
+        dictationWave.height = height;
+    }
+    const ctx = dictationWave.getContext("2d");
+    if (!ctx) {
+        return;
+    }
+    ctx.clearRect(0, 0, width, height);
+    const color = getComputedStyle(dictationWave).color || "#176054";
+    ctx.fillStyle = color;
+    const count = levels.length;
+    const gap = Math.max(2, Math.round(width / (count * 2.2)));
+    const barWidth = Math.max(2, (width - gap * (count - 1)) / count);
+    const mid = height / 2;
+    for (let i = 0; i < count; i++) {
+        const amp = Math.max(0.08, Math.min(1, levels[i]));
+        const barHeight = Math.max(3 * dpr, amp * (height - 4 * dpr));
+        const x = i * (barWidth + gap);
+        const y = mid - barHeight / 2;
+        ctx.beginPath();
+        if (ctx.roundRect) {
+            ctx.roundRect(x, y, barWidth, barHeight, barWidth / 2);
+        } else {
+            ctx.rect(x, y, barWidth, barHeight);
+        }
+        ctx.fill();
+    }
 }
 
 function releaseMic(session) {
@@ -43,112 +95,37 @@ function releaseMic(session) {
     session.stream = session.node = session.context = null;
 }
 
-function clearPreview(session) {
-    session.preview?.abort();
-    liveTranscript.hidden = true;
-    liveText.textContent = "";
-    liveStatus.textContent = "";
-}
-
-function cancelMic(message = "Microphone input canceled.") {
-    if (!capture) {
+async function openMicrophone(session, current, onSamples, onEnded) {
+    const context = new AudioContext({ sampleRate: MIC_SAMPLE_RATE });
+    session.context = context;
+    const permission = navigator.mediaDevices.getUserMedia({ audio: true }).then((stream) => {
+        if (current()) {
+            session.stream = stream;
+        } else {
+            stream.getTracks().forEach((track) => track.stop());
+        }
+    });
+    await Promise.all([context.resume(), permission, context.audioWorklet.addModule("/mic-capture.js")]);
+    if (!current()) {
         return;
     }
-    const session = capture;
-    setCapture(null);
-    session.abort.abort();
-    clearPreview(session);
-    releaseMic(session);
-    session.chunks = [];
-    showMicStatus(message);
-}
-
-async function startMic() {
-    if (capture || mic.disabled) {
-        return;
-    }
-    if (input.disabled || input.readOnly || send.disabled || composing) {
-        showMicStatus("Wait until the message box is ready, then click Mic again.");
-        return;
-    }
-
-    stopReading();
-    const session = {
-        phase: "starting", abort: new AbortController(), chunks: [], frames: 0,
-        meterPeak: 0, meterUpdated: performance.now(),
-        preview: null, previewDisabled: false, nextPreviewFrame: PREVIEW_INTERVAL_FRAMES,
+    const node = new AudioWorkletNode(context, "mic-capture", {
+        channelCount: 1, channelCountMode: "explicit",
+    });
+    session.node = node;
+    node.port.onmessage = ({ data }) => {
+        if (current()) {
+            onSamples(data);
+        }
     };
-    setCapture(session);
-    micInput.hidden = true;
-    micLevel.value = 0;
-    showMicStatus("Waiting for microphone permission and setup…");
-    try {
-        const context = new AudioContext({ sampleRate: MIC_SAMPLE_RATE });
-        session.context = context;
-        const permission = navigator.mediaDevices.getUserMedia({ audio: true }).then((stream) => {
-            if (capture === session) {
-                session.stream = stream;
-            } else {
-                stream.getTracks().forEach((track) => track.stop());
-            }
-        });
-        await Promise.all([context.resume(), permission, context.audioWorklet.addModule("/mic-capture.js")]);
-        if (capture !== session) {
-            return;
+    const track = session.stream.getAudioTracks()[0];
+    track.addEventListener("ended", () => {
+        if (current()) {
+            onEnded();
         }
-
-        const node = new AudioWorkletNode(context, "mic-capture", {
-            channelCount: 1, channelCountMode: "explicit",
-        });
-        session.node = node;
-        session.phase = "recording";
-        const track = session.stream.getAudioTracks()[0];
-        micDevice.textContent = track.label || "Default microphone";
-        micInput.hidden = false;
-        node.port.onmessage = ({ data }) => {
-            if (capture !== session || session.phase !== "recording") {
-                return;
-            }
-            const limit = micConfig.maxSeconds * MIC_SAMPLE_RATE;
-            const samples = data.subarray(0, limit - session.frames);
-            session.chunks.push(samples);
-            session.frames += samples.length;
-            for (const sample of samples) {
-                session.meterPeak = Math.max(session.meterPeak, Math.abs(sample));
-            }
-            const now = performance.now();
-            if (now - session.meterUpdated >= 100) {
-                micLevel.value = Math.min(1, session.meterPeak);
-                session.meterPeak = 0;
-                session.meterUpdated = now;
-            }
-            if (session.frames === limit) {
-                finishMic(session);
-            } else if (!session.preview && !session.previewDisabled && session.frames >= session.nextPreviewFrame) {
-                updatePreview(session);
-            }
-        };
-        const source = context.createMediaStreamSource(session.stream);
-        source.connect(node).connect(context.destination);
-        track.addEventListener("ended", () => {
-            if (capture === session && session.phase === "recording") {
-                cancelMic("Microphone disconnected. Try again when it is available.");
-            }
-        });
-        liveStatus.textContent = "Listening for speech…";
-        liveTranscript.hidden = false;
-        showMicStatus(`Listening… Click Stop when finished. Limit ${micConfig.maxSeconds} seconds.`);
-    } catch (error) {
-        if (capture !== session) {
-            return;
-        }
-        setCapture(null);
-        releaseMic(session);
-        const message = error.name === "NotAllowedError"
-            ? "Microphone permission denied. Allow it in your browser to record."
-            : "Could not start the microphone. Check that a device is available.";
-        showMicStatus(message, true);
-    }
+    });
+    context.createMediaStreamSource(session.stream).connect(node).connect(context.destination);
+    return track;
 }
 
 function encodeWav(session, frames = session.frames) {
@@ -184,105 +161,320 @@ function encodeWav(session, frames = session.frames) {
     return data.buffer;
 }
 
-async function updatePreview(session) {
-    const controller = new AbortController();
-    session.preview = controller;
-    session.nextPreviewFrame = session.frames + PREVIEW_INTERVAL_FRAMES;
-    const timeout = setTimeout(() => controller.abort(), (micConfig.previewTimeout + 1) * 1000);
-    const current = () => capture === session && session.phase === "recording";
-    try {
-        const frames = Math.min(session.frames, micConfig.previewSeconds * MIC_SAMPLE_RATE);
-        const { outcome, text } = await request("/api/transcribe/preview", {
-            method: "POST",
-            headers: { "Content-Type": "audio/wav" },
-            body: encodeWav(session, frames),
-            signal: controller.signal,
-        });
-        if (!current()) {
-            return;
+function transcribeRecording(recording, signal) {
+    const body = encodeWav(recording);
+    recording.chunks = [];
+    return request("/api/transcribe", {
+        method: "POST",
+        headers: { "Content-Type": "audio/wav" },
+        body,
+        signal,
+    });
+}
+
+function joinDraftParts(base, parts) {
+    let out = base || "";
+    for (const part of parts) {
+        const cleaned = (part || "").trim();
+        if (!cleaned) {
+            continue;
         }
-        if (outcome === "preview-slow" || controller.signal.aborted) {
-            session.previewDisabled = true;
-            liveStatus.textContent = "Live preview is too slow. Click Stop for the full transcript.";
-        } else if (outcome === "transcript") {
-            liveText.textContent = text;
-            liveStatus.textContent = "";
+        const sep = out && !/\s$/.test(out) ? " " : "";
+        out += sep + cleaned;
+    }
+    return out;
+}
+
+function renderDictationDraft(session) {
+    if (capture !== session || !session.liveEnabled) {
+        return;
+    }
+    const draft = joinDraftParts(session.baseDraft, [...session.segments, session.livePreview]);
+    if (draft.length <= input.maxLength) {
+        input.value = draft;
+        if (typeof resizeComposer === "function") {
+            resizeComposer();
         }
-    } catch {
-        if (current()) {
-            session.previewDisabled = true;
-            liveStatus.textContent = controller.signal.aborted
-                ? "Live preview is too slow. Click Stop for the full transcript."
-                : "Live preview is unavailable. Click Stop to transcribe.";
+        if (typeof syncSendButton === "function") {
+            syncSendButton();
         }
-    } finally {
-        clearTimeout(timeout);
-        session.preview = null;
     }
 }
 
-async function finishMic(session) {
-    if (!session.frames) {
-        cancelMic("No microphone audio was captured. Check the input device or record a little longer.");
+async function enqueueLivePreview(session) {
+    if (capture !== session || session.phase !== "recording" || !session.liveEnabled || session.previewPending) {
         return;
     }
-    session.phase = "transcribing";
-    clearPreview(session);
-    releaseMic(session);
-    showMicStatus("Transcribing…");
+    if (session.frames < MIC_SAMPLE_RATE * 0.5 || session.chunkPeak < MIN_DICTATION_PEAK) {
+        return;
+    }
+    const sliceFrames = Math.min(session.frames, PREVIEW_WINDOW_FRAMES);
+    const wav = encodeWav(session, sliceFrames);
+    session.previewPending = true;
+    session.lastPreviewAt = performance.now();
     try {
-        const body = encodeWav(session);
-        session.chunks = [];
-        const { outcome, text, audio } = await request("/api/transcribe", {
+        const data = await request("/api/transcribe/preview", {
             method: "POST",
             headers: { "Content-Type": "audio/wav" },
-            body,
+            body: wav,
+            signal: session.abort.signal,
+        });
+        if (capture === session && session.phase === "recording" &&
+            data.outcome === "transcript" && typeof data.text === "string" && data.text.trim()) {
+            session.livePreview = data.text.trim();
+            renderDictationDraft(session);
+        }
+    } catch {
+        // Ignore transient preview errors; final chunk transcription guarantees accuracy.
+    } finally {
+        session.previewPending = false;
+    }
+}
+
+function enqueueDictationChunk(session, finalFlush = false) {
+    if (!session.frames || (!finalFlush && session.frames < MIC_SAMPLE_RATE * 0.25)) {
+        if (finalFlush) {
+            session.chunks = [];
+            session.frames = 0;
+        }
+        return;
+    }
+    const peak = session.chunkPeak;
+    const chunkSession = { chunks: session.chunks, frames: session.frames };
+    session.chunks = [];
+    session.frames = 0;
+    session.chunkPeak = 0;
+    if (peak < MIN_DICTATION_PEAK) {
+        return;
+    }
+    session.anySignal = true;
+    session.livePreview = "";
+    const wav = encodeWav(chunkSession, chunkSession.frames);
+    chunkSession.chunks = [];
+    session.queue = session.queue.then(async () => {
+        if (capture !== session) {
+            return;
+        }
+        const data = await request("/api/transcribe", {
+            method: "POST",
+            headers: { "Content-Type": "audio/wav" },
+            body: wav,
             signal: session.abort.signal,
         });
         if (capture !== session) {
             return;
         }
-        const duration = audio.duration.toFixed(1);
-        if (outcome === "transcript" && typeof text !== "string") {
+        if (data.outcome === "transcript" && typeof data.text === "string" && data.text.trim()) {
+            session.segments.push(data.text.trim());
+            renderDictationDraft(session);
+        } else if (data.outcome === "transcript" && typeof data.text !== "string") {
             throw new Error("Local Whisper returned an invalid transcript.");
         }
+    });
+}
+
+function cancelMic(errorMessage = "") {
+    if (!capture) {
+        return;
+    }
+    const session = capture;
+    session.abort.abort();
+    releaseMic(session);
+    if (typeof session.baseDraft === "string") {
+        input.value = session.baseDraft;
+    }
+    session.chunks = [];
+    session.segments = [];
+    session.livePreview = "";
+    setCapture(null);
+    showMicError(errorMessage);
+    if (typeof resizeComposer === "function") {
+        resizeComposer();
+    }
+    if (typeof syncSendButton === "function") {
+        syncSendButton();
+    }
+    input.focus();
+}
+
+async function startMic() {
+    if (capture || mic.disabled || handleCallText) {
+        return;
+    }
+    if (assistantPaused) {
+        showMicError("Resume the assistant before dictating.");
+        return;
+    }
+    if (input.disabled || input.readOnly || composing) {
+        return;
+    }
+
+    stopReading();
+    showMicError("");
+    const session = {
+        phase: "starting",
+        abort: new AbortController(),
+        baseDraft: input.value,
+        liveEnabled: false,
+        livePreview: "",
+        previewPending: false,
+        lastPreviewAt: performance.now(),
+        chunks: [],
+        frames: 0,
+        chunkPeak: 0,
+        anySignal: false,
+        silenceFrames: 0,
+        levels: new Array(WAVE_BARS).fill(0.08),
+        meterPeak: 0,
+        meterUpdated: performance.now(),
+        segments: [],
+        queue: Promise.resolve(),
+    };
+    setCapture(session);
+    drawWaveform(session.levels);
+    try {
+        await openMicrophone(session, () => capture === session, (data) => {
+            if (session.phase !== "recording") {
+                return;
+            }
+            session.chunks.push(data);
+            session.frames += data.length;
+            let chunkPeak = 0;
+            for (let i = 0; i < data.length; i++) {
+                const abs = Math.abs(data[i]);
+                if (abs > chunkPeak) {
+                    chunkPeak = abs;
+                }
+            }
+            if (chunkPeak > session.chunkPeak) {
+                session.chunkPeak = chunkPeak;
+            }
+            if (chunkPeak > session.meterPeak) {
+                session.meterPeak = chunkPeak;
+            }
+            if (chunkPeak < 0.012) {
+                session.silenceFrames += data.length;
+            } else {
+                session.silenceFrames = 0;
+            }
+            const now = performance.now();
+            if (now - session.meterUpdated >= 50) {
+                const normalized = Math.min(1, Math.pow(session.meterPeak * 3.2, 0.72));
+                session.levels.shift();
+                session.levels.push(Math.max(0.08, normalized));
+                drawWaveform(session.levels);
+                session.meterPeak = 0;
+                session.meterUpdated = now;
+            }
+            if (session.frames >= CHUNK_HARD_FRAMES ||
+                (session.frames >= CHUNK_SOFT_FRAMES && session.silenceFrames >= SILENCE_FLUSH_FRAMES)) {
+                enqueueDictationChunk(session, false);
+            } else if (session.liveEnabled && now - session.lastPreviewAt >= PREVIEW_INTERVAL_MS) {
+                void enqueueLivePreview(session);
+            }
+        }, () => cancelMic("Microphone disconnected. Check your input device."));
+        if (capture !== session) {
+            return;
+        }
+        session.phase = "recording";
+        syncDictationUI();
+    } catch (error) {
+        if (capture !== session) {
+            return;
+        }
+        releaseMic(session);
         setCapture(null);
-        if (outcome === "no-signal") {
-            showMicStatus(`No usable microphone signal in ${duration} s. Check the input device and volume.`, true);
+        const message = error.name === "NotAllowedError"
+            ? "Microphone permission denied. Allow access in your browser."
+            : "Could not start the microphone. Check your input device.";
+        showMicError(message);
+    }
+}
+
+async function finishMic(session) {
+    if (capture !== session || session.phase !== "recording") {
+        return;
+    }
+    session.phase = "transcribing";
+    releaseMic(session);
+    syncDictationUI();
+    try {
+        enqueueDictationChunk(session, true);
+        await session.queue;
+        if (capture !== session) {
             return;
         }
-        if (outcome === "no-speech") {
-            showMicStatus(`Whisper received ${duration} s of audio and returned no words.`);
+        const text = session.segments.join(" ").trim();
+        const baseDraft = session.baseDraft || "";
+        session.livePreview = "";
+        setCapture(null);
+        if (!session.anySignal) {
+            input.value = baseDraft;
+            showMicError("No usable microphone signal. Check your input device.");
             return;
         }
-        const separator = input.value && !/\s$/.test(input.value) ? " " : "";
-        const draft = input.value + separator + text;
+        if (!text) {
+            input.value = baseDraft;
+            showMicError("No words were recognized.");
+            return;
+        }
+        const draft = joinDraftParts(baseDraft, [text]);
         if (draft.length > input.maxLength) {
-            showMicStatus("The transcript will not fit. Shorten the draft and record again.", true);
+            input.value = baseDraft;
+            showMicError("Dictation exceeds the message length limit.");
             return;
         }
         input.value = draft;
-        showMicStatus("Transcript added to your draft. Review it before sending.");
+        showMicError("");
+        if (typeof resizeComposer === "function") {
+            resizeComposer();
+        }
         input.focus();
         input.setSelectionRange(draft.length, draft.length);
     } catch (error) {
         if (capture === session) {
             setCapture(null);
-            showMicStatus(error.message, true);
+            showMicError(error.message || "Transcription failed. Try again.");
         }
     }
 }
 
-mic.addEventListener("click", () => {
-    if (capture?.phase === "recording") {
-        finishMic(capture);
+mic.addEventListener("click", () => startMic());
+function toggleLiveTranscribe() {
+    if (!capture || capture.phase !== "recording") {
+        return;
+    }
+    capture.liveEnabled = !capture.liveEnabled;
+    dictationBar.classList.toggle("has-live-preview", capture.liveEnabled);
+    if (capture.liveEnabled) {
+        renderDictationDraft(capture);
+        void enqueueLivePreview(capture);
     } else {
-        startMic();
+        input.value = capture.baseDraft || "";
+        if (typeof resizeComposer === "function") {
+            resizeComposer();
+        }
+        if (typeof syncSendButton === "function") {
+            syncSendButton();
+        }
+    }
+}
+dictationWave?.addEventListener("click", toggleLiveTranscribe);
+dictationWave?.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        toggleLiveTranscribe();
     }
 });
-micCancel.addEventListener("click", () => {
+dictationConfirm.addEventListener("click", () => {
+    dictationBar.classList.remove("has-live-preview");
+    if (capture?.phase === "recording") {
+        void finishMic(capture);
+    }
+});
+dictationCancel.addEventListener("click", () => {
+    dictationBar.classList.remove("has-live-preview");
     cancelMic();
-    mic.focus();
 });
 document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && capture && !event.isComposing) {
@@ -291,7 +483,7 @@ document.addEventListener("keydown", (event) => {
     }
 });
 document.addEventListener("visibilitychange", () => {
-    if (document.hidden && capture?.phase !== "transcribing") {
+    if (document.hidden && capture && capture.phase !== "transcribing") {
         cancelMic();
     }
 });
@@ -300,13 +492,12 @@ window.addEventListener("pagehide", () => cancelMic());
 async function setupMic() {
     try {
         micConfig = await request("/api/mic");
-        if (micConfig.ready && !micSupported) {
-            showMicStatus("Microphone capture is unavailable in this browser. Use Chrome or Edge on the local app URL.", true);
-            return;
-        }
-        showMicStatus(micConfig.message);
+        micDiagnostic.textContent = !micSupported
+            ? "Microphone capture is unavailable in this browser. Use Chrome or Edge on the local app URL."
+            : micConfig.test ? "Test adapter. " + micConfig.message : micConfig.message;
+        syncDictationUI();
     } catch {
-        showMicStatus("Could not check local microphone setup. Reload the page to try again.", true);
+        micDiagnostic.textContent = "Could not check local microphone setup. Reload the page to try again.";
     }
 }
 

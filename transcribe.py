@@ -114,7 +114,7 @@ class WhisperAdapter:
                 "ready": False,
                 "message": "Mic setup needed. Configure whisper-cli.exe and a multilingual ggml-base.bin using the README.",
             }
-        return {"ready": True, "message": "Click Mic to record, then click Stop to transcribe locally."}
+        return {"ready": True, "message": "Click Dictate to record and transcribe locally."}
 
     def transcribe(self, audio, cancelled):
         if cancelled():
@@ -124,6 +124,7 @@ class WhisperAdapter:
         command = [
             str(self.executable), "-m", str(self.model), "-f", "-",
             "-of", "mic-transcript", "-l", "auto", "-nt", "-np", "-ng",
+            "-bs", "2", "-bo", "2", "-t", "6",
         ]
         try:
             with subprocess.Popen(
@@ -167,7 +168,7 @@ class TestTranscriptionAdapter:
         return {
             "ready": True,
             "test": True,
-            "message": "Click Mic to record, then click Stop for a simulated transcript.",
+            "message": "Click Dictate to record a simulated transcript.",
         }
 
     def transcribe(self, audio, cancelled):

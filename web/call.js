@@ -1,0 +1,813 @@
+"use strict";
+
+const callOpen = document.querySelector("#call-open");
+const callPanel = document.querySelector("#call-panel");
+const callBar = document.querySelector("#call-bar");
+const callRestore = document.querySelector("#call-restore");
+const chatSurface = document.querySelector(".chat");
+const mobileCall = matchMedia("(max-width: 42rem)");
+const callTimers = document.querySelectorAll("#call-timer, #bar-timer");
+const callStatus = document.querySelector("#call-status");
+const callDetail = document.querySelector("#call-detail");
+const callMute = document.querySelector("#call-mute");
+const callMuteLabel = document.querySelector("#call-mute-label");
+const callMuteIcon = document.querySelector("#call-mute-icon");
+const callManual = document.querySelector("#call-manual");
+const callRetry = document.querySelector("#call-retry");
+const callTiming = document.querySelector("#call-timing");
+const TRAILING_SILENCE = Math.round(0.9 * MIC_SAMPLE_RATE);
+const VOICE_ONSET = 0.2 * MIC_SAMPLE_RATE;
+const MANUAL_FALLBACK = 8 * MIC_SAMPLE_RATE;
+let activeCall = null;
+let profileOpen = false;
+let browserOpen = false;
+let transcriptOpen = false;
+const transcriptPane = document.querySelector("#transcript-pane");
+const transcriptMessagesEl = document.querySelector("#transcript-messages");
+const transcriptClose = document.querySelector("#transcript-close");
+const transcriptExpand = document.querySelector("#transcript-expand");
+
+function syncProfileToggle() {
+    const open = profileOpen && !mobileCall.matches && !browserOpen;
+    const label = `${open ? "Close" : "Open"} ${assistantName}’s profile`;
+    for (const button of document.querySelectorAll("#profile-open, #profile-identity")) {
+        button.setAttribute("aria-expanded", String(open));
+        button.setAttribute("aria-label", label);
+        button.title = label;
+    }
+}
+
+function syncMute(call) {
+    callMuteLabel.textContent = call.muted ? "Unmute" : "Mute";
+    callMuteIcon.setAttribute("href", call.muted ? "#icon-muted" : "#icon-mic");
+    callMute.setAttribute("aria-pressed", String(call.muted));
+}
+
+function syncCallSurface() {
+    const inOxygenChat = typeof activeThreadId !== "undefined" && activeThreadId !== "dot";
+    const minimized = Boolean(activeCall?.minimized);
+    const expanded = Boolean(activeCall && !inOxygenChat && mobileCall.matches && !minimized);
+    document.body.classList.toggle("call-active", Boolean(activeCall) && !inOxygenChat);
+    document.body.classList.toggle("call-minimized", minimized && !inOxygenChat);
+    const fullProfile = profileOpen && !inOxygenChat && !mobileCall.matches && !browserOpen && !transcriptOpen && !activeCall;
+    document.body.classList.toggle("desktop-profile-open", fullProfile);
+    document.body.classList.toggle("with-side-panel", fullProfile || browserOpen || transcriptOpen || Boolean(activeCall && !inOxygenChat && !mobileCall.matches));
+    document.body.classList.toggle("browser-open", browserOpen);
+    document.body.classList.toggle("transcript-open", transcriptOpen);
+    if (!browserOpen && !transcriptOpen) {
+        document.body.classList.remove("rail-expanded");
+    }
+    callPanel.hidden = inOxygenChat || !(expanded || (!mobileCall.matches && (activeCall || fullProfile)));
+    document.querySelector("#profile-details").hidden = !fullProfile;
+    document.querySelector("#profile-quick-actions").hidden = !fullProfile;
+    document.querySelector("#browser-pane").hidden = !browserOpen;
+    if (transcriptPane) {
+        transcriptPane.hidden = !transcriptOpen;
+    }
+    document.querySelector("#side-rail").hidden = callPanel.hidden && !browserOpen && !transcriptOpen;
+    document.querySelector("#browser-entry").setAttribute("aria-expanded", String(browserOpen));
+    syncProfileToggle();
+    document.querySelector("#call-timer").hidden = !activeCall;
+    const sidebarCallDot = document.querySelector("#sidebar-call-dot");
+    if (sidebarCallDot) {
+        sidebarCallDot.toggleAttribute("hidden", !activeCall);
+    }
+    const avatarBtn = document.querySelector("#profile-avatar");
+    if (avatarBtn) {
+        avatarBtn.disabled = Boolean(activeCall);
+        if (!activeCall) {
+            avatarBtn.classList.remove("is-listening", "is-thinking", "is-speaking");
+        }
+    }
+    const lastActive = document.querySelector("#profile-last-active");
+    lastActive.hidden = Boolean(activeCall) || !lastActive.textContent;
+    callBar.hidden = !(activeCall && mobileCall.matches && minimized);
+    chatSurface.inert = expanded;
+}
+
+async function openCallTranscript(session) {
+    browserOpen = false;
+    profileOpen = false;
+    transcriptOpen = true;
+    syncCallSurface();
+    if (transcriptMessagesEl) {
+        transcriptMessagesEl.replaceChildren();
+        const loading = document.createElement("li");
+        loading.className = "profile-meta";
+        loading.textContent = "Loading call transcript…";
+        transcriptMessagesEl.append(loading);
+    }
+    try {
+        const data = await request(`/api/calls/${encodeURIComponent(session)}`);
+        if (!transcriptMessagesEl) {
+            return;
+        }
+        const turns = data.messages || [];
+        if (!turns.length) {
+            const empty = document.createElement("li");
+            empty.className = "profile-meta";
+            empty.textContent = data.recap || "No completed voice turns were saved for this call.";
+            transcriptMessagesEl.replaceChildren(empty);
+            return;
+        }
+        transcriptMessagesEl.replaceChildren(...turns.map((turn) => {
+            const li = document.createElement("li");
+            li.className = turn.role;
+            li.textContent = turn.content;
+            return li;
+        }));
+    } catch (error) {
+        if (transcriptMessagesEl) {
+            const err = document.createElement("li");
+            err.className = "turn-status error";
+            err.textContent = error.message || "Could not load call transcript.";
+            transcriptMessagesEl.replaceChildren(err);
+        }
+    }
+}
+
+transcriptClose?.addEventListener("click", () => {
+    transcriptOpen = false;
+    syncCallSurface();
+});
+
+transcriptExpand?.addEventListener("click", () => {
+    document.body.classList.toggle("rail-expanded");
+});
+
+function updateCallTime(call) {
+    const seconds = Math.floor((performance.now() - call.startedAt) / 1000);
+    const elapsed = formatCallDuration(seconds);
+    for (const timer of callTimers) {
+        timer.textContent = elapsed;
+        timer.dateTime = `PT${seconds}S`;
+    }
+}
+
+function minimizeCall() {
+    activeCall.minimized = true;
+    syncCallSurface();
+    callRestore.focus();
+}
+
+function showCall(call, phase, detail = "") {
+    call.phase = phase;
+    const isDesktop = !mobileCall.matches;
+    if (isDesktop) {
+        callStatus.textContent = phase === "Microphone unavailable" ? "Mic unavailable" : "";
+        callDetail.textContent = "";
+    } else {
+        callStatus.textContent = phase === "Transcribing" ? "" : phase;
+        callDetail.textContent = detail;
+    }
+    const ring = document.querySelector("#profile-avatar");
+    if (ring) {
+        ring.classList.toggle("is-listening", phase === "Listening");
+        ring.classList.toggle("is-thinking", phase === "Thinking" || phase === "Transcribing");
+        ring.classList.toggle("is-speaking", phase === "Speaking");
+    }
+    syncMute(call);
+    const listening = phase === "Listening";
+    callManual.hidden = !(call.recording?.frames && (phase === "Recording limit reached" ||
+        (listening && call.recording.frames >= MANUAL_FALLBACK && !call.recording.heardSpeech)));
+    callRetry.hidden = phase !== "Microphone unavailable";
+}
+
+function stopCallMic(call) {
+    const device = call.device;
+    call.device = null;
+    if (device) {
+        releaseMic(device);
+    }
+}
+
+function nextCallStep(call) {
+    if (activeCall !== call || call.work || assistantPaused) {
+        return;
+    }
+    if (call.queuedText !== null) {
+        const message = call.queuedText;
+        call.queuedText = null;
+        sendCallText(call, message);
+    } else if (call.muted) {
+        showCall(call, "Muted", call.notice);
+    } else if (call.recording?.full) {
+        completeCallRecording(call, false);
+    } else if (!call.device) {
+        listenToCall(call);
+    }
+}
+
+async function listenToCall(call) {
+    const device = {};
+    call.device = device;
+    const current = () => activeCall === call && call.device === device;
+    const recording = call.recording ??= {
+        chunks: [], frames: 0, voiced: 0, heardSpeech: false, lastVoice: 0, noise: 0.0025,
+    };
+    showCall(call, "Connecting microphone", "");
+    try {
+        await openMicrophone(device, current, (samples) => callSamples(call, recording, samples),
+            () => callMicFailed(call, "Microphone disconnected. Retry after checking your device."));
+        if (current()) {
+            showCall(call, "Listening", call.notice || "");
+            call.notice = "";
+        }
+    } catch (error) {
+        if (current()) {
+            callMicFailed(call, error.name === "NotAllowedError"
+                ? "Allow microphone access in your browser, then retry."
+                : "Check your input device, then retry.");
+        }
+    }
+}
+
+function callMicFailed(call, message) {
+    stopCallMic(call);
+    call.recording = null;
+    showCall(call, "Microphone unavailable", message);
+}
+
+function callSamples(call, recording, samples) {
+    if (activeCall !== call || call.recording !== recording || !call.device || !samples.length) {
+        return;
+    }
+    const limit = micConfig.maxSeconds * MIC_SAMPLE_RATE;
+    const chunk = samples.subarray(0, limit - recording.frames);
+    recording.chunks.push(chunk);
+    recording.frames += chunk.length;
+    if (!recording.heardSpeech && recording.frames > 20 * MIC_SAMPLE_RATE) {
+        // Trim older silent pre-roll so an idle call keeps bounded memory indefinitely.
+        const keepFrames = 2 * MIC_SAMPLE_RATE;
+        while (recording.chunks.length > 1 && recording.frames - recording.chunks[0].length >= keepFrames) {
+            const dropped = recording.chunks.shift();
+            recording.frames -= dropped.length;
+            recording.lastVoice = Math.max(0, recording.lastVoice - dropped.length);
+        }
+    }
+    if (recording.frames >= limit) {
+        recording.full = true;
+        stopCallMic(call);
+        nextCallStep(call);
+        return;
+    }
+
+    let energy = 0;
+    for (const sample of chunk) {
+        energy += sample * sample;
+    }
+    const rms = Math.sqrt(energy / chunk.length);
+    const loud = rms >= Math.max(0.008, recording.noise * 3);
+    if (loud) {
+        recording.voiced += chunk.length;
+        recording.lastVoice = recording.frames;
+        recording.heardSpeech ||= recording.voiced >= VOICE_ONSET;
+    } else {
+        recording.voiced = Math.max(0, recording.voiced - chunk.length / 2);
+        recording.noise += 0.02 * (rms - recording.noise);
+    }
+    if (recording.heardSpeech && recording.frames - recording.lastVoice >= TRAILING_SILENCE) {
+        completeCallRecording(call, true);
+    } else if (call.phase === "Listening") {
+        callManual.hidden = recording.frames < MANUAL_FALLBACK || recording.heardSpeech;
+    }
+}
+
+function showCallTiming(timing) {
+    callTiming.textContent = [
+        ["End-of-speech wait", timing.silenceMs], [micConfig.test ? "Test transcription" : "Whisper", timing.whisperMs],
+        ["Model first output", timing.modelFirstMs], ["Model complete", timing.modelCompleteMs],
+        ["Browser playback start after detection", timing.playbackMs],
+    ].filter(([, ms]) => ms != null).map(([label, ms]) => `${label} ${ms} ms`).join(" · ");
+}
+
+const SCRIPT_LANGUAGES = [
+    [/[\u0b80-\u0bff]/u, "ta", "Tamil"],
+    [/[\u0900-\u097f]/u, "hi", "Hindi"],
+    [/[\u0c00-\u0c7f]/u, "te", "Telugu"],
+    [/[\u0c80-\u0cff]/u, "kn", "Kannada"],
+    [/[\u0d00-\u0d7f]/u, "ml", "Malayalam"],
+    [/[\u0980-\u09ff]/u, "bn", "Bengali"],
+    [/[\u0a80-\u0aff]/u, "gu", "Gujarati"],
+    [/[\u0a00-\u0a7f]/u, "pa", "Punjabi"],
+    [/[\u0600-\u06ff]/u, "ar", "Arabic"],
+    [/[\u3040-\u30ff]/u, "ja", "Japanese"],
+    [/[\uac00-\ud7af]/u, "ko", "Korean"],
+    [/[\u4e00-\u9fff]/u, "zh", "Chinese"],
+    [/[\u0400-\u04ff]/u, "ru", "Russian"],
+];
+
+function detectLanguageInfo(text) {
+    for (const [pattern, code, label] of SCRIPT_LANGUAGES) {
+        if (pattern.test(text)) {
+            return { code, label };
+        }
+    }
+    const lower = text.toLowerCase();
+    if (/[¿¡ñ]/u.test(lower) || /\b(hola|gracias|cómo|estás|buenos|días|capital|francia|español|bien)\b/u.test(lower)) {
+        return { code: "es", label: "Spanish" };
+    }
+    if (/\b(bonjour|merci|comment|allez|vous|français|salut|très)\b/u.test(lower)) {
+        return { code: "fr", label: "French" };
+    }
+    if (/\b(hallo|danke|guten|wie geht|deutsch)\b/u.test(lower)) {
+        return { code: "de", label: "German" };
+    }
+    return { code: "en", label: "English" };
+}
+
+function callVoice(text) {
+    const { code } = detectLanguageInfo(text);
+    const voices = speech?.getVoices().filter((voice) =>
+        voice.localService === true && voice.lang.toLowerCase().split("-")[0] === code) ?? [];
+    return voices.find((voice) => voice.default) ?? voices[0];
+}
+
+function firstCompleteSentence(text) {
+    if (!Intl.Segmenter || !/[.!?।]\s/u.test(text) || /[<>`]|https?:|www\./i.test(text)) {
+        return "";
+    }
+    const segments = new Intl.Segmenter(undefined, {granularity: "sentence"}).segment(text)[Symbol.iterator]();
+    const first = segments.next().value?.segment.trim();
+    const next = segments.next().value?.segment.trim();
+    if (!next || !/^\p{L}/u.test(next) || first.length < 8 || !/[.!?।]$/u.test(first) ||
+        /(?:^|\s)(?:\p{L}(?:\.\p{L})*|\d+|mr|mrs|ms|dr|prof|sr|jr|st|vs|etc|no|fig|inc|ltd)\.$/iu.test(first)) {
+        return "";
+    }
+    return first;
+}
+
+function splitCallSentences(text) {
+    const trimmed = (text || "").trim();
+    if (!trimmed) {
+        return [];
+    }
+    if (!Intl.Segmenter) {
+        return [trimmed];
+    }
+    const parts = [];
+    let current = "";
+    for (const seg of new Intl.Segmenter(undefined, { granularity: "sentence" }).segment(trimmed)) {
+        const piece = seg.segment.trim();
+        if (!piece) {
+            continue;
+        }
+        current = current ? `${current} ${piece}` : piece;
+        if (current.length >= 28 && /[.!?।]$/u.test(current)) {
+            parts.push(current);
+            current = "";
+        }
+    }
+    if (current) {
+        parts.push(current);
+    }
+    return parts.length ? parts : [trimmed];
+}
+
+async function fetchServerTtsBlob(text, signal) {
+    const response = await fetch("/api/tts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text }),
+        signal,
+    });
+    if (!response.ok) {
+        const err = await response.json().catch(() => ({}));
+        const error = new Error(err.error || "TTS unavailable.");
+        error.status = response.status;
+        throw error;
+    }
+    return await response.blob();
+}
+
+async function playTtsBlob(blob, signal, onStart) {
+    if (signal.aborted || !blob) {
+        return "";
+    }
+    const url = URL.createObjectURL(blob);
+    const audio = new Audio(url);
+    activeSpeechAudio = audio;
+    return await new Promise((resolve) => {
+        let settled = false;
+        const done = (notice = "") => {
+            if (settled) {
+                return;
+            }
+            settled = true;
+            signal.removeEventListener("abort", onAbort);
+            if (activeSpeechAudio === audio) {
+                activeSpeechAudio = null;
+            }
+            audio.onplay = audio.onended = audio.onerror = null;
+            URL.revokeObjectURL(url);
+            resolve(notice);
+        };
+        const onAbort = () => {
+            try {
+                audio.pause();
+            } catch {
+                // Ignore pause errors on abort.
+            }
+            done("");
+        };
+        signal.addEventListener("abort", onAbort, { once: true });
+        audio.onplay = () => onStart();
+        audio.onended = () => done("");
+        audio.onerror = () => done("Audio playback failed.");
+        audio.play().catch(() => done("Tap Audio or allow sound playback."));
+    });
+}
+
+async function speakViaServerTts(text, signal, onStart, prefetchedPromise = null) {
+    const blob = prefetchedPromise ? await prefetchedPromise : await fetchServerTtsBlob(text, signal);
+    return await playTtsBlob(blob, signal, onStart);
+}
+
+async function speakCallSentence(text, voice, signal, onStart, prefetchedPromise = null) {
+    if (signal.aborted) {
+        return "";
+    }
+    try {
+        return await speakViaServerTts(text, signal, onStart, prefetchedPromise);
+    } catch (error) {
+        if (signal.aborted) {
+            return "";
+        }
+        if (error?.status === 422) {
+            return error.message;
+        }
+    }
+    if (!voice || typeof window.SpeechSynthesisUtterance !== "function") {
+        const { label } = detectLanguageInfo(text);
+        return `No local ${label} voice is available.`;
+    }
+    return new Promise((resolve) => {
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.voice = voice;
+        utterance.lang = voice.lang;
+        const error = "The local voice could not finish this reply.";
+        const timeout = () => {
+            finish(error);
+            speech.cancel();
+        };
+        let timer = setTimeout(timeout, 5_000);
+        function finish(notice = "") {
+            clearTimeout(timer);
+            signal.removeEventListener("abort", cancel);
+            utterance.onstart = utterance.onend = utterance.onerror = null;
+            resolve(notice);
+        }
+        function cancel() {
+            finish();
+            speech.cancel();
+        }
+        signal.addEventListener("abort", cancel, {once: true});
+        utterance.onstart = () => {
+            clearTimeout(timer);
+            timer = setTimeout(timeout, 60_000);
+            onStart();
+        };
+        utterance.onend = () => finish();
+        utterance.onerror = () => finish(error);
+        try {
+            if (speech.paused) {
+                speech.resume();
+            }
+            speech.speak(utterance);
+        } catch {
+            finish(error);
+        }
+    });
+}
+
+async function completeCallRecording(call, automatic = false) {
+    const recording = call.recording;
+    if (activeCall !== call || call.work || !recording?.frames) {
+        return;
+    }
+    const detectedAt = performance.now();
+    const timing = {
+        silenceMs: automatic ? Math.round((recording.frames - recording.lastVoice) * 1000 / MIC_SAMPLE_RATE) : null,
+    };
+    showCallTiming(timing);
+    stopCallMic(call);
+    call.recording = null;
+    const work = { abort: new AbortController() };
+    call.work = work;
+    const current = () => activeCall === call && call.work === work;
+    showCall(call, "Transcribing");
+    try {
+        const result = await transcribeRecording(recording, work.abort.signal);
+        if (!current()) {
+            return;
+        }
+        timing.whisperMs = Math.round(performance.now() - detectedAt);
+        showCallTiming(timing);
+        const transcript = result.outcome === "transcript" ? result.text.trim() : "";
+        if (!transcript || transcript.length > input.maxLength) {
+            call.notice = transcript ? "The transcript was too long. Try a shorter turn." : "No words were recognized.";
+            return;
+        }
+        showCall(call, "Thinking");
+        const voice = {session: call.id, turn: crypto.randomUUID()};
+        const speak = (text, localVoice) => speakCallSentence(text, localVoice, work.abort.signal, () => {
+            if (current()) {
+                timing.playbackMs ??= Math.round(performance.now() - detectedAt);
+                showCallTiming(timing);
+                showCall(call, "Speaking");
+            }
+        });
+        let generating = true;
+        let prefix = "";
+        let first = "";
+        let earlyPlayback;
+        const reply = await sendVoiceReply(transcript, voice, work.abort.signal, current, (event) => {
+            if (Number.isFinite(event.modelFirstMs) || Number.isFinite(event.modelCompleteMs)) {
+                timing.modelFirstMs = event.modelFirstMs ?? timing.modelFirstMs;
+                timing.modelCompleteMs = event.modelCompleteMs ?? timing.modelCompleteMs;
+                showCallTiming(timing);
+            }
+            if (!earlyPlayback && event.fragment && prefix.length < 2_048) {
+                prefix += event.fragment;
+                const sentence = firstCompleteSentence(prefix);
+                const localVoice = sentence && (callVoice(sentence) || { fallback: true });
+                if (sentence) {
+                    first = sentence;
+                    earlyPlayback = speak(first, localVoice).then((notice) => {
+                        if (generating && current()) {
+                            showCall(call, "Thinking");
+                        }
+                        return notice;
+                    });
+                }
+            }
+        });
+        generating = false;
+        if (!current() || !reply) {
+            return;
+        }
+        let notice = await earlyPlayback;
+        if (!current()) {
+            return;
+        }
+        if (!notice) {
+            const remaining = reply.startsWith(first) ? reply.slice(first.length).trim() : (first ? "" : reply);
+            if (remaining) {
+                const chunks = splitCallSentences(remaining);
+                let nextBlobPromise = chunks.length > 1 ? fetchServerTtsBlob(chunks[0], work.abort.signal).catch(() => null) : null;
+                for (let i = 0; i < chunks.length && current(); i++) {
+                    const currentPromise = nextBlobPromise;
+                    nextBlobPromise = i + 1 < chunks.length ? fetchServerTtsBlob(chunks[i + 1], work.abort.signal).catch(() => null) : null;
+                    notice = await speakCallSentence(chunks[i], callVoice(chunks[i]), work.abort.signal, () => {
+                        if (current()) {
+                            timing.playbackMs ??= Math.round(performance.now() - detectedAt);
+                            showCallTiming(timing);
+                            showCall(call, "Speaking");
+                        }
+                    }, currentPromise);
+                    if (notice) {
+                        break;
+                    }
+                }
+            }
+        }
+        if (current()) {
+            call.notice = notice ? `${notice} ${reply}` : "";
+            call.completedVoiceTurns.push(voice.turn);
+        }
+    } catch (error) {
+        if (current()) {
+            call.notice = error.message;
+        }
+    } finally {
+        if (current()) {
+            work.abort.abort();
+            call.work = null;
+            nextCallStep(call);
+        }
+    }
+}
+
+function submitCallText(call, turn) {
+    if (call.queuedText !== null) {
+        showTurnStatus("One message is already queued. Your draft is still here.");
+        return false;
+    }
+    call.queuedText = turn;
+    nextCallStep(call);
+    return true;
+}
+
+async function sendCallText(call, turn) {
+    const work = {};
+    call.work = work;
+    stopCallMic(call);
+    if (call.recording) {
+        // Resume a partial recording without treating the model's wait as silence.
+        call.recording.heardSpeech = false;
+        call.recording.voiced = 0;
+        call.recording.lastVoice = call.recording.frames;
+    }
+    showCall(call, "Thinking", "The typed reply will appear in chat.");
+    try {
+        if (await sendChatMessage(turn) && activeCall === call) {
+            call.typedTurns++;
+        }
+    } finally {
+        if (activeCall === call) {
+            call.work = null;
+            nextCallStep(call);
+        }
+    }
+}
+
+async function saveEndedCall(call, duration) {
+    const generation = assistantGeneration;
+    const completedVoiceTurns = call.completedVoiceTurns.length <= 1000 ? call.completedVoiceTurns : [];
+    try {
+        const data = await request("/api/call-end", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            keepalive: true,
+            body: JSON.stringify({
+                session: call.id, generation, duration, voice: call.completedVoiceTurns.length, typed: call.typedTurns,
+                completedVoiceTurns, threadId: typeof activeThreadId === "string" ? activeThreadId : "dot",
+            }),
+        });
+        if (generation === assistantGeneration) {
+            setCallCards(data.calls);
+        }
+    } catch {
+        if (generation === assistantGeneration) {
+            showTurnStatus("The call ended, but its duration could not be saved.", true);
+        }
+    }
+}
+
+function endCall(restoreFocus = true, record = true) {
+    const call = activeCall;
+    if (!call) {
+        return;
+    }
+    activeCall = null;
+    syncThinking();
+    clearInterval(call.timer);
+    handleCallText = null;
+    call.work?.abort?.abort();
+    stopCallMic(call);
+    call.recording = null;
+    stopReading();
+    callStatus.textContent = "";
+    callDetail.textContent = "";
+    syncCallSurface();
+    document.querySelectorAll("[data-audio]").forEach((button) => setAudioHint(button, false));
+    callOpen.setAttribute("aria-label", "Start a call");
+    callOpen.title = "Start a call";
+    if (restoreFocus) {
+        callOpen.focus();
+    }
+    if (record) {
+        void saveEndedCall(call, Math.floor((performance.now() - call.startedAt) / 1000));
+    }
+    if (call.queuedText !== null) {
+        pendingTextTurns.delete(call.queuedText.id);
+        restoreChatDraft(call.queuedText);
+        call.queuedText = null;
+        showHistory(visibleMessages);
+    }
+}
+
+callOpen.addEventListener("click", () => {
+    if (!activeCall) {
+        if (assistantPaused) {
+            showTurnStatus("The assistant is paused. Choose Resume in Assistant actions.", true);
+            return;
+        }
+        if (!micConfig?.ready || !micSupported || input.disabled || input.readOnly || capture) {
+            showTurnStatus("Call requires a ready microphone and chat. Finish any active recording or message first.", true);
+            return;
+        }
+        stopReading();
+        showTurnStatus("");
+        const call = {
+            muted: false, minimized: false, queuedText: null, notice: "", startedAt: performance.now(),
+            id: crypto.randomUUID(), typedTurns: 0, completedVoiceTurns: [],
+        };
+        activeCall = call;
+        handleCallText = (turn) => submitCallText(call, turn);
+        syncCallSurface();
+        callOpen.setAttribute("aria-label", "Active call");
+        callOpen.title = "Active call";
+        updateCallTime(call);
+        call.timer = setInterval(() => updateCallTime(call), 250);
+        nextCallStep(call);
+    }
+    document.querySelector("#call-title").focus();
+});
+
+function toggleProfile() {
+    if (browserOpen || transcriptOpen) {
+        closeBrowserPane();
+        transcriptOpen = false;
+        profileOpen = true;
+    } else {
+        profileOpen = !profileOpen;
+    }
+    syncCallSurface();
+}
+
+document.querySelector("#profile-open").addEventListener("click", toggleProfile);
+document.querySelector("#profile-identity").addEventListener("click", () => {
+    toggleProfile();
+    document.querySelector("#call-title").focus();
+});
+document.querySelector("#profile-call").addEventListener("click", () => callOpen.click());
+document.querySelector("#call-minimize").addEventListener("click", minimizeCall);
+callRestore.addEventListener("click", () => {
+    activeCall.minimized = false;
+    syncCallSurface();
+    document.querySelector("#call-title").focus();
+});
+document.querySelector("#call-end").addEventListener("click", () => endCall());
+document.querySelector("#bar-end").addEventListener("click", () => endCall());
+mobileCall.addEventListener("change", syncCallSurface);
+callMute.addEventListener("click", () => {
+    const call = activeCall;
+    call.muted = !call.muted;
+    if (call.muted) {
+        stopCallMic(call);
+        call.recording = null;
+    }
+    if (call.work) {
+        syncMute(call);
+    } else {
+        nextCallStep(call);
+    }
+});
+callManual.addEventListener("click", () => completeCallRecording(activeCall));
+callRetry.addEventListener("click", () => nextCallStep(activeCall));
+callPanel.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && mobileCall.matches) {
+        event.preventDefault();
+        minimizeCall();
+    }
+});
+window.addEventListener("pagehide", () => endCall(false));
+
+function audioGuidance() {
+    const platform = navigator.userAgentData?.platform || navigator.platform;
+    if (/Windows|Win32/i.test(platform)) {
+        return "Choose your speaker or Bluetooth device in Windows Settings → System → Sound → Output.";
+    }
+    if (/iPhone|iPad/i.test(platform) || (platform === "MacIntel" && navigator.maxTouchPoints > 1)) {
+        return "Choose your speaker or Bluetooth device in the audio controls in Control Center.";
+    }
+    if (/Android/i.test(platform) || /Android/i.test(navigator.userAgent)) {
+        return "Choose your Bluetooth device in Android Settings → Connected devices, or use the system media output controls.";
+    }
+    if (/Mac/i.test(platform)) {
+        return "Choose your device in System Settings → Sound → Output.";
+    }
+    return "Choose your speaker or Bluetooth device in your system sound settings.";
+}
+
+function setAudioHint(button, visible) {
+    const hint = document.getElementById(button.dataset.audio);
+    if (visible) {
+        hint.textContent = audioGuidance();
+    }
+    hint.hidden = !visible;
+    button.setAttribute("aria-expanded", String(visible));
+}
+
+document.querySelectorAll("[data-audio]").forEach((button) => {
+    button.addEventListener("click", () => setAudioHint(button, button.getAttribute("aria-expanded") === "false"));
+});
+
+const themeChoices = document.querySelectorAll("[data-theme-choice]");
+const themeKey = "local-assistant-theme";
+
+function applyTheme(choice) {
+    document.documentElement.dataset.theme = choice;
+    for (const button of themeChoices) {
+        button.setAttribute("aria-pressed", String(button.dataset.themeChoice === choice));
+    }
+    try {
+        localStorage.setItem(themeKey, choice);
+    } catch {
+        // The current page still uses the theme if storage is unavailable.
+    }
+}
+
+let savedTheme;
+try {
+    savedTheme = localStorage.getItem(themeKey);
+} catch {
+    // Use the OS preference if storage is unavailable.
+}
+const osTheme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+applyTheme(["light", "dark", "black"].includes(savedTheme) ? savedTheme : osTheme);
+
+for (const button of themeChoices) {
+    button.addEventListener("click", () => applyTheme(button.dataset.themeChoice));
+}

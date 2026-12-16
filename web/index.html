@@ -2,48 +2,674 @@
 <html lang="en">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="color-scheme" content="light">
-    <title>Local Assistant</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+    <meta name="color-scheme" content="light dark">
+    <meta name="theme-color" content="#000000">
+    <title>Slash</title>
+    <link rel="manifest" href="/manifest.webmanifest">
     <link rel="stylesheet" href="/styles.css">
     <script src="/chat.js" defer></script>
     <script src="/mic.js" defer></script>
+    <script src="/call.js" defer></script>
+    <script src="/profile.js" defer></script>
+    <script src="/memory.js" defer></script>
 </head>
 <body>
-    <main class="chat">
-        <header class="chat-header">
-            <h1>Local Assistant</h1>
-            <p class="model-status" role="status" id="model-status">Checking model availability…</p>
-            <a id="ollama-download" hidden>Download Ollama for Windows</a>
-        </header>
+    <svg class="ui-defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+        <!-- Main 8 Dot-style mascots -->
+        <symbol id="icon-cloud" viewBox="0 0 112 82">
+            <path fill="#fbfcff" d="M30 73C14 73 6 61 6 49c0-13 10-24 24-25C35 13 46 7 58 7c14 0 25 8 30 19 11 2 18 11 18 23 0 13-10 24-25 24H30Z"/>
+            <ellipse fill="#1c2331" cx="45" cy="45" rx="3.8" ry="5.5"/>
+            <ellipse fill="#1c2331" cx="67" cy="45" rx="3.8" ry="5.5"/>
+        </symbol>
+        <symbol id="icon-bot-tri" viewBox="0 0 112 82">
+            <path fill="#f0d32a" d="M56 8c9 0 28 36 33 50 4 12-4 17-33 17s-37-5-33-17C28 44 47 8 56 8Z"/>
+            <circle fill="none" stroke="#1e2430" stroke-width="3" cx="44" cy="36" r="8"/><circle fill="none" stroke="#1e2430" stroke-width="3" cx="68" cy="36" r="8"/>
+            <path fill="none" stroke="#1e2430" stroke-width="2.5" d="M52 36h8"/>
+            <path fill="#1e2430" d="M46 66l10 5 10-5-10-4Z"/>
+        </symbol>
+        <symbol id="icon-bot-heart" viewBox="0 0 112 82">
+            <path fill="#d22ce8" d="M56 75C34 62 18 46 18 29c0-11 9-19 20-19 8 0 14 4 18 10 4-6 10-10 18-10 11 0 20 8 20 19 0 17-16 33-38 46Z"/>
+            <ellipse fill="#16111c" cx="43" cy="34" rx="7.5" ry="5.5"/><ellipse fill="#16111c" cx="69" cy="34" rx="7.5" ry="5.5"/>
+            <path stroke="#16111c" stroke-width="3" d="M50 34h12"/>
+        </symbol>
+        <symbol id="icon-bot-sun" viewBox="0 0 112 82">
+            <circle fill="#ea5d24" cx="56" cy="41" r="30"/>
+            <circle fill="none" stroke="#221916" stroke-width="3" cx="66" cy="38" r="8.5"/><circle fill="#221916" cx="44" cy="38" r="3.4"/>
+        </symbol>
+        <symbol id="icon-bot-frog" viewBox="0 0 112 82">
+            <path fill="#a3df46" d="M26 51c0-17 13-29 30-29s30 12 30 29c0 14-13 22-30 22S26 65 26 51Z"/>
+            <circle fill="#a3df46" cx="37" cy="24" r="10.5"/><circle fill="#a3df46" cx="75" cy="24" r="10.5"/>
+            <circle fill="#1b2912" cx="37" cy="24" r="4"/><circle fill="#1b2912" cx="75" cy="24" r="4"/>
+            <path fill="#1b2912" d="M46 66l10 5 10-5-10-4Z"/>
+        </symbol>
+        <symbol id="icon-bot-bunny" viewBox="0 0 112 82">
+            <ellipse fill="#ec6f8c" cx="42" cy="18" rx="8" ry="14" transform="rotate(-12 42 18)"/>
+            <ellipse fill="#ec6f8c" cx="70" cy="18" rx="8" ry="14" transform="rotate(12 70 18)"/>
+            <circle fill="#ec6f8c" cx="56" cy="46" r="26"/>
+            <rect fill="#231a21" x="26" y="34" width="7" height="19" rx="3"/><rect fill="#231a21" x="79" y="34" width="7" height="19" rx="3"/>
+            <path fill="none" stroke="#231a21" stroke-width="3" stroke-linecap="round" d="M44 46c2 2 5 2 7 0m10 0c2 2 5 2 7 0"/>
+        </symbol>
+        <symbol id="icon-bot-cap" viewBox="0 0 112 82">
+            <path fill="#2774f0" d="M32 32c0-14 11-22 24-22s24 8 24 22l4 24c0 12-10 19-28 19s-28-7-28-19Z"/>
+            <path fill="#163e85" d="M28 28c6-12 20-18 32-16l18 4c-5-8-14-12-24-12-15 0-26 9-26 24Z"/>
+            <circle fill="#0f182a" cx="46" cy="44" r="3.4"/><circle fill="#0f182a" cx="65" cy="44" r="3.4"/>
+        </symbol>
+        <symbol id="icon-star" viewBox="0 0 112 82"><path fill="#f2c679" stroke="#e1a95d" stroke-width="2" d="M56 7 69 28 96 34 78 52 81 75 56 64 31 75 34 52 16 34 43 28Z"/><ellipse fill="#233249" cx="46" cy="44" rx="3.5" ry="4.6"/><ellipse fill="#233249" cx="66" cy="44" rx="3.5" ry="4.6"/></symbol>
+        <!-- Legacy/classic presets kept compatible -->
+        <symbol id="icon-moon" viewBox="0 0 112 82"><path fill="#f6e2ae" d="M72 8a34 34 0 1 0 24 53C68 67 53 35 72 8Z"/><circle fill="#233249" cx="41" cy="46" r="3.5"/><circle fill="#233249" cx="56" cy="46" r="3.5"/></symbol>
+        <symbol id="icon-sprout" viewBox="0 0 112 82"><path fill="#afdcca" d="M56 72C15 78 12 48 35 39c-5-18 6-30 21-30 13 0 25 12 21 30 24 9 19 39-21 33Z"/><circle fill="#233249" cx="45" cy="48" r="3.5"/><circle fill="#233249" cx="67" cy="48" r="3.5"/></symbol>
+        <symbol id="icon-kite" viewBox="0 0 112 82"><path fill="#b9d3ff" d="m55 6 40 35-40 30L16 41Z"/><path fill="none" stroke="#8ba9e2" stroke-width="4" stroke-linecap="round" d="M55 70c10 4 5 9 16 9"/><circle fill="#233249" cx="44" cy="42" r="3.8"/><circle fill="#233249" cx="66" cy="42" r="3.8"/></symbol>
+        <symbol id="icon-pebble" viewBox="0 0 112 82"><path fill="#debce9" d="M55 10c21-3 43 14 44 33 2 23-24 32-46 32-25 0-41-11-40-29 2-17 19-34 42-36Z"/><circle fill="#233249" cx="45" cy="45" r="4"/><circle fill="#233249" cx="67" cy="45" r="4"/></symbol>
+        <symbol id="icon-lantern" viewBox="0 0 112 82"><rect fill="#badcf0" x="29" y="11" width="53" height="62" rx="24"/><ellipse fill="#233249" cx="45" cy="41" rx="3.8" ry="5"/><ellipse fill="#233249" cx="66" cy="41" rx="3.8" ry="5"/></symbol>
+        <symbol id="icon-raindrop" viewBox="0 0 112 82"><path fill="#acdfe1" d="M56 6C48 20 29 35 29 51c0 15 12 25 27 25 16 0 27-10 27-25C83 35 64 20 56 6Z"/><circle fill="#233249" cx="48" cy="53" r="3.5"/><circle fill="#233249" cx="64" cy="53" r="3.5"/></symbol>
+        <!-- Custom Pixel Bot Row (Image 8 bottom) -->
+        <symbol id="icon-bot-blue" viewBox="0 0 112 82"><rect fill="#3468e7" x="30" y="14" width="52" height="44" rx="12"/><rect fill="#111a33" x="38" y="24" width="36" height="22" rx="6"/><path stroke="#75b9ff" stroke-width="3.5" stroke-linecap="round" fill="none" d="M46 31l5 4-5 4M57 39h8"/></symbol>
+        <symbol id="icon-bot-drop" viewBox="0 0 112 82"><path fill="#2ca8ff" d="M56 8c18 18 28 30 28 45 0 14-12 23-28 23S28 67 28 53c0-15 10-27 28-45Z"/><circle fill="#fff" cx="47" cy="48" r="4"/><circle fill="#fff" cx="65" cy="48" r="4"/><path fill="#111" d="M52 58h8v3h-8Z"/></symbol>
+        <symbol id="icon-bot-fire" viewBox="0 0 112 82"><path fill="#ff6b2b" d="M56 6c10 14 22 20 22 36 0 18-10 30-22 30S34 60 34 42c0-16 12-22 22-36Z"/><rect fill="#ffe1c4" x="38" y="34" width="36" height="26" rx="8"/><rect fill="#221916" x="45" y="42" width="6" height="8"/><rect fill="#221916" x="61" y="42" width="6" height="8"/></symbol>
+        <symbol id="icon-bot-owl" viewBox="0 0 112 82"><rect fill="#d8751f" x="30" y="12" width="52" height="58" rx="18"/><circle fill="#fff2de" cx="45" cy="36" r="10"/><circle fill="#fff2de" cx="67" cy="36" r="10"/><circle fill="#221811" cx="45" cy="36" r="4.5"/><circle fill="#221811" cx="67" cy="36" r="4.5"/><path fill="#f7b731" d="M51 44h10l-5 8Z"/></symbol>
+        <symbol id="icon-bot-hood" viewBox="0 0 112 82"><rect fill="#8f674b" x="28" y="14" width="56" height="54" rx="18"/><rect fill="#e8c8a9" x="38" y="28" width="36" height="28" rx="8"/><rect fill="#1f1712" x="45" y="37" width="6" height="8"/><rect fill="#1f1712" x="61" y="37" width="6" height="8"/></symbol>
+        <symbol id="icon-bot-leaf" viewBox="0 0 112 82"><path stroke="#86d645" stroke-width="5" stroke-linecap="round" fill="none" d="M56 16V6M56 12l12-6"/><rect fill="#d9e5c6" x="32" y="18" width="48" height="48" rx="14"/><rect fill="#26331c" x="40" y="28" width="32" height="22" rx="6"/><circle fill="#b7f079" cx="48" cy="39" r="3.5"/><circle fill="#b7f079" cx="64" cy="39" r="3.5"/></symbol>
+        <symbol id="icon-bot-rack" viewBox="0 0 112 82"><rect fill="#433863" x="34" y="10" width="44" height="62" rx="8"/><rect fill="#221c35" x="40" y="18" width="32" height="10" rx="2"/><rect fill="#221c35" x="40" y="34" width="32" height="10" rx="2"/><circle fill="#7ef2ff" cx="48" cy="23" r="2.5"/><circle fill="#7ef2ff" cx="64" cy="23" r="2.5"/></symbol>
+        <symbol id="icon-bot-tv" viewBox="0 0 112 82"><rect fill="#296fe0" x="28" y="18" width="56" height="44" rx="10"/><rect fill="#47a6ff" x="35" y="24" width="42" height="28" rx="6"/><circle fill="#fff" cx="47" cy="37" r="3.5"/><circle fill="#fff" cx="65" cy="37" r="3.5"/></symbol>
+        <symbol id="icon-bot-null" viewBox="0 0 112 82"><rect fill="#252830" x="34" y="16" width="44" height="46" rx="8"/><rect fill="#111317" x="39" y="22" width="34" height="22" rx="4"/><text x="56" y="37" font-size="10" font-family="monospace" font-weight="bold" fill="#ff5555" text-anchor="middle">NULL</text></symbol>
 
-        <section class="conversation" aria-label="Conversation" role="log" id="conversation">
-            <p class="empty" id="empty">Your conversation will appear here.</p>
-            <ol id="messages"></ol>
-        </section>
+        <!-- UI Navigation & Chrome Icons -->
+        <symbol id="icon-profile" viewBox="0 0 24 24"><path d="M4 7h6m4 0h6M4 17h10m4 0h2"/><circle cx="12" cy="7" r="2"/><circle cx="16" cy="17" r="2"/></symbol>
+        <symbol id="icon-sidebar" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></symbol>
+        <symbol id="icon-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+        <symbol id="icon-newchat" viewBox="0 0 24 24"><path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6"/><path d="M18.5 2.5a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4Z"/></symbol>
+        <symbol id="icon-space" viewBox="0 0 24 24"><rect x="5" y="4" width="12" height="14" rx="2"/><path d="M9 8h8a2 2 0 0 1 2 2v10H9a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2Z"/></symbol>
+        <symbol id="icon-plugins" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M16 12v1.5a2.5 2.5 0 0 0 5 0V12a9 9 0 1 0-4.5 7.8"/></symbol>
+        <symbol id="icon-more" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/></symbol>
+        <symbol id="icon-pin" viewBox="0 0 24 24"><path d="m15 4 5 5-3 3v4l-3 3-3.5-3.5L5 21l-.5-.5 5.5-5.5L6.5 11.5l3-3h4Z"/></symbol>
+        <symbol id="icon-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+        <symbol id="icon-sliders" viewBox="0 0 24 24"><path d="M4 7h10m4 0h2M4 17h4m4 0h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></symbol>
+        <symbol id="icon-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3h.1a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8v.1a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1Z"/></symbol>
+        <symbol id="icon-bulb" viewBox="0 0 24 24"><path d="M9 18h6m-5 3h4M8 14a6 6 0 1 1 8 0l-1 2H9Z"/></symbol>
+        <symbol id="icon-phone" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2c0 8.8 7.2 16 16 16a2 2 0 0 0 2-2v-3l-5-2-1.5 2.5a13 13 0 0 1-7-7L10 8 8 3Z"/></symbol>
+        <symbol id="icon-end" viewBox="0 0 24 24"><path d="M3 15v-3c4.7-4 13.3-4 18 0v3l-5 1v-3a13 13 0 0 0-8 0v3Z"/></symbol>
+        <symbol id="icon-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0m-7 7v3m-3 0h6"/></symbol>
+        <symbol id="icon-muted" viewBox="0 0 24 24"><path d="m4 4 16 16M9 8V6a3 3 0 0 1 6 0v5m-6 2a3 3 0 0 0 4 2m-8-4a7 7 0 0 0 11 6m3-6a7 7 0 0 1-.4 2.4M12 18v3m-3 0h6"/></symbol>
+        <symbol id="icon-audio" viewBox="0 0 24 24"><path d="M4 9v6h4l4 4V5L8 9Zm12 0a4 4 0 0 1 0 6m2-8a7 7 0 0 1 0 10"/></symbol>
+        <symbol id="icon-minimize" viewBox="0 0 24 24"><path d="M6 14v4h4m8-8V6h-4M6 18l4-4m4-4 4-4"/></symbol>
+        <symbol id="icon-expand" viewBox="0 0 24 24"><path d="M15 4h5v5m-11 11H4v-5M20 4l-6 6M4 20l6-6"/></symbol>
+        <symbol id="icon-settings" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+        <symbol id="icon-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+        <symbol id="icon-send" viewBox="0 0 24 24"><path d="M12 19V5m-6 6 6-6 6 6"/></symbol>
+        <symbol id="icon-arrow-down" viewBox="0 0 24 24"><path d="M12 5v14m-6-6 6 6 6-6"/></symbol>
+        <symbol id="icon-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+        <symbol id="icon-check" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></symbol>
+        <symbol id="icon-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+        <symbol id="icon-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+        <symbol id="icon-edit" viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></symbol>
+        <symbol id="icon-reply" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
+        <symbol id="icon-share" viewBox="0 0 24 24"><path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M16 6l-4-4-4 4m4-4v13"/></symbol>
+        <symbol id="icon-react" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0"/><circle cx="9" cy="10" r=".8" fill="currentColor"/><circle cx="15" cy="10" r=".8" fill="currentColor"/></symbol>
+        <symbol id="icon-download" viewBox="0 0 24 24"><path d="M12 4v11m-5-4 5 5 5-5M5 20h14"/></symbol>
+        <symbol id="icon-chevron-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+        <symbol id="icon-slack" viewBox="0 0 24 24"><path d="M6 15a2 2 0 1 1-2-2h2v2Zm1 0a2 2 0 0 1 4 0v5a2 2 0 1 1-4 0v-5ZM9 6a2 2 0 1 1 2-2v2H9Zm0 1a2 2 0 0 1 0 4H4a2 2 0 1 1 0-4h5ZM18 9a2 2 0 1 1 2 2h-2V9Zm-1 0a2 2 0 0 1-4 0V4a2 2 0 1 1 4 0v5ZM15 18a2 2 0 1 1-2 2v-2h2Zm0-1a2 2 0 0 1 0-4h5a2 2 0 1 1 0 4h-5Z"/></symbol>
+    </svg>
 
-        <form id="composer" class="composer">
-            <section id="live-transcript" class="live-transcript" aria-labelledby="live-transcript-heading" hidden>
-                <h2 id="live-transcript-heading">Live transcript</h2>
-                <p id="live-transcript-status" class="turn-status" role="status"></p>
-                <p id="live-transcript-text"></p>
+    <div class="app-shell">
+        <aside id="sidebar" class="sidebar" aria-label="Conversations">
+            <div class="sidebar-top">
+                <span class="sidebar-brand">Oxygen</span>
+                <div class="sidebar-top-icons">
+                    <button id="sidebar-search-btn" class="icon-btn" type="button" aria-label="Search chats" title="Search chats">
+                        <svg class="ui-icon" aria-hidden="true"><use href="#icon-search"/></svg>
+                    </button>
+                    <button id="sidebar-close-btn" class="icon-btn" type="button" aria-label="Hide sidebar" title="Hide sidebar">
+                        <svg class="ui-icon" aria-hidden="true"><use href="#icon-sidebar"/></svg>
+                    </button>
+                </div>
+            </div>
+            <div id="sidebar-search-wrap" class="sidebar-search-wrap" hidden>
+                <input id="sidebar-search-input" type="search" placeholder="Search recent chats…" aria-label="Search recent chats">
+            </div>
+            <nav class="sidebar-nav" aria-label="Oxygen navigation">
+                <button id="new-chat-btn" class="sidebar-item" type="button">
+                    <svg class="ui-icon" aria-hidden="true"><use href="#icon-newchat"/></svg>
+                    <span>New chat</span>
+                </button>
+                <button id="dot-mode-btn" class="sidebar-item is-active" type="button">
+                    <svg class="cloud-avatar sidebar-dot-icon" aria-hidden="true"><use data-assistant-avatar href="#icon-cloud"/></svg>
+                    <span data-assistant-name>Slash</span>
+                    <svg id="sidebar-call-dot" class="ui-icon sidebar-call-dot" hidden aria-label="Call in progress"><use href="#icon-phone"/></svg>
+                </button>
+                <button id="sidebar-space-btn" class="sidebar-item" type="button">
+                    <svg class="ui-icon" aria-hidden="true"><use href="#icon-space"/></svg>
+                    <span>Space</span>
+                </button>
+                <button id="sidebar-plugins-btn" class="sidebar-item" type="button">
+                    <svg class="ui-icon" aria-hidden="true"><use href="#icon-plugins"/></svg>
+                    <span>Plugins</span>
+                </button>
+                <div class="sidebar-more-wrap">
+                    <button id="sidebar-more-btn" class="sidebar-item" type="button" aria-expanded="false">
+                        <svg class="ui-icon" aria-hidden="true"><use href="#icon-more"/></svg>
+                        <span>More</span>
+                    </button>
+                    <div id="sidebar-more-menu" class="sidebar-popover" hidden>
+                        <button type="button" id="more-tasks-btn">Reminders &amp; Tasks</button>
+                        <button type="button" id="more-memory-btn">Memory notes</button>
+                        <button type="button" id="more-research-btn">Online research</button>
+                        <button type="button" id="more-contact-btn">Contact anywhere</button>
+                        <button type="button" id="more-diagnostics-btn">Diagnostics</button>
+                    </div>
+                </div>
+            </nav>
+
+            <div class="recents-section">
+                <div class="recents-header">
+                    <button id="recents-toggle-btn" class="recents-label-btn" type="button">Recents <small aria-hidden="true">⌄</small></button>
+                    <div class="recents-actions">
+                        <button id="recents-organize-btn" class="icon-btn" type="button" aria-label="Organize sidebar" title="Organize sidebar">
+                            <svg class="ui-icon" aria-hidden="true"><use href="#icon-sliders"/></svg>
+                        </button>
+                        <button id="recents-new-btn" class="icon-btn" type="button" aria-label="Start new chat" title="Start new chat">
+                            <svg class="ui-icon" aria-hidden="true"><use href="#icon-newchat"/></svg>
+                        </button>
+                    </div>
+                    <div id="organize-menu" class="sidebar-popover organize-popover" hidden>
+                        <div class="attach-section-label">Sort by</div>
+                        <button type="button" data-sort="newest">Newest</button>
+                        <button type="button" data-sort="name">Name (A–Z)</button>
+                        <hr class="menu-divider">
+                        <div class="attach-section-label">Filter by</div>
+                        <button type="button" data-filter="all">All chats</button>
+                        <button type="button" data-filter="pinned">Pinned only</button>
+                        <button type="button" data-filter="locked">Locked only</button>
+                        <button type="button" id="filter-archived-btn">Show archived</button>
+                    </div>
+                </div>
+
+                <ul id="thread-list" class="thread-list" aria-label="Recent chats"></ul>
+            </div>
+
+            <div id="thread-context-menu" class="thread-context-menu" hidden>
+                <button type="button" data-ctx="pin"><svg class="ui-icon" aria-hidden="true"><use href="#icon-pin"/></svg><span data-ctx-pin-label>Pin</span><kbd>P</kbd></button>
+                <button type="button" data-ctx="rename"><svg class="ui-icon" aria-hidden="true"><use href="#icon-edit"/></svg><span>Rename</span><kbd>R</kbd></button>
+                <button type="button" data-ctx="share"><svg class="ui-icon" aria-hidden="true"><use href="#icon-share"/></svg><span>Share</span></button>
+                <button type="button" data-ctx="lock"><svg class="ui-icon" aria-hidden="true"><use href="#icon-lock"/></svg><span data-ctx-lock-label>Lock</span></button>
+                <button type="button" data-ctx="space"><svg class="ui-icon" aria-hidden="true"><use href="#icon-space"/></svg><span>Move to space</span></button>
+                <button type="button" data-ctx="archive"><svg class="ui-icon" aria-hidden="true"><use href="#icon-close"/></svg><span>Close</span></button>
+                <hr class="menu-divider">
+                <button type="button" class="danger-text" data-ctx="delete"><svg class="ui-icon" aria-hidden="true"><use href="#icon-close"/></svg><span>Delete</span></button>
+            </div>
+
+            <div class="sidebar-footer">
+                <div class="sidebar-account-row">
+                    <span class="user-monogram" aria-hidden="true">O</span>
+                    <div class="user-meta">
+                        <strong>Oxygen</strong>
+                    </div>
+                    <button id="settings-open" class="icon-btn" type="button" aria-label="Settings and models" title="Settings & Models">
+                        <svg class="ui-icon" aria-hidden="true"><use href="#icon-gear"/></svg>
+                    </button>
+                </div>
+                <div class="theme-pills" role="group" aria-label="Color theme">
+                    <button type="button" data-theme-choice="light">Light</button>
+                    <button type="button" data-theme-choice="dark">Dark</button>
+                    <button type="button" data-theme-choice="black">Black</button>
+                </div>
+            </div>
+        </aside>
+        <div id="sidebar-backdrop" class="sidebar-backdrop" hidden></div>
+
+        <main class="workspace">
+            <section class="chat" aria-label="Slash chat">
+                <div id="call-bar" class="call-bar" hidden>
+                    <button id="call-restore" type="button" aria-label="Expand call">
+                        <svg class="cloud-avatar" aria-hidden="true"><use data-assistant-avatar href="#icon-cloud"/></svg>
+                        <span><strong data-assistant-name>Slash</strong><time id="bar-timer">0:00</time>
+                            <span class="assistant-thinking" hidden><svg class="ui-icon" aria-hidden="true"><use href="#icon-bulb"/></svg>Thinking…</span>
+                        </span>
+                    </button>
+                    <button class="bar-action" type="button" data-audio="bar-output" aria-label="Audio" aria-controls="bar-output" aria-expanded="false"><svg class="ui-icon" aria-hidden="true"><use href="#icon-audio"/></svg></button>
+                    <button id="bar-end" class="bar-action end-call" type="button" aria-label="End call"><svg class="ui-icon" aria-hidden="true"><use href="#icon-end"/></svg></button>
+                    <p id="bar-output" class="audio-guidance" role="status" hidden></p>
+                </div>
+
+                <!-- Floating transparent overlay header matching 100%, 75%, 6th & 7th images -->
+                <header class="chat-header">
+                    <div class="header-row">
+                        <div class="header-left">
+                            <button id="sidebar-toggle" class="icon-btn" type="button" aria-label="Toggle sidebar" title="Toggle sidebar">
+                                <svg class="ui-icon" aria-hidden="true"><use href="#icon-sidebar"/></svg>
+                            </button>
+                            <span id="thread-header-title" class="thread-header-title" hidden></span>
+                        </div>
+                        <div class="assistant-heading">
+                            <div class="center-identity-wrap">
+                                <button id="profile-identity" type="button" class="avatar-picker" aria-label="Open Slash profile" aria-controls="call-panel" aria-expanded="false">
+                                    <svg class="cloud-avatar" aria-hidden="true"><use data-assistant-avatar href="#icon-cloud"/></svg>
+                                    <span class="slash-name-pill" data-assistant-name>Slash</span>
+                                </button>
+                                <button id="identity-pencil-btn" class="identity-pencil-btn" type="button" data-avatar-picker aria-label="Edit avatar and name" title="Edit avatar and name">
+                                    <svg class="ui-icon" aria-hidden="true"><use href="#icon-edit"/></svg>
+                                </button>
+                            </div>
+                            <span class="assistant-thinking" hidden><svg class="ui-icon" aria-hidden="true"><use href="#icon-bulb"/></svg>Thinking…</span>
+                        </div>
+                        <div class="header-actions">
+                            <details id="assistant-menu" class="theme-menu">
+                                <summary aria-label="Assistant actions" title="More actions"><svg class="ui-icon" aria-hidden="true"><use href="#icon-settings"/></svg></summary>
+                                <div class="theme-options" role="group" aria-label="Assistant actions">
+                                    <button type="button" data-assistant-action="rename">Rename</button>
+                                    <button type="button" data-assistant-action="instructions">Custom instructions</button>
+                                    <button id="pause-action" type="button" data-assistant-action="pause">Pause</button>
+                                    <button type="button" data-assistant-action="reboot">Reboot</button>
+                                    <button class="danger-text" type="button" data-assistant-action="delete">Delete</button>
+                                </div>
+                            </details>
+                            <button id="call-open" type="button" aria-label="Start a call" title="Start a call" aria-controls="call-panel">
+                                <svg class="ui-icon" aria-hidden="true"><use href="#icon-phone"/></svg>
+                            </button>
+                            <button id="profile-open" class="desktop-profile-only" type="button" aria-label="Open assistant panel" title="Open assistant panel" aria-expanded="false" aria-controls="call-panel">
+                                <svg class="ui-icon" aria-hidden="true"><use href="#icon-profile"/></svg>
+                            </button>
+                        </div>
+                    </div>
+                </header>
+
+                <section class="conversation" aria-label="Conversation" role="log" id="conversation">
+                    <p class="empty" id="empty">Your conversation with Slash will appear here.</p>
+                    <ol id="messages"></ol>
+                </section>
+
+                <div class="composer-wrap">
+                    <button id="scroll-bottom" class="scroll-bottom" type="button" aria-label="Scroll to latest message" hidden>
+                        <svg class="ui-icon" aria-hidden="true"><use href="#icon-arrow-down"/></svg>
+                    </button>
+                    <form id="composer" class="composer">
+                        <div class="attachment-area" id="attachment-area" hidden>
+                            <ul id="selected-files" aria-label="Selected attachments"></ul>
+                        </div>
+                        <label class="sr-only" for="message">Message</label>
+                        <div class="composer-stack">
+                            <div id="reply-preview" class="reply-preview" hidden>
+                                <span id="reply-preview-text" class="reply-preview-text"></span>
+                                <button id="reply-preview-close" class="icon-btn" type="button" aria-label="Cancel reply" title="Cancel reply">
+                                    <svg class="ui-icon" aria-hidden="true"><use href="#icon-close"/></svg>
+                                </button>
+                            </div>
+                            <textarea id="message" name="message" rows="1" maxlength="20000" placeholder="Send a message" disabled></textarea>
+                            <div class="composer-controls-row">
+                                <div id="attachment-control">
+                                    <button id="attach" class="composer-icon" type="button" aria-label="Attachment options" aria-controls="attachment-menu" aria-expanded="false" title="Add files or tools">
+                                        <svg class="ui-icon" aria-hidden="true"><use href="#icon-plus"/></svg>
+                                    </button>
+                                    <div id="attachment-menu" role="group" aria-label="Composer creation options" hidden>
+                                        <div class="attach-section-label">Create &amp; Attach</div>
+                                        <button id="attach-files" type="button">Add photos and files</button>
+                                        <button id="menu-create-image" type="button">Generate image / diagram</button>
+                                    </div>
+                                </div>
+                                <input type="file" id="attachments" multiple hidden>
+                                <div id="dictation-bar" class="dictation-bar" hidden>
+                                    <button id="dictation-cancel" class="composer-icon dictation-control" type="button" aria-label="Cancel dictation" title="Cancel dictation">
+                                        <svg class="ui-icon" aria-hidden="true"><use href="#icon-close"/></svg>
+                                    </button>
+                                    <canvas id="dictation-wave" width="320" height="32" role="button" tabindex="0" aria-label="Live dictation waveform. Click to toggle live transcription" title="Click waveform to toggle live transcription"></canvas>
+                                    <button id="dictation-confirm" class="composer-icon dictation-control" type="button" aria-label="Confirm dictation" title="Confirm dictation">
+                                        <svg class="ui-icon" aria-hidden="true"><use href="#icon-stop"/></svg>
+                                    </button>
+                                </div>
+                                <div class="composer-right">
+                                    <button id="mic" class="composer-icon" type="button" aria-label="Dictate" title="Dictate" aria-describedby="mic-status" disabled>
+                                        <svg class="ui-icon" aria-hidden="true"><use id="mic-icon" href="#icon-mic"/></svg>
+                                    </button>
+                                    <button id="send" class="composer-icon" type="submit" aria-label="Send message" title="Send message" disabled>
+                                        <svg class="ui-icon" aria-hidden="true"><use id="send-icon" href="#icon-send"/></svg>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                        <p id="turn-status" class="turn-status" role="status"></p>
+                        <p id="mic-status" class="turn-status" role="status"></p>
+                        <button id="research-indicator" type="button" hidden>Online research on</button>
+                    </form>
+                </div>
             </section>
-            <label for="message">Message</label>
-            <div class="composer-row">
-                <textarea id="message" name="message" rows="2" maxlength="8000" required disabled></textarea>
-                <button id="mic" type="button" aria-describedby="mic-status" disabled>Mic</button>
-                <button id="send" type="submit" disabled>Send</button>
+
+            <div id="side-rail" hidden>
+                <aside id="call-panel" aria-labelledby="call-title" hidden>
+                    <div class="call-panel-content">
+                        <button id="call-minimize" class="mobile-call-control" type="button" aria-label="Minimize call" title="Minimize call">
+                            <svg class="ui-icon" aria-hidden="true"><use href="#icon-minimize"/></svg>
+                        </button>
+                        <div class="call-identity">
+                            <button type="button" id="profile-avatar" class="avatar-picker call-avatar-ring" data-avatar-picker aria-label="Choose assistant avatar">
+                                <svg class="cloud-avatar" aria-hidden="true"><use data-assistant-avatar href="#icon-cloud"/></svg>
+                            </button>
+                            <div class="call-identity-text">
+                                <h2 id="call-title" data-assistant-name tabindex="-1">Slash</h2>
+                                <time id="call-timer" hidden>0:00</time>
+                                <p id="profile-last-active" class="profile-meta" hidden></p>
+                                <span class="assistant-thinking" hidden><svg class="ui-icon" aria-hidden="true"><use href="#icon-bulb"/></svg>Thinking…</span>
+                            </div>
+                        </div>
+                        <div class="profile-quick-actions" id="profile-quick-actions" hidden>
+                            <button id="profile-call" type="button">
+                                <svg class="ui-icon" aria-hidden="true"><use href="#icon-phone"/></svg>
+                                <span>Call</span>
+                            </button>
+                            <button id="profile-slack" type="button">
+                                <svg class="ui-icon" aria-hidden="true"><use href="#icon-slack"/></svg>
+                                <span>Slack</span>
+                            </button>
+                        </div>
+                        <div class="call-state">
+                            <p id="call-status" role="status" aria-live="polite"></p>
+                            <p id="call-detail"></p>
+                        </div>
+                        <div class="call-actions">
+                            <button id="call-manual" type="button" hidden>Send recording</button>
+                            <button id="call-retry" type="button" hidden>Retry microphone</button>
+                        </div>
+                        <div class="call-controls">
+                            <button class="mobile-call-control" type="button" data-audio="call-output" aria-controls="call-output" aria-expanded="false">
+                                <span class="call-control-icon"><svg class="ui-icon" aria-hidden="true"><use href="#icon-audio"/></svg></span><span>Audio</span>
+                            </button>
+                            <button id="call-mute" type="button" aria-pressed="false" aria-label="Mute">
+                                <span class="call-control-icon"><svg class="ui-icon" aria-hidden="true"><use id="call-mute-icon" href="#icon-mic"/></svg></span><span class="mute-btn-text" id="call-mute-label">Mute</span>
+                            </button>
+                            <button id="call-end" class="end-call" type="button" aria-label="End call">
+                                <span class="call-control-icon"><svg class="ui-icon" aria-hidden="true"><use href="#icon-end"/></svg></span><span class="end-btn-text sr-only-desktop">End Call</span>
+                            </button>
+                        </div>
+                        <p id="call-output" class="audio-guidance" role="status" hidden></p>
+                        <section id="profile-details" hidden>
+                            <button id="browser-entry" type="button" aria-controls="browser-pane" aria-expanded="false">Your Slash's browser</button>
+                            <h3>Recent activity</h3>
+                            <p id="activity-empty" class="profile-meta">No recent activity</p>
+                            <ul id="profile-activity"></ul>
+                        </section>
+                    </div>
+                </aside>
+
+                <aside id="transcript-pane" class="side-pane" aria-labelledby="transcript-title" hidden>
+                    <div class="side-pane-header">
+                        <span class="side-pane-title-wrap">
+                            <svg class="ui-icon" aria-hidden="true"><use href="#icon-phone"/></svg>
+                            <h2 id="transcript-title">Call transcript</h2>
+                        </span>
+                        <div class="side-pane-actions">
+                            <button id="transcript-expand" class="icon-btn" type="button" aria-label="Expand transcript"><svg class="ui-icon" aria-hidden="true"><use href="#icon-expand"/></svg></button>
+                            <button id="transcript-close" class="icon-btn" type="button" aria-label="Close transcript"><svg class="ui-icon" aria-hidden="true"><use href="#icon-close"/></svg></button>
+                        </div>
+                    </div>
+                    <ol id="transcript-messages" class="transcript-messages"></ol>
+                </aside>
+
+                <aside id="browser-pane" class="side-pane" aria-labelledby="browser-title" hidden>
+                    <div class="side-pane-header">
+                        <span class="side-pane-title-wrap">
+                            <h2 id="browser-title">Your Slash's browser</h2>
+                        </span>
+                        <div class="side-pane-actions">
+                            <button id="browser-expand" class="icon-btn" type="button" aria-label="Expand browser"><svg class="ui-icon" aria-hidden="true"><use href="#icon-expand"/></svg></button>
+                            <button id="browser-close" class="icon-btn" type="button" aria-label="Close browser"><svg class="ui-icon" aria-hidden="true"><use href="#icon-close"/></svg></button>
+                        </div>
+                    </div>
+                    <form id="browser-form">
+                        <button id="browser-back" class="icon-btn" type="button" title="Back" aria-label="Back">←</button>
+                        <button id="browser-reload" class="icon-btn" type="button" title="Reload" aria-label="Reload">↻</button>
+                        <label class="sr-only" for="browser-url">Address or search</label>
+                        <input id="browser-url" type="search" placeholder="Enter URL or search" maxlength="2048" required>
+                        <button type="submit">Go</button>
+                    </form>
+                    <p id="browser-status" class="turn-status" role="status">Enter an address to browse interactively.</p>
+                    <a id="browser-external" target="_blank" rel="noopener noreferrer" hidden>Open in new tab</a>
+                    <div class="browser-viewport-wrap" id="browser-viewport-wrap" hidden>
+                        <img id="browser-live-img" alt="Live Slash browser view" width="1024" height="640">
+                    </div>
+                    <div class="browser-control-bar" id="browser-control-bar" hidden>
+                        <span id="browser-control-label">Slash has control</span>
+                        <button id="browser-takeover" type="button">Take over</button>
+                        <form id="browser-type-form" class="browser-type-form" hidden>
+                            <input id="browser-type-input" type="text" placeholder="Type text and press Enter">
+                            <button type="submit">Send</button>
+                        </form>
+                    </div>
+                </aside>
             </div>
-            <p id="turn-status" class="turn-status" role="status"></p>
-            <div class="mic-feedback">
-                <p id="mic-status" class="turn-status" role="status">Checking local microphone setup…</p>
-                <button id="mic-cancel" type="button" hidden>Cancel</button>
+        </main>
+    </div>
+
+    <dialog id="mobile-profile" class="settings-dialog" aria-labelledby="mobile-profile-title">
+        <div class="call-identity">
+            <svg class="cloud-avatar" aria-hidden="true"><use data-assistant-avatar href="#icon-cloud"/></svg>
+            <h2 id="mobile-profile-title" data-assistant-name>Slash</h2>
+        </div>
+        <div class="assistant-dialog-actions">
+            <button type="button" data-profile-rename>Rename</button>
+            <button type="button" data-avatar-picker>Change avatar</button>
+            <form method="dialog"><button>Close</button></form>
+        </div>
+    </dialog>
+
+    <!-- Image 8 exact Avatar + Name Picker Dialog -->
+    <dialog id="assistant-dialog" aria-labelledby="assistant-dialog-title">
+        <form id="assistant-form">
+            <div class="dialog-header-row">
+                <h2 id="assistant-dialog-title"></h2>
+                <span id="instructions-counter" class="char-counter" hidden>0 / 35,000</span>
+                <button id="assistant-dialog-x" class="icon-btn" type="button" aria-label="Close"><svg class="ui-icon" aria-hidden="true"><use href="#icon-close"/></svg></button>
             </div>
-            <div id="mic-input" class="mic-feedback turn-status" hidden>
-                <span id="mic-device"></span>
-                <meter id="mic-level" min="0" max="1" value="0" aria-label="Microphone input level" hidden></meter>
+            <p id="assistant-dialog-description"></p>
+            <label id="assistant-edit-label" for="assistant-edit" hidden></label>
+            <input id="assistant-edit" type="text" hidden>
+            <label id="instructions-label" for="assistant-instructions" hidden>Instructions</label>
+            <textarea id="assistant-instructions" rows="10" maxlength="35000" placeholder="e.g. &quot;ask before sending emails&quot;, &quot;answer in concise Tamil and English&quot;" hidden></textarea>
+            <p id="instructions-hint" class="profile-meta" hidden>These instructions build on the Oxygen defaults. Slash applies them across chat and calls.</p>
+            <div id="avatar-options" role="group" aria-label="Assistant avatar" hidden>
+                <div class="avatar-preview" aria-label="Avatar preview">
+                    <svg class="cloud-avatar" aria-hidden="true"><use id="avatar-preview-icon" href="#icon-cloud"/></svg>
+                    <label class="sr-only" for="avatar-name-input">Assistant name</label>
+                    <input id="avatar-name-input" type="text" maxlength="40" placeholder="Slash">
+                </div>
+                <div class="avatar-grid">
+                    <button type="button" id="avatar-add" aria-label="Upload custom avatar image" title="Upload custom image"><svg class="ui-icon" aria-hidden="true"><use href="#icon-plus"/></svg></button>
+                    <button type="button" data-avatar="cloud" aria-label="Cloud" title="Cloud"><svg class="cloud-avatar" aria-hidden="true"><use href="#icon-cloud"/></svg></button>
+                    <button type="button" data-avatar="bot-tri" aria-label="Triangle bot" title="Triangle bot"><svg class="cloud-avatar" aria-hidden="true"><use href="#icon-bot-tri"/></svg></button>
+                    <button type="button" data-avatar="bot-heart" aria-label="Heart bot" title="Heart bot"><svg class="cloud-avatar" aria-hidden="true"><use href="#icon-bot-heart"/></svg></button>
+                    <button type="button" data-avatar="bot-sun" aria-label="Sun bot" title="Sun bot"><svg class="cloud-avatar" aria-hidden="true"><use href="#icon-bot-sun"/></svg></button>
+                    <button type="button" data-avatar="bot-frog" aria-label="Frog bot" title="Frog bot"><svg class="cloud-avatar" aria-hidden="true"><use href="#icon-bot-frog"/></svg></button>
+                    <button type="button" data-avatar="bot-bunny" aria-label="Bunny bot" title="Bunny bot"><svg class="cloud-avatar" aria-hidden="true"><use href="#icon-bot-bunny"/></svg></button>
+                    <button type="button" data-avatar="bot-cap" aria-label="Cap bot" title="Cap bot"><svg class="cloud-avatar" aria-hidden="true"><use href="#icon-bot-cap"/></svg></button>
+                </div>
+                <div class="avatar-section-label">Custom</div>
+                <div class="avatar-grid avatar-grid-custom">
+                    <button type="button" data-avatar="custom" aria-label="Uploaded photo" title="Uploaded photo" hidden><svg class="cloud-avatar" aria-hidden="true"><use id="avatar-custom-icon" href="#icon-cloud"/></svg></button>
+                    <button type="button" data-avatar="bot-blue" aria-label="Code bot" title="Code bot"><svg class="cloud-avatar" aria-hidden="true"><use href="#icon-bot-blue"/></svg></button>
+                    <button type="button" data-avatar="bot-drop" aria-label="Aqua pixel bot" title="Aqua pixel bot"><svg class="cloud-avatar" aria-hidden="true"><use href="#icon-bot-drop"/></svg></button>
+                    <button type="button" data-avatar="bot-fire" aria-label="Spark pixel bot" title="Spark pixel bot"><svg class="cloud-avatar" aria-hidden="true"><use href="#icon-bot-fire"/></svg></button>
+                    <button type="button" data-avatar="bot-owl" aria-label="Owl pixel bot" title="Owl pixel bot"><svg class="cloud-avatar" aria-hidden="true"><use href="#icon-bot-owl"/></svg></button>
+                    <button type="button" data-avatar="bot-hood" aria-label="Forest bot" title="Forest bot"><svg class="cloud-avatar" aria-hidden="true"><use href="#icon-bot-hood"/></svg></button>
+                    <button type="button" data-avatar="bot-leaf" aria-label="Sprout pixel bot" title="Sprout pixel bot"><svg class="cloud-avatar" aria-hidden="true"><use href="#icon-bot-leaf"/></svg></button>
+                    <button type="button" data-avatar="bot-rack" aria-label="Server pixel bot" title="Server pixel bot"><svg class="cloud-avatar" aria-hidden="true"><use href="#icon-bot-rack"/></svg></button>
+                    <button type="button" data-avatar="bot-tv" aria-label="Screen bot" title="Screen bot"><svg class="cloud-avatar" aria-hidden="true"><use href="#icon-bot-tv"/></svg></button>
+                    <button type="button" data-avatar="bot-null" aria-label="Null bot" title="Null bot"><svg class="cloud-avatar" aria-hidden="true"><use href="#icon-bot-null"/></svg></button>
+                </div>
+                <input id="avatar-file" type="file" accept="image/png,image/jpeg" hidden>
+            </div>
+            <p id="assistant-dialog-error" class="turn-status error" role="status"></p>
+            <div class="assistant-dialog-actions">
+                <button id="assistant-dialog-close" type="button">Cancel</button>
+                <button id="assistant-dialog-submit" type="submit">Save</button>
             </div>
         </form>
-    </main>
+    </dialog>
+
+    <dialog id="contact-dialog" class="settings-dialog contact-dialog" aria-labelledby="contact-title">
+        <button class="icon-btn contact-close-x" type="button" id="contact-close-x" aria-label="Close"><svg class="ui-icon" aria-hidden="true"><use href="#icon-close"/></svg></button>
+        <div class="contact-center">
+            <svg class="cloud-avatar contact-avatar" aria-hidden="true"><use data-assistant-avatar href="#icon-cloud"/></svg>
+            <h2 id="contact-title">Contact <span data-assistant-name>Slash</span> anywhere</h2>
+            <div class="contact-quick-circles">
+                <button type="button" id="contact-call-btn" class="circle-action circle-blue" aria-label="Call"><svg class="ui-icon" aria-hidden="true"><use href="#icon-phone"/></svg></button>
+                <button type="button" id="contact-slack-btn" class="circle-action circle-dark" aria-label="Slack"><svg class="ui-icon" aria-hidden="true"><use href="#icon-slack"/></svg></button>
+            </div>
+            <p class="profile-meta" id="contact-url-note">Open this URL on mobile or PC when hosted online for the responsive mobile/desktop layout.</p>
+            <button type="button" id="contact-cta-btn" class="contact-cta">Call your Slash</button>
+        </div>
+    </dialog>
+
+    <dialog id="slack-dialog" class="settings-dialog" aria-labelledby="slack-title">
+        <h2 id="slack-title">Slack Webhook</h2>
+        <p id="slack-desc">Configure an Incoming Webhook URL in Settings &amp; Plugins to send messages directly to your Slack workspace.</p>
+        <form id="slack-send-form">
+            <label class="sr-only" for="slack-message-input">Message to send to Slack</label>
+            <input id="slack-message-input" type="text" placeholder="Message to send to Slack…">
+            <p id="slack-status" class="turn-status" role="status"></p>
+            <div class="assistant-dialog-actions">
+                <button type="button" id="slack-open-settings">Configure Webhook</button>
+                <button type="submit">Send</button>
+                <button type="button" id="slack-close-btn">Close</button>
+            </div>
+        </form>
+    </dialog>
+
+    <dialog id="settings-dialog" class="settings-dialog settings-wide" aria-labelledby="settings-title">
+        <h2 id="settings-title">Settings, Models &amp; Plugins</h2>
+        <form id="settings-form" class="settings-form">
+            <fieldset class="settings-group">
+                <legend>AI Model &amp; Provider</legend>
+                <label for="cfg-provider">Active provider</label>
+                <select id="cfg-provider">
+                    <option value="ollama">Ollama (Local private default)</option>
+                    <option value="gemini">Google Gemini API</option>
+                    <option value="openai">OpenAI / Compatible API</option>
+                </select>
+                <label for="cfg-ollama-model">Local Ollama model tag</label>
+                <input id="cfg-ollama-model" type="text" list="ollama-models-list" placeholder="qwen3:1.7b">
+                <datalist id="ollama-models-list"></datalist>
+                <label for="cfg-gemini-key">Gemini API key <span id="cfg-gemini-status" class="key-badge"></span></label>
+                <input id="cfg-gemini-key" type="password" autocomplete="off" placeholder="Leave blank to keep existing key">
+                <label for="cfg-gemini-model">Gemini model</label>
+                <input id="cfg-gemini-model" type="text" placeholder="gemini-2.5-flash">
+                <label for="cfg-openai-key">OpenAI API key <span id="cfg-openai-status" class="key-badge"></span></label>
+                <input id="cfg-openai-key" type="password" autocomplete="off" placeholder="Leave blank to keep existing key">
+                <label for="cfg-openai-model">OpenAI model</label>
+                <input id="cfg-openai-model" type="text" placeholder="gpt-4o-mini">
+                <label class="checkbox-row"><input id="cfg-auto-memory" type="checkbox"> Auto-save explicit memory preferences during chats</label>
+            </fieldset>
+            <fieldset class="settings-group">
+                <legend>Voice Calls (TTS) &amp; Search</legend>
+                <label for="cfg-tts-mode">Call speech engine</label>
+                <select id="cfg-tts-mode">
+                    <option value="auto">Hybrid Auto (Edge/OpenAI Neural if ready, else Windows Local)</option>
+                    <option value="local">Windows Local TTS only (Offline)</option>
+                    <option value="openai">OpenAI TTS (Natural Tamil &amp; English, uses OpenAI key)</option>
+                </select>
+                <p id="cfg-tts-caps" class="profile-meta"></p>
+                <label for="cfg-search-provider">Web Search engine</label>
+                <select id="cfg-search-provider">
+                    <option value="builtin">Built-in (BBC News/Cricket + English/Tamil Wikipedia)</option>
+                    <option value="tavily">Tavily Web Search API</option>
+                    <option value="brave">Brave Web Search API</option>
+                    <option value="serper">Serper Google Search API</option>
+                </select>
+                <label for="cfg-search-key">Search API key <span id="cfg-search-status" class="key-badge"></span></label>
+                <input id="cfg-search-key" type="password" autocomplete="off" placeholder="Optional API key for full web search">
+                <label for="cfg-slack-url">Slack Webhook URL <span id="cfg-slack-status" class="key-badge"></span></label>
+                <input id="cfg-slack-url" type="url" autocomplete="off" placeholder="https://hooks.slack.com/services/...">
+            </fieldset>
+            <p id="settings-save-status" class="turn-status" role="status"></p>
+            <div class="assistant-dialog-actions">
+                <button type="button" id="settings-close-btn">Close</button>
+                <button type="submit">Save settings</button>
+            </div>
+        </form>
+    </dialog>
+
+    <dialog id="plugins-dialog" class="settings-dialog settings-wide" aria-labelledby="plugins-title">
+        <div class="dialog-header-row">
+            <h2 id="plugins-title">Connected Tools &amp; Plugins</h2>
+            <button id="plugins-close-x" class="icon-btn" type="button" aria-label="Close"><svg class="ui-icon" aria-hidden="true"><use href="#icon-close"/></svg></button>
+        </div>
+        <p class="profile-meta">Live status of Oxygen's built-in and API-backed capabilities.</p>
+        <ul id="plugins-status-list" class="plugins-list"></ul>
+        <div class="assistant-dialog-actions">
+            <button type="button" id="plugins-close-btn">Close</button>
+        </div>
+    </dialog>
+
+    <dialog id="tasks-dialog" class="settings-dialog" aria-labelledby="tasks-title">
+        <h2 id="tasks-title">Reminders &amp; Background Tasks</h2>
+        <p class="profile-meta">Scheduled reminders run locally in SQLite and post notifications into your Slash chat.</p>
+        <ul id="tasks-list" class="tasks-list"></ul>
+        <form id="tasks-form" class="tasks-form">
+            <input id="task-title-input" type="text" placeholder="Reminder title" maxlength="100" required>
+            <input id="task-prompt-input" type="text" placeholder="Reminder message" maxlength="500" required>
+            <div class="tasks-timing-row">
+                <label>In (min): <input id="task-delay-input" type="number" min="1" max="525600" value="5"></label>
+                <label>Repeat every (min, 0 = once): <input id="task-interval-input" type="number" min="0" max="525600" value="0"></label>
+            </div>
+            <p id="tasks-status" class="turn-status" role="status"></p>
+            <div class="assistant-dialog-actions">
+                <button type="button" id="tasks-run-now">Check due now</button>
+                <button type="submit">Add reminder</button>
+                <button type="button" id="tasks-close-btn">Close</button>
+            </div>
+        </form>
+    </dialog>
+
+    <dialog id="memory-dialog" class="settings-dialog" aria-labelledby="memory-title">
+        <h2 id="memory-title">Memory</h2>
+        <p>Save notes you want <span data-assistant-name>Slash</span> to use in future replies. Memory is stored locally, separately from chat history.</p>
+        <ul id="memory-list" aria-label="Saved memory"></ul>
+        <form id="memory-form">
+            <label for="memory-note">Memory note</label>
+            <input id="memory-note" type="text" maxlength="600" placeholder="Add or edit a note…">
+            <div class="assistant-dialog-actions">
+                <button type="button" id="memory-new">New note</button>
+                <button type="submit" id="memory-save">Save note</button>
+            </div>
+        </form>
+        <p id="memory-status" class="turn-status" role="status"></p>
+        <form method="dialog" class="assistant-dialog-actions"><button>Close</button></form>
+    </dialog>
+
+    <dialog id="research-dialog" class="settings-dialog" aria-labelledby="research-title">
+        <h2 id="research-title">Online research</h2>
+        <p>When enabled, <span data-assistant-name>Slash</span> checks public BBC News/Cricket feeds and English/Tamil Wikipedia summaries (or your configured Tavily/Brave/Serper web search key in Settings) for current or search requests. Only a short search query is sent; your chat history, memory, and files stay private.</p>
+        <p id="research-status" class="turn-status" role="status"></p>
+        <div class="assistant-dialog-actions">
+            <form method="dialog"><button>Close</button></form>
+            <button type="button" id="research-toggle">Enable online research</button>
+        </div>
+    </dialog>
+
+    <dialog id="share-dialog" class="settings-dialog" aria-labelledby="share-title">
+        <h2 id="share-title">Share message</h2>
+        <p class="model-status">Only the selected text below is copied or exported. Other messages, history, and attachments are not included.</p>
+        <textarea id="share-text" readonly rows="6" aria-label="Selected message text to share"></textarea>
+        <p id="share-status" class="turn-status" role="status"></p>
+        <div class="assistant-dialog-actions">
+            <form method="dialog"><button>Close</button></form>
+            <button type="button" id="share-copy">Copy text</button>
+            <button type="button" id="share-download">Download .txt</button>
+            <button type="button" id="share-native" hidden>Share…</button>
+        </div>
+    </dialog>
+
+    <dialog id="diagnostics-dialog" aria-labelledby="diagnostics-title">
+        <form method="dialog">
+            <h2 id="diagnostics-title">Diagnostics</h2>
+            <h3>Chat model</h3>
+            <p id="model-status" class="model-status">Checking model availability…</p>
+            <a id="ollama-download" hidden>Download Ollama for Windows</a>
+            <h3>Dictation</h3>
+            <p id="mic-diagnostic" class="model-status">Checking local microphone setup…</p>
+            <h3>Text timing</h3>
+            <p id="text-timing" class="model-status">No text turn measured yet.</p>
+            <h3>Call timing</h3>
+            <p id="call-timing" class="model-status">No voice turn measured yet.</p>
+            <div class="assistant-dialog-actions"><button>Close</button></div>
+        </form>
+    </dialog>
 </body>
 </html>
