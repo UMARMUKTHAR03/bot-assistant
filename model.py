@@ -644,7 +644,8 @@ class OpenAICompatAdapter:
                 "POST",
                 f"{self.base_url}/chat/completions",
                 headers={"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"},
-                json={"model": self.name, "messages": prompt, "stream": True, "temperature": 0.4},
+                json={"model": self.name, "messages": prompt, "stream": True, "temperature": 0.4,
+                      **({"max_tokens": 180} if isinstance(self, EmbeddedAdapter) else {})},
                 timeout=60.0,
             ) as resp:
                 if resp.status_code != 200:
@@ -714,6 +715,19 @@ def vision_inputs(database, attachments):
     return images
 
 
+class EmbeddedAdapter(OpenAICompatAdapter):
+    """Small free CPU deployment. Only the sibling loopback server accepts requests."""
+    def __init__(self):
+        super().__init__("local-only", "http://127.0.0.1:9123/v1", "SmolLM2-135M")
+
+    def status(self):
+        try:
+            ready = httpx.get("http://127.0.0.1:9123/health", timeout=3, trust_env=False).status_code == 200
+        except httpx.HTTPError:
+            ready = False
+        return {"ready": ready, "message": "SmolLM2-135M · Free CPU · Short prompts only" if ready else "Inference unavailable."}
+
+
 class HybridRouterAdapter:
     """Dynamically selects Ollama (local default), Gemini, or OpenAI based on saved config."""
 
@@ -739,6 +753,8 @@ class HybridRouterAdapter:
                 "gemini_model": os.getenv("BOT_GEMINI_MODEL"),
             }
         provider = cfg.get("provider", "ollama")
+        if provider == "embedded" and os.getenv("BOT_HOSTED") == "1":
+            return EmbeddedAdapter(), cfg
         if provider == "gemini":
             return GeminiAdapter(cfg.get("gemini_api_key"), cfg.get("gemini_model") or "gemini-2.5-flash"), cfg
         if provider == "openai":
@@ -759,6 +775,9 @@ class HybridRouterAdapter:
         info["provider"] = cfg.get("provider", "ollama")
         info["model"] = active.name
         info["reasoning"] = cfg.get("reasoning", "fast")
+        if isinstance(active, EmbeddedAdapter):
+            info["installedOllamaModels"] = []
+            return info
         installed = self._local_ollama(cfg).list_models()
         if os.getenv("BOT_HOSTED") == "1":
             allowed = os.getenv("BOT_MODELS", self.default_ollama + ",qwen3:0.6b,qwen3-vl:2b").split(",")
@@ -802,6 +821,6 @@ class HybridRouterAdapter:
     def call_recap(self, exchanges):
         active, cfg = self._active()
         res = active.call_recap(exchanges)
-        if res is None and not isinstance(active, OllamaAdapter):
+        if res is None and not isinstance(active, (OllamaAdapter, EmbeddedAdapter)):
             return self._local_ollama(cfg).call_recap(exchanges)
         return res

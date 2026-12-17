@@ -44,3 +44,9 @@ docker compose start assistant
 ```
 
 Keep backups encrypted and off-host. For rollback stop the server, preserve the current data separately, restore the complete timestamped snapshot with its matching key material into an empty data directory and restore ownership to the service user (UID 10001 in the image). Start the matching code revision. Verify integrity, sign-in, history, files, tasks and model availability. Never replace a user's original database with test data.
+
+## Render Free
+
+Use Dockerfile.render with the free plan, auto-deploy disabled and /api/health as the health check. The image downloads a SHA-256 checked llama.cpp CPU server and a quantized SmolLM2-135M-Instruct model. Both run on the same machine with inference restricted to loopback. This option needs no external AI billing key. It has a 2,048-token context and a 180-token generation cap. It is less capable than the local Qwen build. Browser automation, Whisper weights, vision and paid APIs are excluded from this constrained service. Use the local setup for those features.
+
+The service URL survives idle periods, but the free instance can sleep. Its SQLite files, accounts, reminders, and workspaces are ephemeral. Export anything important before leaving. Do not use real sensitive data. Use the Windows setup for durable storage.

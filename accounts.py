@@ -97,7 +97,11 @@ class Accounts:
         if not account:
             if path == "/" and h.command == "GET":
                 from pathlib import Path
-                h._send(200, (Path(__file__).parent / "web/login.html").read_bytes(), "text/html; charset=utf-8")
+                page = (Path(__file__).parent / "web/login.html").read_bytes()
+                if os.getenv("BOT_EPHEMERAL") == "1":
+                    page = page.replace(b"Your own workspace for chats, files, and Dot.",
+                        b"Free server. Accounts, files and chats may disappear after sleep or restart. Use a unique password and avoid sensitive data.")
+                h._send(200, page, "text/html; charset=utf-8")
             else:
                 h._json(401, {"error": "Sign in to continue."})
             return False
