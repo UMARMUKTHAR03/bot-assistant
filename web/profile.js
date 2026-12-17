@@ -781,15 +781,434 @@ async function openPluginsDialog() {
     }
 }
 
-document.querySelector("#sidebar-plugins-btn")?.addEventListener("click", () => {
-    if (typeof closeSidebarPopovers === "function") {
-        closeSidebarPopovers();
+/* Full-Page Plugins & Skills Directory */
+const pluginsViewEl = document.querySelector("#plugins-view");
+const pluginsDirGridEl = document.querySelector("#plugins-directory-grid");
+const pluginsSearchEl = document.querySelector("#plugins-search");
+let pluginsCatalogData = [];
+let activePluginTab = "plugins";
+
+const BUILTIN_SKILLS = [
+    { name: "Safe Markdown & Code Cards", description: "Renders structured headings, lists, and fenced code blocks with copy/wrap controls.", connected: true },
+    { name: "Document & Media Studio", description: "Generates PDF, Word (.docx), audio (WAV), PNG visuals, and converts PDFs ↔ images locally.", connected: true },
+    { name: "Voice Call & Live Transcribe", description: "Streams Whisper dictation chunks and neural Edge/Windows speech synthesis.", connected: true },
+    { name: "Multilingual Tamil & English", description: "Handles native Tamil script, Tanglish, and mid-conversation language switching.", connected: true },
+];
+
+function renderPluginsDirectory() {
+    if (!pluginsDirGridEl) return;
+    const q = (pluginsSearchEl?.value || "").trim().toLowerCase();
+    const list = activePluginTab === "skills" ? BUILTIN_SKILLS : pluginsCatalogData;
+    const filtered = list.filter((item) => !q || item.name.toLowerCase().includes(q) || item.description.toLowerCase().includes(q));
+    if (!filtered.length) {
+        const li = document.createElement("li");
+        li.className = "profile-meta";
+        li.textContent = "No matching plugins or skills.";
+        pluginsDirGridEl.replaceChildren(li);
+        return;
     }
-    void openPluginsDialog();
+    pluginsDirGridEl.replaceChildren(...filtered.map((item) => {
+        const li = document.createElement("li");
+        li.className = "space-file-card";
+        const head = document.createElement("div");
+        head.style.display = "flex";
+        head.style.justifyContent = "space-between";
+        head.style.alignItems = "center";
+        const nameEl = document.createElement("strong");
+        nameEl.textContent = item.name;
+        const badge = document.createElement("span");
+        badge.className = "key-badge";
+        badge.textContent = item.connected ? "Ready" : "Needs setup";
+        head.append(nameEl, badge);
+        const desc = document.createElement("span");
+        desc.className = "profile-meta";
+        desc.textContent = item.description;
+        li.append(head, desc);
+        return li;
+    }));
+}
+
+async function openPluginsView() {
+    if (!pluginsViewEl) return;
+    if (typeof closeSidebarPopovers === "function") closeSidebarPopovers();
+    if (typeof closeMobileSidebar === "function") closeMobileSidebar();
+    closeSpaceView();
+    document.querySelector(".chat").hidden = true;
+    pluginsViewEl.hidden = false;
+    try {
+        const res = await request("/api/settings");
+        pluginsCatalogData = res.plugins || [];
+    } catch {
+        pluginsCatalogData = [];
+    }
+    renderPluginsDirectory();
+}
+
+document.querySelector("#sidebar-plugins-btn")?.addEventListener("click", () => void openPluginsView());
+document.querySelector("#plugins-view-back")?.addEventListener("click", closeSpaceView);
+document.querySelector("#plugins-view-config")?.addEventListener("click", () => void openSettingsDialog());
+pluginsSearchEl?.addEventListener("input", renderPluginsDirectory);
+document.querySelectorAll("[data-plugin-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+        activePluginTab = btn.dataset.pluginTab || "plugins";
+        document.querySelectorAll("[data-plugin-tab]").forEach((b) => b.classList.toggle("is-active", b === btn));
+        renderPluginsDirectory();
+    });
 });
 document.querySelector("#plugins-close-x")?.addEventListener("click", () => pluginsDialog?.close());
 document.querySelector("#plugins-close-btn")?.addEventListener("click", () => pluginsDialog?.close());
-document.querySelector("#settings-open")?.addEventListener("click", () => void openSettingsDialog());
+
+document.querySelector("#settings-open")?.addEventListener("click", () => {
+    if (typeof closeSidebarPopovers === "function") closeSidebarPopovers();
+    if (typeof closeMobileSidebar === "function") closeMobileSidebar();
+    closeSpaceView();
+    document.querySelector(".chat").hidden = true;
+    const fs = document.querySelector("#full-settings-view");
+    if (fs) {
+        fs.hidden = false;
+        void renderFullSettings("general");
+    }
+});
+
+document.querySelector("#composer-model-pill")?.addEventListener("click", () => void openSettingsDialog());
+document.querySelectorAll("[data-suggest]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+        if (!input) return;
+        input.value = btn.dataset.suggest || "";
+        if (typeof resizeComposer === "function") resizeComposer();
+        if (typeof syncSendButton === "function") syncSendButton();
+        document.querySelector("#composer")?.requestSubmit();
+    });
+});
+
+document.querySelector("#projects-toggle-btn")?.addEventListener("click", () => {
+    const list = document.querySelector("#project-list");
+    if (list) list.hidden = !list.hidden;
+});
+document.querySelector("#new-project-btn")?.addEventListener("click", async () => {
+    const spaceName = prompt("Create new project / space name:", "");
+    if (!spaceName || !spaceName.trim()) return;
+    try {
+        await request("/api/conversations", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "create", title: `${spaceName.trim()} kickoff`, space: spaceName.trim() }),
+        });
+        if (typeof loadConversations === "function") await loadConversations();
+    } catch (err) {
+        showTurnStatus(err.message || "Could not create project.", true);
+    }
+});
+
+/* Chat / Work Mode Toggle & Temporary Chat */
+let workMode = "chat";
+document.querySelectorAll("[data-work-mode]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+        workMode = btn.dataset.workMode === "work" ? "work" : "chat";
+        document.querySelectorAll("[data-work-mode]").forEach((b) => {
+            const active = b.dataset.workMode === workMode;
+            b.classList.toggle("is-active", active);
+            b.setAttribute("aria-selected", String(active));
+        });
+        if (input) {
+            input.placeholder = workMode === "work" ? "Work with Oxygen (tasks, files, code)…" : "Send a message";
+        }
+        const heroTitle = document.querySelector("#home-hero-title");
+        if (heroTitle && document.body.classList.contains("is-empty-home") && activeThreadId !== "__temp__") {
+            heroTitle.textContent = workMode === "work" ? "What should we work on?" : "What's on your mind today?";
+        }
+    });
+});
+
+document.querySelector("#temp-chat-btn")?.addEventListener("click", () => {
+    if (typeof switchThread === "function") {
+        void switchThread(activeThreadId === "__temp__" ? "__draft__" : "__temp__");
+    }
+});
+
+/* Profile Activity / Files Tabs */
+const profileFilesListEl = document.querySelector("#profile-files-list");
+const profileFilesEmptyEl = document.querySelector("#profile-files-empty");
+async function refreshProfileFiles() {
+    if (!profileFilesListEl) {
+        return;
+    }
+    try {
+        const res = await request("/api/space/files");
+        const files = res.files || [];
+        if (profileFilesEmptyEl) {
+            profileFilesEmptyEl.hidden = files.length > 0;
+        }
+        profileFilesListEl.replaceChildren(...files.slice(0, 15).map((f) => {
+            const li = document.createElement("li");
+            const a = document.createElement("a");
+            a.href = f.url || `/api/files/${f.id}`;
+            a.download = f.name;
+            a.textContent = f.name;
+            li.append(a);
+            return li;
+        }));
+    } catch {
+        // Ignore profile file load errors.
+    }
+}
+
+document.querySelectorAll("[data-profile-tab]").forEach((tab) => {
+    tab.addEventListener("click", () => {
+        const target = tab.dataset.profileTab;
+        document.querySelectorAll("[data-profile-tab]").forEach((t) => {
+            const active = t.dataset.profileTab === target;
+            t.classList.toggle("is-active", active);
+            t.setAttribute("aria-selected", String(active));
+        });
+        const actEl = document.querySelector("#profile-tab-activity");
+        const filesEl = document.querySelector("#profile-tab-files");
+        const custEl = document.querySelector("#profile-tab-customize");
+        if (actEl) actEl.hidden = target !== "activity";
+        if (filesEl) filesEl.hidden = target !== "files";
+        if (custEl) custEl.hidden = target !== "customize";
+        if (target === "files") {
+            void refreshProfileFiles();
+        }
+    });
+});
+document.querySelector("#prof-edit-instructions")?.addEventListener("click", () => openAssistantEditor("instructions"));
+
+/* Space Workspace View */
+const spaceViewEl = document.querySelector("#space-view");
+const spaceFilesListEl = document.querySelector("#space-files-list");
+const spaceSearchInput = document.querySelector("#space-search");
+let spaceFilesData = [];
+let spaceCategory = "all";
+
+function renderSpaceFiles() {
+    if (!spaceFilesListEl) {
+        return;
+    }
+    const q = (spaceSearchInput?.value || "").trim().toLowerCase();
+    const filtered = spaceFilesData.filter((f) => {
+        if (q && !(f.name || "").toLowerCase().includes(q)) return false;
+        const mime = (f.mime || "").toLowerCase();
+        if (spaceCategory === "images") return mime.startsWith("image/");
+        if (spaceCategory === "audio") return mime.startsWith("audio/");
+        if (spaceCategory === "documents") return !mime.startsWith("image/") && !mime.startsWith("audio/");
+        return true;
+    });
+    if (!filtered.length) {
+        const emptyLi = document.createElement("li");
+        emptyLi.className = "profile-meta";
+        emptyLi.textContent = "No files in Space yet.";
+        spaceFilesListEl.replaceChildren(emptyLi);
+        return;
+    }
+    spaceFilesListEl.replaceChildren(...filtered.map((f) => {
+        const li = document.createElement("li");
+        li.className = "space-file-card";
+        if ((f.mime || "").startsWith("image/") && f.source === "generated") {
+            const thumb = document.createElement("img");
+            thumb.className = "space-thumb";
+            thumb.src = `/api/files/${f.id}?inline=1`;
+            thumb.alt = f.name;
+            li.append(thumb);
+        }
+        const nameEl = document.createElement("strong");
+        nameEl.textContent = f.name;
+        const metaEl = document.createElement("span");
+        metaEl.className = "profile-meta";
+        metaEl.textContent = `${f.source === "uploaded" ? "Uploaded" : "Generated"} · ${Math.max(1, Math.round((f.size || 0) / 1024))} KB`;
+        const actions = document.createElement("div");
+        actions.className = "space-file-actions";
+        if (f.source === "generated") {
+            const dl = document.createElement("a");
+            dl.href = `/api/files/${f.id}`;
+            dl.download = f.name;
+            dl.textContent = "Download";
+            actions.append(dl);
+        }
+        const del = document.createElement("button");
+        del.type = "button";
+        del.textContent = "Delete";
+        del.addEventListener("click", async () => {
+            try {
+                const res = await request("/api/space/files", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ action: "delete", id: f.id, source: f.source }),
+                });
+                spaceFilesData = res.files || [];
+                renderSpaceFiles();
+            } catch (err) {
+                showTurnStatus(err.message || "Could not delete file.", true);
+            }
+        });
+        actions.append(del);
+        li.append(nameEl, metaEl, actions);
+        return li;
+    }));
+}
+
+async function openSpaceView() {
+    if (!spaceViewEl) return;
+    if (typeof closeMobileSidebar === "function") closeMobileSidebar();
+    closeSpaceView();
+    document.querySelector(".chat").hidden = true;
+    spaceViewEl.hidden = false;
+    try {
+        const res = await request("/api/space/files");
+        spaceFilesData = res.files || [];
+        renderSpaceFiles();
+    } catch {
+        spaceFilesData = [];
+        renderSpaceFiles();
+    }
+}
+
+function closeSpaceView() {
+    if (spaceViewEl) spaceViewEl.hidden = true;
+    const pluginsEl = document.querySelector("#plugins-view");
+    if (pluginsEl) pluginsEl.hidden = true;
+    const codingEl = document.querySelector("#coding-view");
+    if (codingEl) codingEl.hidden = true;
+    const fullSettingsEl = document.querySelector("#full-settings-view");
+    if (fullSettingsEl) fullSettingsEl.hidden = true;
+    const chatEl = document.querySelector(".chat");
+    if (chatEl) chatEl.hidden = false;
+}
+
+document.querySelector("#space-view-grid")?.addEventListener("click", () => {
+    spaceFilesListEl?.classList.remove("space-files-list-mode");
+    spaceFilesListEl?.classList.add("space-files-grid");
+    document.querySelector("#space-view-grid")?.classList.add("is-active");
+    document.querySelector("#space-view-list")?.classList.remove("is-active");
+});
+document.querySelector("#space-view-list")?.addEventListener("click", () => {
+    spaceFilesListEl?.classList.remove("space-files-grid");
+    spaceFilesListEl?.classList.add("space-files-list-mode");
+    document.querySelector("#space-view-list")?.classList.add("is-active");
+    document.querySelector("#space-view-grid")?.classList.remove("is-active");
+});
+
+/* Coding Workspace */
+const codingViewEl = document.querySelector("#coding-view");
+document.querySelector("#more-coding-btn")?.addEventListener("click", () => {
+    if (typeof closeSidebarPopovers === "function") closeSidebarPopovers();
+    if (typeof closeMobileSidebar === "function") closeMobileSidebar();
+    closeSpaceView();
+    document.querySelector(".chat").hidden = true;
+    if (codingViewEl) codingViewEl.hidden = false;
+});
+document.querySelector("#coding-back-btn")?.addEventListener("click", closeSpaceView);
+document.querySelector("#coding-task-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const taskTxt = document.querySelector("#coding-task-input")?.value?.trim();
+    if (!taskTxt) return;
+    closeSpaceView();
+    if (typeof switchThread === "function") {
+        await switchThread("__draft__");
+    }
+    if (input) {
+        input.value = taskTxt;
+        if (typeof resizeComposer === "function") resizeComposer();
+        if (typeof syncSendButton === "function") syncSendButton();
+        document.querySelector("#composer")?.requestSubmit();
+    }
+});
+
+/* Full-Page Settings Workspace */
+const fullSettingsViewEl = document.querySelector("#full-settings-view");
+const fullSettingsContentEl = document.querySelector("#full-settings-content");
+let activeSettingsCat = "general";
+
+async function renderFullSettings(cat = activeSettingsCat) {
+    activeSettingsCat = cat;
+    document.querySelectorAll("[data-settings-cat]").forEach((b) => {
+        b.classList.toggle("is-active", b.dataset.settingsCat === cat);
+    });
+    if (!fullSettingsContentEl) return;
+    if (cat === "storage") {
+        const stats = await request("/api/storage").catch(() => ({}));
+        const kb = (b) => `${Math.max(1, Math.round((b || 0) / 1024))} KB`;
+        fullSettingsContentEl.innerHTML = `
+            <h2>Storage &amp; Data</h2>
+            <div class="settings-row"><div><strong>SQLite Database</strong><div class="profile-meta">${stats.conversationsCount || 0} chats · ${stats.messagesCount || 0} messages</div></div><span>${kb(stats.databaseBytes)}</span></div>
+            <div class="settings-row"><div><strong>Generated Files</strong><div class="profile-meta">${stats.generatedFilesCount || 0} files</div></div><span>${kb(stats.generatedFilesBytes)}</span></div>
+            <div class="settings-row"><div><strong>Uploaded Attachments</strong><div class="profile-meta">${stats.uploadedBlobsCount || 0} files</div></div><span>${kb(stats.uploadedBlobsBytes)}</span></div>
+        `;
+    } else if (cat === "keyboard") {
+        fullSettingsContentEl.innerHTML = `
+            <h2>Keyboard Shortcuts</h2>
+            <div class="settings-row"><span>Send message</span><kbd>Enter</kbd></div>
+            <div class="settings-row"><span>New line</span><kbd>Shift + Enter</kbd></div>
+            <div class="settings-row"><span>Cancel dictation / close menu</span><kbd>Escape</kbd></div>
+        `;
+    } else if (cat === "personalization") {
+        fullSettingsContentEl.innerHTML = `
+            <h2>Personalization</h2>
+            <div class="settings-row"><div><strong>Assistant Identity</strong><div class="profile-meta">${assistantName}</div></div><button type="button" id="fs-edit-id">Edit avatar &amp; name</button></div>
+            <div class="settings-row"><div><strong>Custom Instructions</strong><div class="profile-meta">Guide how ${assistantName} responds in chat &amp; calls</div></div><button type="button" id="fs-edit-inst">Edit</button></div>
+            <div class="settings-row"><div><strong>Memory Notes</strong><div class="profile-meta">Local facts saved across conversations</div></div><button type="button" id="fs-edit-mem">Manage</button></div>
+        `;
+        fullSettingsContentEl.querySelector("#fs-edit-id")?.addEventListener("click", () => openAssistantEditor("avatar"));
+        fullSettingsContentEl.querySelector("#fs-edit-inst")?.addEventListener("click", () => openAssistantEditor("instructions"));
+        fullSettingsContentEl.querySelector("#fs-edit-mem")?.addEventListener("click", () => document.querySelector("#more-memory-btn")?.click());
+    } else if (cat === "archived") {
+        const convs = (await request("/api/conversations").catch(() => ({ conversations: [] }))).conversations || [];
+        const archived = convs.filter((c) => c.archived);
+        const rows = archived.length
+            ? archived.map((c) => `<div class="settings-row"><span>${c.title}</span><button type="button" data-unarchive="${c.id}">Restore</button></div>`).join("")
+            : `<p class="profile-meta">No archived chats.</p>`;
+        fullSettingsContentEl.innerHTML = `<h2>Archived Chats</h2>${rows}`;
+        fullSettingsContentEl.querySelectorAll("[data-unarchive]").forEach((btn) => {
+            btn.addEventListener("click", async () => {
+                await request("/api/conversations", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ action: "archive", id: btn.dataset.unarchive, archived: false }),
+                });
+                if (typeof loadConversations === "function") await loadConversations();
+                void renderFullSettings("archived");
+            });
+        });
+    } else if (cat === "plugins") {
+        const data = await request("/api/settings").catch(() => ({ plugins: [] }));
+        const rows = (data.plugins || []).map((pl) =>
+            `<div class="settings-row"><div><strong>${pl.name}</strong><div class="profile-meta">${pl.description}</div></div><span>${pl.connected ? "Ready" : "Needs setup"}</span></div>`
+        ).join("");
+        fullSettingsContentEl.innerHTML = `<h2>Plugins</h2>${rows}`;
+    } else if (cat === "appearance") {
+        fullSettingsContentEl.innerHTML = `
+            <h2>Appearance</h2>
+            <div class="settings-row"><div><strong>Theme</strong><div class="profile-meta">Switch Light, Dark, or Black from the sidebar footer.</div></div><button type="button" id="fs-open-model-cfg">Open Model &amp; API Settings</button></div>
+        `;
+        fullSettingsContentEl.querySelector("#fs-open-model-cfg")?.addEventListener("click", () => void openSettingsDialog());
+    } else {
+        const data = await request("/api/settings").catch(() => ({ config: {} }));
+        const cfg = data.config || {};
+        fullSettingsContentEl.innerHTML = `
+            <h2>${cat === "voice" ? "Voice &amp; Speech" : "General"}</h2>
+            <div class="settings-row"><div><strong>Active AI Provider</strong><div class="profile-meta">${cfg.provider || "ollama"} (${cfg.ollama_model || "qwen3:1.7b"})</div></div><button type="button" id="fs-open-cfg">Configure</button></div>
+            <div class="settings-row"><div><strong>Call Speech Engine</strong><div class="profile-meta">${cfg.tts_mode || "auto"}</div></div><span>Edge / Local TTS</span></div>
+        `;
+        fullSettingsContentEl.querySelector("#fs-open-cfg")?.addEventListener("click", () => void openSettingsDialog());
+    }
+}
+
+document.querySelectorAll("[data-settings-cat]").forEach((btn) => {
+    btn.addEventListener("click", () => void renderFullSettings(btn.dataset.settingsCat));
+});
+document.querySelector("#full-settings-back")?.addEventListener("click", closeSpaceView);
+
+document.querySelector("#sidebar-space-btn")?.addEventListener("click", () => void openSpaceView());
+document.querySelector("#space-back-btn")?.addEventListener("click", closeSpaceView);
+document.querySelector("#space-upload-btn")?.addEventListener("click", () => document.querySelector("#attachments")?.click());
+spaceSearchInput?.addEventListener("input", renderSpaceFiles);
+document.querySelectorAll("[data-space-cat]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+        spaceCategory = btn.dataset.spaceCat || "all";
+        document.querySelectorAll("[data-space-cat]").forEach((b) => b.classList.toggle("is-active", b === btn));
+        renderSpaceFiles();
+    });
+});
 document.querySelector("#settings-close-btn")?.addEventListener("click", () => settingsDialog?.close());
 
 document.querySelector("#settings-form")?.addEventListener("submit", async (event) => {

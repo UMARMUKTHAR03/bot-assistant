@@ -1322,7 +1322,35 @@ function showHistory(messages) {
         delivered.textContent = "Delivered";
         messageList.append(delivered);
     }
-    empty.hidden = items.length > 0;
+    const isEmptyOxygenHome = items.length === 0 && (activeThreadId === "__draft__" || activeThreadId === "__temp__");
+    document.body.classList.toggle("is-empty-home", isEmptyOxygenHome);
+    const homeHero = document.querySelector("#home-hero");
+    const homeHeroTitle = document.querySelector("#home-hero-title");
+    const homeHeroSub = document.querySelector("#home-hero-sub");
+    const homeSuggest = document.querySelector("#home-suggestions");
+    if (homeHero) {
+        homeHero.hidden = !isEmptyOxygenHome;
+    }
+    if (homeSuggest) {
+        homeSuggest.hidden = !isEmptyOxygenHome;
+    }
+    if (isEmptyOxygenHome && homeHeroTitle) {
+        if (activeThreadId === "__temp__") {
+            homeHeroTitle.textContent = "Temporary chat";
+            if (homeHeroSub) {
+                homeHeroSub.textContent = "Messages here stay private and are not saved to history or memory.";
+                homeHeroSub.hidden = false;
+            }
+        } else {
+            homeHeroTitle.textContent = (typeof workMode !== "undefined" && workMode === "work")
+                ? "What should we work on?"
+                : "What's on your mind today?";
+            if (homeHeroSub) {
+                homeHeroSub.hidden = true;
+            }
+        }
+    }
+    empty.hidden = items.length > 0 || isEmptyOxygenHome;
     conversation.scrollTop = conversation.scrollHeight;
     syncScrollBottom();
     syncSendButton();
@@ -1886,6 +1914,33 @@ function renderFilteredConversations() {
     }
     dotModeBtn?.classList.toggle("is-active", activeThreadId === "dot");
     threadListEl.replaceChildren(...chats.map(renderThreadRow));
+    const projectListEl = document.querySelector("#project-list");
+    if (projectListEl) {
+        const spaces = [...new Set(threadListData.map((c) => c.space).filter((s) => s && s !== "General"))];
+        if (!spaces.length) {
+            const emptyProj = document.createElement("li");
+            emptyProj.className = "sidebar-item";
+            emptyProj.textContent = "No projects";
+            projectListEl.replaceChildren(emptyProj);
+        } else {
+            projectListEl.replaceChildren(...spaces.map((sp) => {
+                const li = document.createElement("li");
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.className = "sidebar-item";
+                btn.textContent = sp;
+                btn.addEventListener("click", () => {
+                    if (sidebarSearchWrap && sidebarSearchInput) {
+                        sidebarSearchWrap.hidden = false;
+                        sidebarSearchInput.value = sp;
+                        renderFilteredConversations();
+                    }
+                });
+                li.append(btn);
+                return li;
+            }));
+        }
+    }
 }
 
 async function loadConversations() {
@@ -1903,18 +1958,33 @@ async function loadConversations() {
 }
 
 async function switchThread(threadId) {
+    if (typeof closeSpaceView === "function") {
+        closeSpaceView();
+    }
     activeThreadId = threadId || "dot";
     const isDot = activeThreadId === "dot";
     const isDraft = activeThreadId === "__draft__";
+    const isTemp = activeThreadId === "__temp__";
     document.body.classList.toggle("chat-thread-mode", !isDot);
     dotModeBtn?.classList.toggle("is-active", isDot);
+    const modeSwitch = document.querySelector("#mode-switch");
+    const tempBtn = document.querySelector("#temp-chat-btn");
+    if (modeSwitch) {
+        modeSwitch.hidden = isDot;
+    }
+    if (tempBtn) {
+        tempBtn.hidden = isDot;
+        tempBtn.setAttribute("aria-pressed", String(isTemp));
+    }
     const meta = threadListData.find((c) => c.id === activeThreadId);
     if (threadHeaderTitle) {
-        threadHeaderTitle.textContent = isDot ? "" : (isDraft ? "New chat" : (meta?.title || "New chat"));
+        threadHeaderTitle.textContent = isDot ? "" : (isTemp ? "Temporary chat" : (isDraft ? "New chat" : (meta?.title || "New chat")));
         threadHeaderTitle.hidden = isDot;
     }
     if (empty) {
-        empty.textContent = `Your conversation with ${isDot ? assistantName : "Oxygen"} will appear here.`;
+        empty.textContent = isTemp
+            ? "Temporary chat — messages here are not saved to history or memory."
+            : `Your conversation with ${isDot ? assistantName : "Oxygen"} will appear here.`;
     }
     if (typeof syncCallSurface === "function") {
         syncCallSurface();
@@ -1922,7 +1992,7 @@ async function switchThread(threadId) {
     closeMobileSidebar();
     callCardNodes.clear();
     savedCallCards = [];
-    if (isDraft) {
+    if (isDraft || isTemp) {
         showHistory([]);
         syncLockState();
         renderFilteredConversations();
@@ -1995,12 +2065,7 @@ sidebarSpaceBtn?.addEventListener("click", () => {
     }
 });
 
-sidebarPluginsBtn?.addEventListener("click", () => {
-    closeSidebarPopovers();
-    if (typeof openPluginsDialog === "function") {
-        void openPluginsDialog();
-    }
-});
+
 
 sidebarMoreBtn?.addEventListener("click", (event) => {
     event.stopPropagation();

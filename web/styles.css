@@ -645,6 +645,431 @@ body.chat-thread-mode #assistant-menu {
     transform: scale(1);
 }
 
+.mode-switch {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.18rem;
+    border-radius: 999px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    gap: 0.15rem;
+}
+
+.mode-switch button {
+    padding: 0.22rem 0.72rem;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 0.78rem;
+    font-weight: 600;
+}
+
+.mode-switch button.is-active {
+    background: var(--subtle);
+    color: var(--ink);
+}
+
+.temp-chat-btn[aria-pressed="true"] {
+    background: var(--accent);
+    color: #fff;
+}
+
+.space-view {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+    padding: 1.25rem clamp(1rem, 3vw, 2rem);
+    min-width: 0;
+    min-height: 0;
+    overflow-y: auto;
+    background: var(--chat-backdrop);
+}
+
+.space-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
+.space-header h2 {
+    margin: 0;
+    font-size: 1.25rem;
+}
+
+.space-header-actions {
+    display: flex;
+    gap: 0.45rem;
+}
+
+.secondary-btn {
+    background: var(--subtle);
+    color: var(--ink);
+}
+
+.space-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
+#space-search {
+    flex: 1 1 14rem;
+    max-width: 22rem;
+    padding: 0.42rem 0.7rem;
+    border: 1px solid var(--border);
+    border-radius: 0.6rem;
+    background: var(--surface);
+    color: var(--ink);
+    font: inherit;
+    font-size: 0.86rem;
+}
+
+.space-filters {
+    display: flex;
+    gap: 0.3rem;
+    flex-wrap: wrap;
+}
+
+.space-filters button {
+    padding: 0.3rem 0.7rem;
+    border-radius: 999px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 0.78rem;
+}
+
+.space-filters button.is-active {
+    background: var(--subtle);
+    color: var(--ink);
+    border-color: var(--ink);
+}
+
+.space-files-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+    gap: 0.7rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.space-file-card {
+    display: grid;
+    gap: 0.45rem;
+    padding: 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: 0.85rem;
+    background: var(--surface);
+}
+
+.space-file-card strong {
+    font-size: 0.86rem;
+    overflow-wrap: anywhere;
+}
+
+.space-file-actions {
+    display: flex;
+    gap: 0.4rem;
+    margin-top: 0.2rem;
+}
+
+.space-file-actions a,
+.space-file-actions button {
+    padding: 0.25rem 0.55rem;
+    border-radius: 0.45rem;
+    font-size: 0.76rem;
+    text-decoration: none;
+}
+
+.space-file-actions a {
+    background: var(--accent);
+    color: #fff;
+}
+
+.space-file-actions button {
+    background: var(--subtle);
+    color: var(--error);
+}
+
+.profile-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.3rem;
+    margin: 0.55rem 0 0.35rem;
+    padding: 0.18rem;
+    border-radius: 0.55rem;
+    background: var(--surface);
+    border: 1px solid var(--line);
+}
+
+.profile-tabs button {
+    padding: 0.26rem 0.4rem;
+    border-radius: 0.4rem;
+    background: transparent;
+    color: var(--muted);
+    font-size: 0.75rem;
+    font-weight: 600;
+}
+
+.profile-tabs button.is-active {
+    background: var(--subtle);
+    color: var(--ink);
+}
+
+.profile-files-list {
+    margin: 0.2rem 0 0;
+    padding: 0;
+    list-style: none;
+    display: grid;
+    gap: 0.3rem;
+    max-height: 7.5rem;
+    overflow-y: auto;
+    font-size: 0.74rem;
+}
+
+.profile-files-list a {
+    color: var(--accent-text);
+    text-decoration: none;
+    overflow-wrap: anywhere;
+}
+
+.full-settings-view {
+    display: grid;
+    grid-template-columns: 14.5rem minmax(0, 1fr);
+    min-width: 0;
+    min-height: 0;
+    height: 100%;
+    background: var(--chat-backdrop);
+}
+
+.settings-nav {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    padding: 0.85rem 0.6rem;
+    border-inline-end: 1px solid var(--line);
+    background: var(--sidebar-bg);
+    overflow-y: auto;
+}
+
+.settings-content {
+    padding: 1.5rem clamp(1.25rem, 4vw, 3rem);
+    overflow-y: auto;
+    max-width: 48rem;
+}
+
+.settings-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.85rem 0;
+    border-bottom: 1px solid var(--line);
+}
+
+.coding-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+    gap: 0.75rem;
+}
+
+.coding-task-form {
+    display: grid;
+    gap: 0.6rem;
+}
+
+.coding-task-form textarea {
+    padding: 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: 0.85rem;
+    background: var(--surface);
+}
+
+@media (max-width: 42rem) {
+    .full-settings-view {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: auto minmax(0, 1fr);
+    }
+
+    .settings-nav {
+        flex-direction: row;
+        overflow-x: auto;
+        border-inline-end: 0;
+        border-bottom: 1px solid var(--line);
+    }
+}
+
+.projects-section {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    max-height: 7.5rem;
+}
+
+.project-list {
+    margin: 0;
+    padding: 0 0.15rem 0 0;
+    list-style: none;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0.08rem;
+}
+
+.project-list .sidebar-item {
+    min-height: 1.85rem;
+    padding: 0.25rem 0.58rem;
+    font-size: 0.81rem;
+    color: var(--muted);
+}
+
+.home-hero {
+    display: grid;
+    justify-items: center;
+    text-align: center;
+    gap: 0.4rem;
+    margin: min(24dvh, 11rem) auto 0;
+    max-width: var(--reading-width);
+}
+
+.home-hero h1 {
+    margin: 0;
+    font-size: clamp(1.45rem, 2.5vw, 1.9rem);
+    font-weight: 600;
+    letter-spacing: -0.025em;
+}
+
+body.is-empty-home .composer-wrap {
+    bottom: auto;
+    top: 47%;
+    transform: translateY(-20%);
+    background: transparent;
+}
+
+.composer-model-pill {
+    padding: 0.28rem 0.65rem;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--muted);
+    font-size: 0.76rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.composer-model-pill:is(:hover, :focus-visible) {
+    color: var(--ink);
+    border-color: var(--ink);
+}
+
+.home-suggestions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.45rem;
+    margin-top: 0.75rem;
+}
+
+.home-suggestions button {
+    padding: 0.38rem 0.78rem;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--muted);
+    font-size: 0.78rem;
+    font-weight: 500;
+}
+
+.home-suggestions button:is(:hover, :focus-visible) {
+    color: var(--ink);
+    background: var(--subtle);
+}
+
+.space-view-toggle {
+    display: inline-flex;
+    gap: 0.2rem;
+    padding: 0.15rem;
+    border-radius: 0.55rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+}
+
+.space-view-toggle button {
+    padding: 0.22rem 0.55rem;
+    border-radius: 0.4rem;
+    background: transparent;
+    color: var(--muted);
+    font-size: 0.76rem;
+}
+
+.space-view-toggle button.is-active {
+    background: var(--subtle);
+    color: var(--ink);
+}
+
+.space-files-list-mode {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.space-files-list-mode .space-file-card {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.space-thumb {
+    width: 100%;
+    height: 8.5rem;
+    object-fit: cover;
+    border-radius: 0.55rem;
+    border: 1px solid var(--line);
+}
+
+.plugins-directory-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
+    gap: 0.75rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.profile-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.25rem;
+    margin: 0.55rem 0 0.35rem;
+    padding: 0.18rem;
+    border-radius: 0.55rem;
+    background: var(--surface);
+    border: 1px solid var(--line);
+}
+
+.profile-customize {
+    display: grid;
+    gap: 0.4rem;
+    padding-top: 0.25rem;
+}
+
+.profile-customize button {
+    padding: 0.38rem 0.65rem;
+    border-radius: 0.5rem;
+    background: var(--subtle);
+    color: var(--ink);
+    font-size: 0.78rem;
+    text-align: start;
+}
+
 @media (hover: none) {
     .identity-pencil-btn {
         opacity: 0.92;

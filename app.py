@@ -585,6 +585,15 @@ class Chat:
                 if request_id is not None and cancelled():
                     raise ReplyCancelled
                 now_ts = datetime.now(timezone.utc).isoformat()
+                if thread_id == "__temp__":
+                    stored_files = self._store_generated_files(connection, generated_blobs) if generated_blobs else []
+                    return {
+                        "messages": [
+                            {"role": "user", "content": content, "requestId": request_id, "createdAt": now_ts},
+                            {"role": "assistant", "content": answer, "sources": sources, "files": stored_files, "createdAt": now_ts},
+                        ],
+                        "temporary": True,
+                    }
                 if is_draft:
                     new_id = str(uuid4())
                     title = " ".join(content.split())[:44] or "New chat"
@@ -667,6 +676,58 @@ class Chat:
                 self.state.record_reply(connection)
                 return {"reply": answer, "sources": sources} if voice_session is not None else self._messages(connection, thread_id=thread_id)
 
+    def list_space_files(self):
+        with self.state.lock, closing(sqlite3.connect(self.database)) as connection:
+            gen_rows = connection.execute(
+                "SELECT id, filename, mime_type, size_bytes, created_at FROM generated_files ORDER BY created_at DESC"
+            ).fetchall()
+            blob_rows = connection.execute(
+                "SELECT id, filename, mime_type, LENGTH(data), created_at FROM attachment_blobs ORDER BY created_at DESC"
+            ).fetchall()
+        files = []
+        for fid, name, mime, size_b, created in gen_rows:
+            files.append({
+                "id": fid, "name": name, "mime": mime, "size": size_b,
+                "createdAt": created, "source": "generated", "url": f"/api/files/{fid}",
+            })
+        for bid, name, mime, size_b, created in blob_rows:
+            files.append({
+                "id": bid, "name": name, "mime": mime, "size": size_b,
+                "createdAt": created, "source": "uploaded", "url": f"/api/files/{fid}" if False else f"/api/blobs/{bid}",
+            })
+        files.sort(key=lambda item: item.get("createdAt") or "", reverse=True)
+        return files
+
+    def delete_space_file(self, file_id, source="generated"):
+        file_id = call_uuid(file_id)
+        with self.state.lock, closing(sqlite3.connect(self.database)) as connection, connection:
+            table = "attachment_blobs" if source == "uploaded" else "generated_files"
+            cur = connection.execute(f"DELETE FROM {table} WHERE id = ?", (file_id,))
+            if cur.rowcount == 0:
+                raise ValueError("File not found.")
+        return self.list_space_files()
+
+    def storage_stats(self):
+        db_bytes = self.database.stat().st_size if self.database.exists() else 0
+        with self.state.lock, closing(sqlite3.connect(self.database)) as connection:
+            msg_count = connection.execute("SELECT COUNT(*) FROM messages").fetchone()[0]
+            conv_count = connection.execute("SELECT COUNT(*) FROM conversations").fetchone()[0]
+            gen_count, gen_bytes = connection.execute(
+                "SELECT COUNT(*), COALESCE(SUM(size_bytes), 0) FROM generated_files"
+            ).fetchone()
+            blob_count, blob_bytes = connection.execute(
+                "SELECT COUNT(*), COALESCE(SUM(LENGTH(data)), 0) FROM attachment_blobs"
+            ).fetchone()
+        return {
+            "databaseBytes": db_bytes,
+            "messagesCount": msg_count,
+            "conversationsCount": conv_count,
+            "generatedFilesCount": gen_count,
+            "generatedFilesBytes": gen_bytes,
+            "uploadedBlobsCount": blob_count,
+            "uploadedBlobsBytes": blob_bytes,
+        }
+
 
 class Handler(BaseHTTPRequestHandler):
     def __init__(self, *args, chat, transcriber, **kwargs):
@@ -715,6 +776,16 @@ class Handler(BaseHTTPRequestHandler):
                     "calls": self.chat.state.call_cards(thread_id=thread_id),
                     "thread": thread_id,
                 })
+            except sqlite3.Error as exc:
+                self._database_error(exc)
+        elif path_only == "/api/space/files":
+            try:
+                self._json(HTTPStatus.OK, {"files": self.chat.list_space_files()})
+            except sqlite3.Error as exc:
+                self._database_error(exc)
+        elif path_only == "/api/storage":
+            try:
+                self._json(HTTPStatus.OK, self.chat.storage_stats())
             except sqlite3.Error as exc:
                 self._database_error(exc)
         elif path_only == "/api/profile":
@@ -857,6 +928,17 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self.path == "/api/messages/version":
             self._switch_message_version()
+            return
+        if self.path == "/api/space/files":
+            try:
+                data = self._read_json_body(1024)
+                if data.get("action") == "delete":
+                    files = self.chat.delete_space_file(data.get("id"), data.get("source", "generated"))
+                    self._json(HTTPStatus.OK, {"files": files})
+                else:
+                    self._json(HTTPStatus.BAD_REQUEST, {"error": "Unsupported Space action."})
+            except (ValueError, sqlite3.Error) as exc:
+                self._json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
             return
         if self.path != "/api/chat":
             self._json(HTTPStatus.NOT_FOUND, {"error": "Page not found."})

@@ -151,6 +151,7 @@
                         <span>More</span>
                     </button>
                     <div id="sidebar-more-menu" class="sidebar-popover" hidden>
+                        <button type="button" id="more-coding-btn">Coding workspace</button>
                         <button type="button" id="more-tasks-btn">Reminders &amp; Tasks</button>
                         <button type="button" id="more-memory-btn">Memory notes</button>
                         <button type="button" id="more-research-btn">Online research</button>
@@ -159,6 +160,16 @@
                     </div>
                 </div>
             </nav>
+
+            <div class="projects-section">
+                <div class="recents-header">
+                    <button id="projects-toggle-btn" class="recents-label-btn" type="button">Projects <small aria-hidden="true">⌄</small></button>
+                    <button id="new-project-btn" class="icon-btn" type="button" aria-label="New project" title="New project">
+                        <svg class="ui-icon" aria-hidden="true"><use href="#icon-plus"/></svg>
+                    </button>
+                </div>
+                <ul id="project-list" class="project-list" aria-label="Projects"></ul>
+            </div>
 
             <div class="recents-section">
                 <div class="recents-header">
@@ -239,6 +250,10 @@
                                 <svg class="ui-icon" aria-hidden="true"><use href="#icon-sidebar"/></svg>
                             </button>
                             <span id="thread-header-title" class="thread-header-title" hidden></span>
+                            <div id="mode-switch" class="mode-switch" role="tablist" aria-label="Workspace mode" hidden>
+                                <button type="button" role="tab" data-work-mode="chat" aria-selected="true" class="is-active">Chat</button>
+                                <button type="button" role="tab" data-work-mode="work" aria-selected="false">Work</button>
+                            </div>
                         </div>
                         <div class="assistant-heading">
                             <div class="center-identity-wrap">
@@ -263,6 +278,9 @@
                                     <button class="danger-text" type="button" data-assistant-action="delete">Delete</button>
                                 </div>
                             </details>
+                            <button id="temp-chat-btn" class="icon-btn temp-chat-btn" type="button" aria-label="Temporary chat" title="Temporary chat (not saved)" aria-pressed="false" hidden>
+                                <svg class="ui-icon" aria-hidden="true"><use href="#icon-react"/></svg>
+                            </button>
                             <button id="call-open" type="button" aria-label="Start a call" title="Start a call" aria-controls="call-panel">
                                 <svg class="ui-icon" aria-hidden="true"><use href="#icon-phone"/></svg>
                             </button>
@@ -274,6 +292,10 @@
                 </header>
 
                 <section class="conversation" aria-label="Conversation" role="log" id="conversation">
+                    <div id="home-hero" class="home-hero" hidden>
+                        <h1 id="home-hero-title">What's on your mind today?</h1>
+                        <p id="home-hero-sub" class="profile-meta" hidden></p>
+                    </div>
                     <p class="empty" id="empty">Your conversation with Slash will appear here.</p>
                     <ol id="messages"></ol>
                 </section>
@@ -317,6 +339,9 @@
                                     </button>
                                 </div>
                                 <div class="composer-right">
+                                    <button id="composer-model-pill" class="composer-model-pill" type="button" title="Select AI model" aria-label="Select AI model">
+                                        <span id="composer-model-label">qwen3:1.7b</span>
+                                    </button>
                                     <button id="mic" class="composer-icon" type="button" aria-label="Dictate" title="Dictate" aria-describedby="mic-status" disabled>
                                         <svg class="ui-icon" aria-hidden="true"><use id="mic-icon" href="#icon-mic"/></svg>
                                     </button>
@@ -329,8 +354,104 @@
                         <p id="turn-status" class="turn-status" role="status"></p>
                         <p id="mic-status" class="turn-status" role="status"></p>
                         <button id="research-indicator" type="button" hidden>Online research on</button>
+                        <div id="home-suggestions" class="home-suggestions" hidden>
+                            <button type="button" data-suggest="Explain quantum computing in 3 simple bullet points.">Explain a concept</button>
+                            <button type="button" data-suggest="Create a PDF study roadmap for Python and SQL.">Create a PDF guide</button>
+                            <button type="button" data-suggest="Generate an image of a futuristic ocean sunrise poster.">Create a visual</button>
+                        </div>
                     </form>
                 </div>
+            </section>
+
+            <section id="space-view" class="space-view" aria-label="Space file manager" hidden>
+                <div class="space-header">
+                    <div>
+                        <h2>Space</h2>
+                        <p class="profile-meta">Uploaded attachments and generated documents, images, and audio.</p>
+                    </div>
+                    <div class="space-header-actions">
+                        <button id="space-upload-btn" type="button">Upload file</button>
+                        <button id="space-back-btn" type="button" class="secondary-btn">Back to chat</button>
+                    </div>
+                </div>
+                <div class="space-toolbar">
+                    <input id="space-search" type="search" placeholder="Search files…" aria-label="Search Space files">
+                    <div class="space-filters" role="tablist" aria-label="File categories">
+                        <button type="button" data-space-cat="all" class="is-active">All</button>
+                        <button type="button" data-space-cat="documents">Documents</button>
+                        <button type="button" data-space-cat="images">Images</button>
+                        <button type="button" data-space-cat="audio">Audio</button>
+                    </div>
+                    <div class="space-view-toggle" role="group" aria-label="View layout">
+                        <button type="button" id="space-view-grid" class="is-active" aria-label="Grid view">Grid</button>
+                        <button type="button" id="space-view-list" aria-label="List view">List</button>
+                    </div>
+                </div>
+                <ul id="space-files-list" class="space-files-grid"></ul>
+            </section>
+
+            <section id="plugins-view" class="space-view" aria-label="Plugins directory" hidden>
+                <div class="space-header">
+                    <div>
+                        <h2>Plugins</h2>
+                        <p class="profile-meta">Manage your connected tools, AI models, and capabilities.</p>
+                    </div>
+                    <div class="space-header-actions">
+                        <button id="plugins-view-config" type="button">Configure Keys</button>
+                        <button id="plugins-view-back" type="button" class="secondary-btn">Back to chat</button>
+                    </div>
+                </div>
+                <div class="space-toolbar">
+                    <input id="plugins-search" type="search" placeholder="Search plugins &amp; skills…" aria-label="Search plugins">
+                    <div class="space-filters" role="tablist" aria-label="Directory tabs">
+                        <button type="button" data-plugin-tab="plugins" class="is-active">Plugins</button>
+                        <button type="button" data-plugin-tab="skills">Skills</button>
+                    </div>
+                </div>
+                <ul id="plugins-directory-grid" class="plugins-directory-grid"></ul>
+            </section>
+
+            <section id="coding-view" class="space-view" aria-label="Coding workspace" hidden>
+                <div class="space-header">
+                    <div>
+                        <h2>Coding Workspace</h2>
+                        <p class="profile-meta">Local repository coding assistant using your configured Ollama/Gemini/OpenAI model.</p>
+                    </div>
+                    <div class="space-header-actions">
+                        <button id="coding-back-btn" type="button" class="secondary-btn">Back to chat</button>
+                    </div>
+                </div>
+                <div class="coding-grid">
+                    <div class="space-file-card">
+                        <strong>Workspace</strong>
+                        <span class="profile-meta">c:\Users\Personal\Downloads\BOT ASSISTANT</span>
+                    </div>
+                    <div class="space-file-card">
+                        <strong>Environment</strong>
+                        <span class="profile-meta">Python + SQLite + Local Web UI</span>
+                    </div>
+                </div>
+                <form id="coding-task-form" class="coding-task-form">
+                    <textarea id="coding-task-input" rows="3" placeholder="Ask Oxygen to explain code, write a function, or review a file…"></textarea>
+                    <div class="space-header-actions">
+                        <button type="submit">Send to Coding Chat</button>
+                    </div>
+                </form>
+            </section>
+
+            <section id="full-settings-view" class="full-settings-view" aria-label="Settings" hidden>
+                <aside class="settings-nav" aria-label="Settings categories">
+                    <button id="full-settings-back" type="button" class="sidebar-item">← Back to app</button>
+                    <button type="button" class="sidebar-item is-active" data-settings-cat="general">General</button>
+                    <button type="button" class="sidebar-item" data-settings-cat="appearance">Appearance</button>
+                    <button type="button" class="sidebar-item" data-settings-cat="voice">Voice</button>
+                    <button type="button" class="sidebar-item" data-settings-cat="personalization">Personalization</button>
+                    <button type="button" class="sidebar-item" data-settings-cat="archived">Archived chats</button>
+                    <button type="button" class="sidebar-item" data-settings-cat="plugins">Plugins</button>
+                    <button type="button" class="sidebar-item" data-settings-cat="storage">Storage &amp; Data</button>
+                    <button type="button" class="sidebar-item" data-settings-cat="keyboard">Keyboard</button>
+                </aside>
+                <div class="settings-content" id="full-settings-content"></div>
             </section>
 
             <div id="side-rail" hidden>
@@ -382,9 +503,23 @@
                         <p id="call-output" class="audio-guidance" role="status" hidden></p>
                         <section id="profile-details" hidden>
                             <button id="browser-entry" type="button" aria-controls="browser-pane" aria-expanded="false">Your Slash's browser</button>
-                            <h3>Recent activity</h3>
-                            <p id="activity-empty" class="profile-meta">No recent activity</p>
-                            <ul id="profile-activity"></ul>
+                            <div class="profile-tabs" role="tablist" aria-label="Profile sections">
+                                <button type="button" role="tab" data-profile-tab="activity" aria-selected="true" class="is-active">Activity</button>
+                                <button type="button" role="tab" data-profile-tab="files" aria-selected="false">Files</button>
+                                <button type="button" role="tab" data-profile-tab="customize" aria-selected="false">Customize</button>
+                            </div>
+                            <div id="profile-tab-activity">
+                                <p id="activity-empty" class="profile-meta">No recent activity</p>
+                                <ul id="profile-activity"></ul>
+                            </div>
+                            <div id="profile-tab-files" hidden>
+                                <p id="profile-files-empty" class="profile-meta">No files yet</p>
+                                <ul id="profile-files-list" class="profile-files-list"></ul>
+                            </div>
+                            <div id="profile-tab-customize" class="profile-customize" hidden>
+                                <button type="button" id="prof-edit-avatar" data-avatar-picker>Edit avatar &amp; name</button>
+                                <button type="button" id="prof-edit-instructions">Custom instructions</button>
+                            </div>
                         </section>
                     </div>
                 </aside>
