@@ -770,6 +770,11 @@ class Handler(BaseHTTPRequestHandler):
         self.transcription = transcriber
         super().__init__(*args, **kwargs)
 
+    def do_HEAD(self):
+        if self.path.partition("?")[0] not in ("/", "/api/health"):
+            return self.send_error(405)
+        self.do_GET()
+
     def do_GET(self):
         if not self._is_local():
             return
@@ -1577,7 +1582,8 @@ class Handler(BaseHTTPRequestHandler):
             "default-src 'self'; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; connect-src 'self' https://api.github.com https://www.googleapis.com https://graph.microsoft.com; img-src 'self' blob: data:; media-src 'self' blob:; frame-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"),
         )
         self.end_headers()
-        self.wfile.write(body)
+        if self.command != "HEAD":
+            self.wfile.write(body)
 
 
 def main():

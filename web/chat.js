@@ -752,7 +752,10 @@ function sendVoiceReply(message, voice, signal, current, onProgress) {
     }, current);
 }
 
+let readController;
 function stopReading() {
+    readController?.abort();
+    readController = null;
     speech?.cancel();
     if (activeSpeechAudio) {
         try {

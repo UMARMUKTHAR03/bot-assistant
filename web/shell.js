@@ -562,20 +562,28 @@
         try {showModel(await request("/api/settings"));} catch { /* The model menu reports provider errors. */ }
     });
     window.assistantActions = (actions, text, index) => {
-        if (speech && text) {
-            const readBtn = makeActionButton("#icon-audio", "Read aloud", () => {
-                if (speech.speaking) {stopReading(); return;}
-                const utterance = new SpeechSynthesisUtterance(text);
-                if (/[\u0b80-\u0bff]/.test(text)) utterance.lang = "ta-IN";
-                const reset = () => {
-                    readBtn.setAttribute("aria-label","Read aloud");
-                    readBtn.querySelector("use").setAttribute("href","#icon-audio");
-                };
-                utterance.onend = reset;
-                utterance.onerror = reset;
+        if (text) {
+            const readBtn = makeActionButton("#icon-audio", "Read aloud", async () => {
+                if (activeCall) return showTurnStatus("End the call before reading aloud.", true);
+                const stopping = readBtn.getAttribute("aria-label") === "Stop reading";
+                stopReading();
+                if (stopping) return;
+                const controller = readController = new AbortController();
                 readBtn.setAttribute("aria-label","Stop reading");
                 readBtn.querySelector("use").setAttribute("href","#icon-stop");
-                speech.speak(utterance);
+                try {
+                    for (const sentence of splitCallSentences(text)) {
+                        for (const chunk of sentence.match(/[\s\S]{1,800}/gu) || []) {
+                            if (controller.signal.aborted) return;
+                            const notice = await speakCallSentence(chunk, callVoice(chunk), controller.signal, () => {});
+                            if (notice) return showTurnStatus(notice, true);
+                        }
+                    }
+                } finally {
+                    if (readController === controller) readController = null;
+                    readBtn.setAttribute("aria-label","Read aloud");
+                    readBtn.querySelector("use").setAttribute("href","#icon-audio");
+                }
             });
             actions.append(readBtn);
         }

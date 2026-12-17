@@ -604,6 +604,7 @@ async function setupMic() {
         micDiagnostic.textContent = !micSupported
             ? "Microphone capture is unavailable in this browser. Use Chrome or Edge on the local app URL."
             : micConfig.test ? "Test adapter. " + micConfig.message : micConfig.message;
+        mic.title = micSupported && micConfig.ready ? "Dictate" : micDiagnostic.textContent;
         syncDictationUI();
     } catch {
         micDiagnostic.textContent = "Could not check local microphone setup. Reload the page to try again.";

@@ -28,7 +28,8 @@ if __name__ == "__main__":
                 time.sleep(1)
         else:
             raise SystemExit("Inference startup timed out")
-        server = subprocess.Popen([sys.executable, "app.py", "--accounts", "--host", "0.0.0.0"])
+        server = subprocess.Popen([sys.executable, "app.py", "--accounts", "--host", "0.0.0.0",
+                                   "--whisper-model", "models/ggml-tiny-q5_1.bin"])
         while proc.poll() is None and server.poll() is None:
             time.sleep(2)
         server.terminate()

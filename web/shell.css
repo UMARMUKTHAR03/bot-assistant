@@ -202,3 +202,48 @@ body.chat-thread-mode .message.user:not(:hover,:focus-within) .message-actions {
   :root:not([data-motion=off]) :is(dialog[open],.pref-menu,.sidebar-popover,.thread-context-menu,#attachment-menu,#profile-details,.ws-dialog,.message:last-child):not([hidden]){animation:open-surface .14s ease-out}
 }
 :root[data-motion=off] *, :root[data-motion=off] *::before,:root[data-motion=off] *::after {transition:none!important;animation:none!important;scroll-behavior:auto!important}
+
+@media(max-width:42rem) {
+  .composer-stack {padding:.3rem;gap:.12rem}
+  .composer-stack .composer-icon, .sidebar-top .icon-btn, .chat-header .icon-btn {width:44px;height:44px;flex-shrink:0}
+  #message {font-size:1rem}
+  #composer-model-pill {max-width:4.5rem;padding-inline:.25rem}
+  .home-suggestions button, .sidebar-item,.thread-select,#attachment-menu button {min-height:44px}
+  .sidebar {padding-bottom:max(.5rem,env(safe-area-inset-bottom))}
+  .sidebar-top,.chat-header {padding-top:max(.25rem,env(safe-area-inset-top))}
+  .mode-switch {top:max(.5rem,env(safe-area-inset-top))}
+  .home-suggestions {max-height:32dvh;overflow:auto}
+  body.is-empty-home:has(#message:focus) .home-suggestions {display:none}
+  @media(max-height:33rem) {
+    body.is-empty-home:has(#message:focus) .composer-wrap {top:auto;bottom:.5rem;transform:none}
+    body.is-empty-home:has(#message:focus) .home-hero {display:none}
+  }
+}
+@media(max-width:23rem) {
+  .composer-stack #message {grid-row:1;grid-column:1/-1;padding-inline:.65rem}
+}
+
+/* Desktop measurements from the 640 by 292 content area in the recording. */
+@media(min-width:65rem) {
+  .app-shell {grid-template-columns:clamp(15rem,19.4vw,18rem) minmax(0,1fr)}
+  .sidebar-item,.thread-select {min-height:1.95rem;font-size:.83rem}
+  .sidebar-top .sidebar-brand {font-size:1rem}
+  .composer-stack {min-height:2.8rem;padding:.32rem;gap:.16rem}
+  .composer-stack .composer-icon {width:2rem;height:2rem}
+  #message {font-size:.9rem;padding-block:.2rem}
+  #composer-model-pill {font-size:.79rem;padding:.4rem .62rem}
+  .home-hero {bottom:calc(100% + 1.75rem)}
+  .home-hero h1 {font-size:1.32rem}
+  .mode-switch {height:2rem;top:.38rem}
+  .mode-switch button {font-size:.78rem}
+  .home-suggestions {left:0;right:0;margin-top:1.4rem}
+  .home-suggestions button {font-size:.87rem;padding:.74rem .9rem}
+  .model-select {width:13.75rem;right:12%}
+  #attachment-menu button {min-height:1.94rem;padding:.35rem .62rem;font-size:.82rem}
+  #attachment-menu small {font-size:.76rem}
+}
+body:not(.chat-thread-mode) #composer-model-pill {display:none}
+@media(min-width:42.01rem) {
+  body.call-active.transcript-open #transcript-pane {padding-top:10rem}
+  body.call-active.transcript-open #side-rail:has(#call-panel[style*="left:"]) #transcript-pane {padding-top:0}
+}

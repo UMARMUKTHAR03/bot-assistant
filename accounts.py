@@ -95,7 +95,7 @@ class Accounts:
             account = db.execute("""SELECT id,name,email FROM sessions JOIN accounts ON owner=id
                                     WHERE digest=? AND expires>?""", (digest(token), time.time())).fetchone()
         if not account:
-            if path == "/" and h.command == "GET":
+            if path == "/" and h.command in ("GET", "HEAD"):
                 from pathlib import Path
                 page = (Path(__file__).parent / "web/login.html").read_bytes()
                 if os.getenv("BOT_EPHEMERAL") == "1":

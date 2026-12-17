@@ -217,6 +217,7 @@ function minimizeCall() {
 }
 
 function showCall(call, phase, detail = "") {
+    callPanel.style.setProperty("--level", "0");
     call.phase = phase;
     callPanel.dataset.phase = phase;
     callStatus.textContent = phase;
@@ -335,6 +336,9 @@ function callSamples(call, recording, samples) {
         recording.voiced = Math.max(0, recording.voiced - chunk.length / 2);
         recording.noise += 0.02 * (rms - recording.noise);
     }
+    if (recording.frames % 512 < chunk.length) {
+        callPanel.style.setProperty("--level", Math.min(1, rms * 10).toFixed(2));
+    }
     if (recording.heardSpeech && recording.frames - recording.lastVoice >= TRAILING_SILENCE) {
         completeCallRecording(call, true);
     } else if (call.phase === "Listening") {
@@ -373,7 +377,7 @@ function detectLanguageInfo(text) {
         }
     }
     const lower = text.toLowerCase();
-    if (/[¿¡ñ]/u.test(lower) || /\b(hola|gracias|cómo|estás|buenos|días|capital|francia|español|bien)\b/u.test(lower)) {
+    if (/[¿¡ñ]/u.test(lower) || /\b(hola|gracias|cómo|estás|buenos|días|francia|español|bien)\b/u.test(lower)) {
         return { code: "es", label: "Spanish" };
     }
     if (/\b(bonjour|merci|comment|allez|vous|français|salut|très)\b/u.test(lower)) {
@@ -456,7 +460,8 @@ async function playTtsBlob(blob, signal, onStart) {
         return "";
     }
     const url = URL.createObjectURL(blob);
-    const audio = new Audio(url);
+    const audio = activeCall?.player || new Audio();
+    audio.src = url;
     activeSpeechAudio = audio;
     return await new Promise((resolve) => {
         let settled = false;
@@ -469,7 +474,7 @@ async function playTtsBlob(blob, signal, onStart) {
             if (activeSpeechAudio === audio) {
                 activeSpeechAudio = null;
             }
-            audio.onplay = audio.onended = audio.onerror = null;
+            audio.onplaying = audio.onended = audio.onerror = null;
             URL.revokeObjectURL(url);
             resolve(notice);
         };
@@ -482,11 +487,11 @@ async function playTtsBlob(blob, signal, onStart) {
             done("");
         };
         signal.addEventListener("abort", onAbort, { once: true });
-        audio.onplay = () => onStart();
+        audio.onplaying = () => onStart();
         audio.onended = () => done("");
         audio.onerror = () => done("Audio playback failed.");
         const output = window.prefs?.speaker;
-        const routed = output && audio.setSinkId ? audio.setSinkId(output) : Promise.resolve();
+        const routed = output && audio.setSinkId ? audio.setSinkId(output).catch(() => audio.setSinkId("")) : Promise.resolve();
         routed.then(() => {
             if (!signal.aborted && !settled) return audio.play();
         }).catch(() => done("Check your audio output and allow sound playback."));
@@ -505,7 +510,8 @@ async function speakCallSentence(text, voice, signal, onStart, prefetchedPromise
     }
     try {
         if (!voice || !window.prefs?.voice || voice.voiceURI !== window.prefs.voice) {
-            return await speakViaServerTts(text, signal, onStart, prefetchedPromise);
+            const notice = await speakViaServerTts(text, signal, onStart, prefetchedPromise);
+            if (!notice || !voice || signal.aborted) return notice;
         }
     } catch (error) {
         if (signal.aborted) {
@@ -747,6 +753,10 @@ function endCall(restoreFocus = true, record = true) {
     stopCallMic(call);
     call.recording = null;
     stopReading();
+    call.player?.pause();
+    call.player?.removeAttribute("src");
+    callPanel.style.removeProperty("left");
+    callPanel.style.removeProperty("top");
     call.phase = "Ended";
     callPanel.dataset.phase = "Ended";
     callStatus.textContent = "";
@@ -775,7 +785,16 @@ callOpen.addEventListener("click", async () => {
             showTurnStatus("The assistant is paused. Choose Resume in Assistant actions.", true);
             return;
         }
-        if (!micConfig?.ready || !micSupported || input.disabled || input.readOnly || capture) {
+        if (!micSupported) {
+            showTurnStatus("Open the HTTPS site in a browser with microphone support.", true);
+            return;
+        }
+        if (!micConfig?.ready) await setupMic();
+        if (!micConfig?.ready) {
+            showTurnStatus(micDiagnostic.textContent, true);
+            return;
+        }
+        if (activeCall || input.disabled || input.readOnly || capture) {
             showTurnStatus("Call requires a ready microphone and chat. Finish any active recording or message first.", true);
             return;
         }
@@ -784,6 +803,12 @@ callOpen.addEventListener("click", async () => {
             showTurnStatus("Calls save a transcript. Leave temporary chat to start a call.", true);
             return;
         }
+        // Unlock one reusable output element during the tap, before any network wait.
+        const player = new Audio();
+        const silence = encodeWav({frames: 800, chunks: [new Float32Array(800)]});
+        const silentURL = URL.createObjectURL(new Blob([silence], {type:"audio/wav"}));
+        player.src = silentURL;
+        player.play().catch(() => {}).finally(() => URL.revokeObjectURL(silentURL));
         if (activeThreadId === "__draft__") {
             await switchThread("dot");
             if (activeCall || activeThreadId !== "dot" || input.disabled) return;
@@ -791,7 +816,7 @@ callOpen.addEventListener("click", async () => {
         stopReading();
         showTurnStatus("");
         const call = {
-            muted: false, minimized: false, queuedText: null, notice: "", startedAt: performance.now(),
+            player, muted: false, minimized: false, queuedText: null, notice: "", startedAt: performance.now(),
             id: crypto.randomUUID(), threadId: activeThreadId, lines: [], typedTurns: 0, completedVoiceTurns: [],
         };
         activeCall = call;
@@ -835,6 +860,33 @@ callRestore.addEventListener("click", () => {
 document.querySelector("#call-end").addEventListener("click", () => endCall());
 document.querySelector("#bar-end").addEventListener("click", () => endCall());
 mobileCall.addEventListener("change", syncCallSurface);
+const grip = callPanel.querySelector(".call-identity");
+function moveCard(x, y) {
+    const bound = (v, max) => Math.max(8, Math.min(v, max - 8)) + "px";
+    callPanel.style.left = bound(x, innerWidth - callPanel.offsetWidth);
+    callPanel.style.top = bound(y, innerHeight - callPanel.offsetHeight);
+}
+grip.addEventListener("pointerdown", event => {
+    if (!activeCall || mobileCall.matches || event.target.closest("button") || event.button !== 0) return;
+    const rect = callPanel.getBoundingClientRect();
+    const dx = event.clientX - rect.left, dy = event.clientY - rect.top;
+    grip.setPointerCapture(event.pointerId);
+    grip.onpointermove = e => {
+        if (activeCall && e.pointerId === event.pointerId) moveCard(e.clientX - dx, e.clientY - dy);
+    };
+    grip.onlostpointercapture = () => { grip.onpointermove = null; };
+});
+new ResizeObserver(() => {
+    if (activeCall && !mobileCall.matches && callPanel.style.left)
+        moveCard(callPanel.offsetLeft, callPanel.offsetTop);
+}).observe(callPanel);
+window.addEventListener("resize", () => {
+    if (!activeCall) return;
+    if (mobileCall.matches) {
+        callPanel.style.removeProperty("left");
+        callPanel.style.removeProperty("top");
+    } else if (callPanel.style.left) moveCard(callPanel.offsetLeft, callPanel.offsetTop);
+});
 callMute.addEventListener("click", () => {
     const call = activeCall;
     if (!call) return;

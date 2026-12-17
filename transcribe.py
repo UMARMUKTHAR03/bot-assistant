@@ -2,6 +2,7 @@
 
 import importlib.util
 import os
+import re
 import sys
 import io
 import subprocess
@@ -201,7 +202,9 @@ class WhisperAdapter:
             text = " ".join(output.decode("utf-8").split())
         except UnicodeError as exc:
             raise TranscriptionError("Local Whisper returned unreadable text.") from exc
-        return "" if text == "[BLANK_AUDIO]" else text
+        if text == "[BLANK_AUDIO]" or re.search(r"(.{1,32})\1{9,}", text):
+            return ""
+        return text
 
 
 class TestTranscriptionAdapter:
@@ -240,7 +243,7 @@ def _worker():
             samples = np.frombuffer(wav.readframes(wav.getnframes()), dtype="<i2").astype(np.float32) / 32768
         # Avoid encoding 30 seconds of padding for a brief utterance.
         context = min(1500, max(320, int(len(samples) / SAMPLE_RATE * 50) + 128))
-        model = Model(sys.argv[2], language=language, no_context=True, n_threads=2,
+        model = Model(sys.argv[2], language=language or "auto", no_context=True, n_threads=2,
                       audio_ctx=context, print_progress=False, print_realtime=False,
                       no_timestamps=True, temperature_inc=0.0)
         text = " ".join(segment.text for segment in model.transcribe(samples))
