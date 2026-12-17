@@ -1,6 +1,8 @@
 """SQLite-backed background scheduler for Dot reminders and recurring tasks."""
 
 import json
+from threading import Lock
+from assistant_state import record_activity
 import sqlite3
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
@@ -12,6 +14,7 @@ class DotScheduler:
         self.database = database
         self.state = state
         self.on_due = on_due
+        self._busy = Lock()
         self._stop = Event()
         self._wake = Event()
         with self.state.lock, closing(sqlite3.connect(self.database)) as conn, conn:
@@ -31,6 +34,13 @@ class DotScheduler:
                 """
             )
 
+            conn.execute("""CREATE TABLE IF NOT EXISTS task_runs(
+                id INTEGER PRIMARY KEY, task INTEGER NOT NULL, occurred TEXT NOT NULL,
+                status TEXT NOT NULL, detail TEXT NOT NULL)""")
+            conn.execute("CREATE INDEX IF NOT EXISTS task_lookup ON task_runs(task,id)")
+            conn.execute("""CREATE TRIGGER IF NOT EXISTS delete_task_runs AFTER DELETE ON scheduled_tasks
+                BEGIN DELETE FROM task_runs WHERE task=OLD.id; END""")
+
     def list_tasks(self):
         with self.state.lock, closing(sqlite3.connect(self.database)) as conn:
             rows = conn.execute(
@@ -47,18 +57,24 @@ class DotScheduler:
                     "nextRunAt": next_run,
                     "lastRunAt": last_run,
                     "enabled": bool(enabled),
+                    "runs": [{"time":stamp,"status":status,"detail":detail}
+                             for stamp,status,detail in conn.execute(
+                                 "SELECT occurred,status,detail FROM task_runs WHERE task=? ORDER BY id DESC LIMIT 10",(tid,))],
                 }
                 for tid, title, prompt, kind, interval, next_run, last_run, enabled in rows
             ]
 
-    def add_task(self, title, prompt, *, delay_minutes=5, interval_minutes=0):
+    def add_task(self, title, prompt, *, delay_minutes=5, interval_minutes=0, kind="reminder"):
         clean_title = " ".join(str(title or "").split())[:100]
         clean_prompt = " ".join(str(prompt or "").split())[:500]
         if not clean_title or not clean_prompt:
             raise ValueError("Enter a reminder title and message.")
         delay = max(1, min(525_600, int(delay_minutes)))
         interval = max(0, min(525_600, int(interval_minutes)))
-        kind = "recurring" if interval > 0 else "reminder"
+        if kind not in ("reminder", "summary", "research", "monitor"):
+            raise ValueError("Choose a supported scheduled task.")
+        if kind == "reminder" and interval:
+            kind = "recurring"
         now = datetime.now(timezone.utc)
         next_run = (now + timedelta(minutes=delay)).isoformat()
         with self.state.lock, closing(sqlite3.connect(self.database)) as conn, conn:
@@ -85,34 +101,62 @@ class DotScheduler:
         return self.list_tasks()
 
     def run_due_once(self):
-        now_dt = datetime.now(timezone.utc)
-        now_iso = now_dt.isoformat()
-        due = []
-        with self.state.lock, closing(sqlite3.connect(self.database)) as conn, conn:
-            if conn.execute("SELECT paused FROM assistant_profile WHERE id = 1").fetchone()[0]:
+        # One active executor per workspace. Work stays due on crash until the
+        # message and schedule advance commit in the same SQLite transaction.
+        if not self._busy.acquire(blocking=False):
+            return 0
+        try:
+            now = datetime.now(timezone.utc).isoformat()
+            with closing(sqlite3.connect(self.database)) as conn:
+                jobs = conn.execute("""SELECT id,title,prompt,kind,interval_minutes,next_run_at
+                    FROM scheduled_tasks WHERE enabled=1 AND next_run_at<=? ORDER BY next_run_at""",(now,)).fetchall()
+            return sum(self._execute(job) for job in jobs)
+        finally:
+            self._busy.release()
+
+    def _execute(self, job):
+        tid,title,prompt,kind,interval,due = job
+        def valid(conn):
+            return conn.execute("""SELECT 1 FROM scheduled_tasks,assistant_profile
+                WHERE scheduled_tasks.id=? AND next_run_at=? AND enabled=1 AND paused=0""",(tid,due)).fetchone()
+        with closing(sqlite3.connect(self.database)) as db:
+            if not valid(db):
                 return 0
-            rows = conn.execute(
-                """SELECT id, title, prompt, kind, interval_minutes
-                   FROM scheduled_tasks WHERE enabled = 1 AND next_run_at <= ?""",
-                (now_iso,),
-            ).fetchall()
-            for tid, title, prompt, kind, interval in rows:
-                due.append((tid, title, prompt))
-                if kind == "recurring" and interval > 0:
-                    nxt = (now_dt + timedelta(minutes=interval)).isoformat()
-                    conn.execute(
-                        "UPDATE scheduled_tasks SET last_run_at = ?, next_run_at = ? WHERE id = ?",
-                        (now_iso, nxt, tid),
-                    )
-                else:
-                    conn.execute(
-                        "UPDATE scheduled_tasks SET last_run_at = ?, enabled = 0 WHERE id = ?",
-                        (now_iso, tid),
-                    )
-        for tid, title, prompt in due:
-            if self.on_due:
-                self.on_due(tid, title, prompt)
-        return len(due)
+        try:
+            body, sources = self.on_due(tid,title,prompt,kind)
+            failed = False
+        except Exception:
+            body, sources, failed = "", [], True
+        with self.state.lock, closing(sqlite3.connect(self.database)) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            if not valid(db):
+                return 0
+            now = datetime.now(timezone.utc)
+            timestamp = now.isoformat()
+            history = db.execute("SELECT status,detail FROM task_runs WHERE task=? ORDER BY id DESC LIMIT 3",(tid,)).fetchall()
+            retry = 0
+            for status,_ in history:
+                if status != "Retry":
+                    break
+                retry += 1
+            retrying = failed and retry < 2
+            status = "Retry" if retrying else "Failed" if failed else "Completed"
+            detail = "Check model and research availability." if failed else body[:500]
+            if kind == "monitor" and not failed and history and history[0][1]==detail:
+                status = "Unchanged"
+            db.execute("INSERT INTO task_runs(task,occurred,status,detail) VALUES(?,?,?,?)",(tid,timestamp,status,detail))
+            db.execute("DELETE FROM task_runs WHERE task=? AND id NOT IN (SELECT id FROM task_runs WHERE task=? ORDER BY id DESC LIMIT 100)",(tid,tid))
+            delay = (2**retry) if retrying else interval
+            db.execute("UPDATE scheduled_tasks SET next_run_at=?, last_run_at=?, enabled=? WHERE id=?",
+                       ((now+timedelta(minutes=delay)).isoformat(),timestamp,int(delay>0),tid))
+            if status in ("Completed","Failed"):
+                if failed:
+                    body = f"**{title}** could not run after three attempts. {detail}"
+                db.execute("""INSERT INTO messages(role,content,sources,thread_id,created_at)
+                             VALUES('assistant',?,?,'dot',?)""",(body,json.dumps(sources),timestamp))
+                self.state.touch_conversation(db,"dot")
+            record_activity(db, f"{title}: {status}", timestamp)
+            return 1
 
     def start(self):
         Thread(target=self._loop, daemon=True, name="dot-scheduler").start()

@@ -124,7 +124,7 @@ class FileGenerationMilestoneTests(unittest.TestCase):
         self.assertIn("தமிழ் வணக்கம்", joined)
         self.assertIn("नमस्ते दुनिया", joined)
 
-    def test_audio_creation_english_succeeds_and_tamil_blocks_honestly(self):
+    def test_audio_creation_english_succeeds_and_tamil_uses_available_voice(self):
         wav_name, wav_mime, wav_bytes = build_audio_from_text("Hello. Welcome to BOT ASSISTANT.", fmt="wav")
         self.assertEqual(wav_name, "speech.wav")
         self.assertEqual(wav_mime, "audio/wav")
@@ -134,6 +134,10 @@ class FileGenerationMilestoneTests(unittest.TestCase):
         self.assertEqual(mp3_mime, "audio/mpeg")
         self.assertGreater(len(mp3_bytes), 128)
 
+        from tts_engine import _local_languages
+        if "ta" in _local_languages():
+            self.assertGreater(len(build_audio_from_text("தமிழ் வணக்கம். இது சோதனை.")[2]), 44)
+            return
         with self.assertRaises(FileGenerationBlocked) as ctx:
             build_audio_from_text("தமிழ் வணக்கம். இது சோதனை.", fmt="wav")
         self.assertIn("Tamil", str(ctx.exception))

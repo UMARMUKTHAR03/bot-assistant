@@ -1,0 +1,204 @@
+:root[data-theme=black] {
+  --sidebar-bg: #000;
+  --composer-bg: #1c1c1c;
+  --surface: #161616;
+  --line: #191919;
+  --muted: #aaa;
+  --subtle: #222;
+  --assistant: #212121;
+}
+body {
+  --reading-width: 48rem;
+  --popup-bg: light-dark(#fff,#2d2d2d);
+  --hover-bg: light-dark(#eee,#414141);
+}
+.sidebar {padding: .35rem .45rem; gap: .38rem}
+.sidebar-top {padding-inline: .15rem}
+.sidebar-top .sidebar-brand {background: none; color: var(--ink); padding: .38rem; gap: .4rem; font-size: 1.1rem; align-items: center}
+.sidebar-brand .ui-icon {width: .75rem; height: .75rem; transform: rotate(90deg); color: var(--muted)}
+.sidebar-top .sidebar-brand:hover {background: var(--subtle)}
+.sidebar-top .app-modes {top: 3rem; left: .6rem}
+.sidebar-nav {gap: 0}
+.sidebar-item, .thread-select {font-weight: 420; font-size: .875rem; min-height: 2.2rem}
+.sidebar-item {gap: .45rem}
+.sidebar-item.is-active {background: color-mix(in srgb,var(--ink) 10%,transparent); font-weight: 480}
+.sidebar-item .ui-icon {color: inherit}
+.recents-header {padding-inline: .4rem}
+.recents-label-btn {font-weight: 520; color: var(--ink); font-size: .8rem}
+.recents-section {overflow: visible}
+.project-list {max-height: 17dvh; overflow: auto; scrollbar-width: thin}
+.project-row {display: flex; align-items: center}
+.project-row .sidebar-item {white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink)}
+.project-row .icon-btn {width: 1.7rem;height: 1.7rem}
+.project-row .icon-btn .ui-icon {width: .9rem}
+.sidebar-popover, .thread-context-menu {background: var(--popup-bg); max-height: 65dvh; overflow: auto; scrollbar-width: thin}
+.thread-context-menu {position: fixed; z-index: 50; min-width: 13rem; max-height: min(300px,92dvh)}
+.sidebar-popover button:hover, .thread-context-menu button:hover {background: var(--hover-bg)}
+@media(min-width:42.01rem) {
+  body:not(.sidebar-collapsed) #sidebar-toggle {display:none}
+  .project-row:not(:hover,:focus-within) .icon-btn,
+  .recents-header:not(:hover,:focus-within) :is(.icon-btn, small) {opacity: 0}
+}
+.chat-header {padding: .3rem .6rem}
+.chat-thread-mode .chat-header {background: var(--chat-backdrop)}
+.mode-switch {position:absolute; top:.5rem; left:50%; transform: translateX(-50%); border:0; background: color-mix(in srgb,var(--ink) 8%,transparent); padding:0; width: min(14rem,46%); height: 2.25rem}
+.mode-switch button {flex: 1; height: 100%; color: var(--ink); font-size: .85rem; font-weight:500}
+.mode-switch button.is-active {background: color-mix(in srgb,var(--ink) 6%,var(--surface)); font-weight:600}
+.mode-switch button:hover {background: var(--subtle)}
+.thread-header-title {cursor:pointer; padding:.5rem; border-radius:.55rem; font-weight:550}
+.thread-header-title:hover {background:var(--subtle)}
+.thread-header-title::after {content:"⌄"; margin-left:.48rem; color:var(--muted)}
+.header-actions .temp-chat-btn[aria-pressed=true] {background: var(--subtle); color:var(--ink)}
+body.chat-thread-mode .message.assistant {max-width:100%}
+body.chat-thread-mode .message.user {background: light-dark(#d5e8ff,#1b4176); color:var(--ink); border-radius:1.4rem}
+body.chat-thread-mode .message.user .message-actions button {color:inherit}
+body.chat-thread-mode .message.user:not(:hover,:focus-within) .message-actions {display:none}
+body.chat-thread-mode .message-timestamp {display:none}
+.message-actions .message-action {position:relative; padding:.38rem; border:0; color:var(--muted)}
+.message-actions .message-action span {position:absolute; clip-path:inset(50%); white-space:nowrap}
+.message-actions .message-action:hover::after {content:attr(aria-label); position:absolute; bottom:100%; left:0; background:var(--popup-bg); color:var(--ink); padding:.35rem .55rem; border-radius:.4rem; font-size:.75rem; white-space:nowrap; z-index:1}
+.md-table {overflow:auto}
+.md-table table {width:100%; border-collapse:collapse; text-align:start}
+.md-table th,.md-table td {padding:.5rem; border-bottom:1px solid var(--border); text-align:start}
+.code-block-card .keyword {color:light-dark(#9243c4,#d197ff)}
+.code-block-card .string {color:light-dark(#187344,#aff3b1)}
+.code-block-card .comment {color:var(--muted)}
+.composer-wrap {padding-block-end: max(1rem, env(safe-area-inset-bottom))}
+.composer {max-width:var(--reading-width); margin:auto; min-width:0}
+.composer-stack {display:grid; position:relative; grid-template-columns:auto minmax(0,1fr) auto; align-items:end; padding: .43rem; gap: .25rem; border:0; border-radius:1.8rem; min-height:3.25rem;  z-index:1}
+.composer-stack:focus-within {box-shadow:0 0 0 1px color-mix(in srgb,var(--ink) 6%,transparent)}
+.dragging .composer-stack {outline:2px solid var(--accent)}
+.composer-controls-row {display:contents}
+#attachment-control {grid-column:1; grid-row:2; position:static}
+#message {grid-column:2; grid-row:2; min-width:0; align-self:center; line-height:1.5; padding:.31rem .15rem}
+#message::placeholder {color:var(--muted)}
+#reply-preview {grid-column:1/-1; grid-row:1}
+.composer-right {grid-column:3; grid-row:2; align-items:center; gap:.35rem}
+.composer-stack:has(#reply-preview:not([hidden])) #message,
+.work-home #message, .expanded #message {grid-column:1/-1; grid-row:1; padding-inline:.65rem}
+.composer-stack:has(#reply-preview:not([hidden])) #message {grid-row:2}
+.composer-stack:has(#reply-preview:not([hidden])) :is(.composer-right,#attachment-control) {grid-row:3}
+.composer-icon {width:2.3rem; height:2.3rem}
+#attach, #mic {color:var(--ink)}
+#voice-shortcut,#send:not(.is-stop) {color:#fff; background:#316dbe}
+#voice-shortcut:hover,#send:not(.is-stop):hover {background:#3d7fd7}
+#composer-model-pill {background: transparent; border:0; color:var(--ink); font-size:.9rem; font-weight:400; max-width:12rem; overflow:hidden; text-overflow:ellipsis; padding:.5rem .75rem}
+#composer-model-pill:hover {background:var(--hover-bg)}
+#dictation-bar {grid-row:2;grid-column:1/3; background:none; border:0; padding:0}
+.composer-stack:has(#dictation-bar:not([hidden])) :is(#attachment-control,#composer-model-pill,#mic) {display:none}
+.composer-stack:has(#dictation-bar:not([hidden],.has-live-preview)) #message {display:none}
+.composer-stack:has(#dictation-bar.has-live-preview:not([hidden])) #message {grid-row:1;grid-column:1/-1}
+#selected-files img {object-fit:cover; border-radius:.4rem}
+#attachment-menu, .model-select {position:absolute; inset:auto 0 calc(100% + .3rem) 0; z-index:12; min-width:0; overflow:auto; scrollbar-width:thin; padding:.42rem; border:0; border-radius:1.25rem; background:var(--popup-bg)}
+#attachment-menu.below, .model-select.below {top:calc(100% + .3rem); bottom:auto}
+.model-select {left:auto; right:min(6rem,10%); width:min(18rem,85%); border-radius:1rem}
+.model-select small {white-space:normal; padding:.4rem .65rem; color:var(--muted); overflow-wrap:anywhere}
+.model-select button {white-space:normal; overflow-wrap:anywhere}
+#attachment-menu button {display:flex; align-items:center; gap:.68rem; min-width:0; font-size:.86rem; border-radius:.75rem; padding:.53rem .72rem}
+#attachment-menu button:hover, #attachment-menu button:focus-visible {background:var(--hover-bg)}
+#attachment-menu small {color:var(--muted); font-size:.82rem; font-weight:400; text-overflow:ellipsis; overflow:hidden}
+#attachment-menu kbd {margin-left:auto; font-size:.7rem; background:var(--hover-bg); padding:.14rem .38rem; border-radius:.55rem}
+#attachment-menu .ui-icon {width:1.05rem;height:1.05rem}
+#attachment-menu button:nth-child(3n) svg {color:#59bffa}
+#attachment-menu button:nth-child(4n) svg {color:#42c79d}
+#attachment-menu button:nth-child(5n) svg {color:#e6ac56}
+body.is-empty-home .composer-wrap {top:50%; transform:translateY(-50%); padding-block:0}
+.home-hero {position:absolute; bottom:calc(100% + 2rem); left:1rem; right:1rem; margin:auto}
+.home-hero h1 {font-size:clamp(1.25rem,2vw,1.5rem); font-weight:500; letter-spacing:-.03em}
+#home-hero-sub {max-width:26rem; margin:.55rem auto 0; line-height:1.45; color:var(--muted)}
+.temp-home #home-hero {bottom:calc(100% + 1.2rem)}
+.home-suggestions {position:absolute; left:2rem; right:2rem; display:grid; grid-template-columns:minmax(0,1fr); gap:.16rem; margin-top:1.6rem}
+.home-suggestions button {display:flex; align-items:center; gap:.95rem; padding:.75rem 1rem; border:0; border-radius:.8rem; background:none; text-align:start; font-size:.94rem; font-weight:400; color:var(--muted)}
+.home-suggestions button span {font-size:1.05rem}
+body.work-home .composer-wrap {transform:translateY(-46%)}
+.work-home .composer-stack {border-radius:1.5rem}
+.work-home #message {min-height:4.15rem; padding:.72rem .65rem}
+.work-bar {display:flex; gap:.15rem; width:96%; padding:1.4rem .4rem .45rem; margin-top:-1rem; background:var(--popup-bg); border-radius:0 0 1.1rem 1.1rem; overflow:auto}
+.work-bar button {display:flex; align-items:center; gap:.4rem; padding:.4rem .6rem; font-size:.83rem; font-weight:450; white-space:nowrap; color:var(--ink); background:transparent}
+.work-bar button:last-child {margin-left:auto}
+.work-bar button:hover {background:var(--hover-bg)}
+.work-bar svg {width:1rem;height:1rem}
+.work-home .home-suggestions {grid-template-columns:repeat(3,minmax(0,1fr)); padding-inline:.9rem; gap:.75rem}
+.work-home .home-suggestions button {background:var(--subtle); flex-direction:column; align-items:start; line-height:1.4; min-height:7rem; font-size:.85rem; color:var(--ink)}
+.work-home .home-suggestions button:hover {background:var(--hover-bg)}
+.shell-dialog {width:min(30rem,94vw); padding:1.3rem; color:var(--ink); background:var(--surface); border:1px solid var(--border); border-radius:1.4rem}
+.shell-dialog::backdrop {background:#0009}
+.shell-dialog h2 {margin:0 0 1.1rem; font-size:1.12rem; font-weight:600}
+.shell-dialog input {display:block; width:100%; background:var(--chat-backdrop); color:var(--ink); border:1px solid var(--field-border); border-radius:.75rem; font:inherit; padding:.72rem}
+.shell-dialog footer {display:flex; justify-content:flex-end; gap:.45rem; margin-top:1.3rem}
+.shell-dialog button {background:transparent; color:var(--ink); font-size:.87rem; font-weight:500; border-radius:1.25rem; padding:.65rem .95rem}
+.shell-dialog button:hover,.shell-dialog button.selected {background:var(--hover-bg)}
+.shell-dialog button.destructive {background:#c33; color:white}
+.shell-dialog button.confirm {background:var(--ink);color:var(--page)}
+.shell-dialog canvas {width:100%; touch-action:none; border-radius:.55rem}
+.shell-dialog:has(.search-results) {width:min(46rem,94vw); background:var(--chat-backdrop)}
+.search-results {height:min(40vh,22rem); overflow:auto; margin-top:.8rem}
+.search-results button {display:flex; gap:.7rem; width:100%; text-align:start; align-items:center; border-radius:.65rem}
+.search-results svg {width:1rem;height:1rem}
+.search-results + footer {justify-content:start}
+.search-results + footer button:last-child {margin-left:auto}
+@media(max-width:42rem) {
+  body.sidebar-collapsed .sidebar {padding-inline:.45rem}
+  .composer-wrap {padding-inline:.65rem}
+  #composer-model-pill {font-size:.78rem; max-width:5.5rem; padding:.4rem}
+  .composer-right {gap:0}
+  .composer-icon {width:2.12rem; height:2.12rem}
+  .mode-switch button {padding-inline:.4rem}
+  .home-suggestions {left:.8rem; right:.8rem; margin-top:1rem}
+  .home-suggestions button {font-size:.85rem}
+  .work-home .home-suggestions {display:flex; flex-wrap:nowrap; overflow:auto; justify-content:start; padding-inline:0}
+  .work-home .home-suggestions button {flex:none; width:48%; min-height:6rem}
+  .work-bar button {font-size:.73rem; padding:.4rem .3rem}
+  .work-bar button svg {display:none}
+  #attachment-menu kbd {display:none}
+  #attachment-menu button {gap:.5rem; font-size:.8rem}
+  .thread-header-title {max-width:48vw}
+  .header-left:has(.thread-header-title:not([hidden])) {grid-column:1/3}
+  .shell-dialog footer button {padding-inline:.62rem}
+}
+@media(max-height:520px) {
+  body.is-empty-home .composer-wrap {top:60%}
+  .home-suggestions {display:none}
+  .home-hero {bottom:calc(100% + .65rem)}
+  #home-hero-sub {display:none}
+}
+#attachment-menu button {min-height:2.15rem}
+#attachment-menu {grid-auto-rows:max-content}
+#attachment-menu button svg {flex:none}
+#attachment-menu button span {white-space:nowrap}
+.composer-stack:has(#attachment-menu:not([hidden]),.model-select:not([hidden])) {z-index:3}
+body.chat-thread-mode .message.user {position:relative;margin-bottom:1rem}
+body.chat-thread-mode .message.user .message-actions {position:absolute; top:100%; right:0; width:max-content; max-width:min(20rem,75vw); padding:.15rem; margin:0; background:var(--chat-backdrop); border-radius:.5rem; z-index:1}
+body.chat-thread-mode .message.user:not(:hover,:focus-within) .message-actions {opacity:0; display:flex; pointer-events:none}
+.message.user .message-actions:focus-within {opacity:1}
+@media(hover:none) {
+  body.chat-thread-mode .message.user:not(:hover,:focus-within) .message-actions {opacity:1; pointer-events:auto}
+  body.chat-thread-mode .message.user {margin-bottom:2.2rem}
+}
+.chat-thread-mode .message-actions button {min-height:1.8rem}
+#message {overflow-wrap:anywhere}
+#message:placeholder-shown {text-overflow:ellipsis}
+.composer-stack:has(#dictation-bar:not([hidden])) .composer-right {grid-row:2}
+.model-select button {min-width:0}
+.project-row .icon-btn {flex:none}
+.composer-stack:has(#dictation-bar.has-live-preview:not([hidden])) #message {grid-row:1}
+@media(max-width:33rem) {
+  #message:not(:placeholder-shown) {grid-row:1;grid-column:1/-1;padding-inline:.65rem}
+  .composer-stack:has(#reply-preview:not([hidden])) #message:not(:placeholder-shown) {grid-row:2}
+}
+.shell-dialog details {border-bottom:1px solid var(--border);padding:.75rem 0;font-size:.9rem}
+.shell-dialog summary {cursor:pointer}
+.shell-dialog details p {color:var(--muted);font-size:.8rem}
+@media(max-width:28rem) {
+  .work-bar {gap:0;width:100%}
+  .work-bar button {font-size:.67rem; padding-inline:.25rem}
+}
+@media(min-width:65rem){
+  body {--reading-width:clamp(40rem,48vw,48rem)}
+  .mode-switch {width:clamp(11rem,14vw,14rem)}
+}
+@keyframes open-surface {from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:no-preference){
+  :root:not([data-motion=off]) :is(dialog[open],.pref-menu,.sidebar-popover,.thread-context-menu,#attachment-menu,#profile-details,.ws-dialog,.message:last-child):not([hidden]){animation:open-surface .14s ease-out}
+}
+:root[data-motion=off] *, :root[data-motion=off] *::before,:root[data-motion=off] *::after {transition:none!important;animation:none!important;scroll-behavior:auto!important}

@@ -8,6 +8,17 @@ const memorySave = document.querySelector("#memory-save");
 const researchDialog = document.querySelector("#research-dialog");
 const researchStatus = document.querySelector("#research-status");
 const researchToggle = document.querySelector("#research-toggle");
+const memorySearch = document.createElement("input");
+memorySearch.type = "search";
+memorySearch.placeholder = "Search memories";
+memorySearch.setAttribute("aria-label", memorySearch.placeholder);
+memoryList.before(memorySearch);
+function filterMemory() {
+    for (const item of memoryList.children) {
+        item.hidden = !item.textContent.toLowerCase().includes(memorySearch.value.toLowerCase());
+    }
+}
+memorySearch.addEventListener("input", filterMemory);
 let selectedMemory = null;
 let writingMemory = false;
 
@@ -39,6 +50,7 @@ function showMemories(memories) {
         item.append(text, edit, forget);
         memoryList.append(item);
     }
+    filterMemory();
 }
 
 function clearMemoryEditor() {
@@ -81,6 +93,7 @@ document.querySelector("#more-memory-btn")?.addEventListener("click", async () =
     memoryList.replaceChildren();
     clearMemoryEditor();
     memoryStatus.textContent = "Loading memory…";
+    memorySearch.value = "";
     memoryDialog.showModal();
     try {
         showMemories((await request("/api/memory")).memories);

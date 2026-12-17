@@ -67,8 +67,13 @@ STATIC_ROUTES = {
 }
 
 
+for asset in ("shell.css", "profile.css", "space.css", "browser.css", "voice.css",
+              "space.js", "browser.js", "shell.js", "login.js", "login.css", "runner.html", "runner.js", "account.js"):
+    STATIC_ROUTES["/" + asset] = (asset, mimetypes.guess_type(asset)[0] + "; charset=utf-8")
+
+
 ALLOWED_REACTIONS = ("👍", "❤️", "😂", "🎉", "🤔")
-MAX_STORED_BLOBS = 50
+MAX_BLOB_BYTES = 512 * 1024**2
 
 
 def read_attachments(value):
@@ -105,6 +110,8 @@ class Chat:
     def __init__(self, database, adapter):
         self.database = database
         self.adapter = adapter
+        if isinstance(adapter, HybridRouterAdapter):
+            adapter.database = database
         self.turn_lock = Lock()
         self.recap_ready = Event()
         with closing(sqlite3.connect(database)) as connection, connection:
@@ -183,18 +190,26 @@ class Chat:
         self.browser = DotBrowserManager()
         self.scheduler = DotScheduler(database, self.state, on_due=self._on_scheduled_due)
 
-    def _on_scheduled_due(self, task_id, title, prompt):
-        body = f"**Scheduled Reminder: {title}**\n\n{prompt}"
-        now = datetime.now(timezone.utc).isoformat()
-        with self.state.lock, closing(sqlite3.connect(self.database)) as conn, conn:
-            conn.execute(
-                """INSERT INTO messages
-                   (role, content, attachments, voice_session, voice_turn, sources, client_turn, files, thread_id, created_at)
-                   VALUES ('assistant', ?, '[]', NULL, NULL, '[]', NULL, '[]', 'dot', ?)""",
-                (body, now),
-            )
-            self.state.touch_conversation(conn, "dot")
-            record_activity(conn, f"Reminder triggered: {title}", now)
+    def _on_scheduled_due(self, task_id, title, prompt, kind):
+        if kind in ("reminder", "recurring"):
+            return f"**Scheduled Reminder: {title}**\n\n{prompt}", []
+        articles = []
+        if kind in ("monitor", "research"):
+            with closing(sqlite3.connect(self.database)) as db:
+                if not self.state.online_research(db):
+                    raise AssistantUnavailable("Online research is disabled.")
+            topic = topic_for(prompt) or ("deep" if kind == "research" else "search")
+            articles = find_sources(topic, prompt, config=self.state.get_config())
+            if not articles:
+                raise AssistantUnavailable("No verified sources available.")
+        sources = [{k:v for k,v in a.items() if k!="detail"} for a in articles]
+        if kind=="monitor":
+            answer = "\n".join("- " + a["title"] for a in articles)
+        else:
+            context = self.history("dot")[-6:] if kind=="summary" else []
+            answer = self.adapter.reply([*context, {"role":"user","content":prompt}],
+                articles=articles, instructions="Write a concise scheduled report using only the supplied evidence or recent conversation.")
+        return f"**{title}**\n\n{answer}", sources
 
     def start_recaps(self):
         Thread(target=self._run_recaps, daemon=True, name="call-recaps").start()
@@ -275,23 +290,21 @@ class Chat:
         mime_type = mimetypes.guess_type(filename)[0] or "application/octet-stream"
         now = datetime.now(timezone.utc).isoformat()
         with self.state.lock, closing(sqlite3.connect(self.database)) as connection, connection:
+            used = connection.execute("SELECT coalesce(sum(length(data)),0) FROM attachment_blobs").fetchone()[0]
+            if used + len(raw) > MAX_BLOB_BYTES:
+                raise AttachmentError("Attachment storage is full. Delete a file in Space first.")
             connection.execute(
                 "INSERT INTO attachment_blobs (id, filename, mime_type, data, created_at) VALUES (?, ?, ?, ?, ?)",
                 (blob_id, filename, mime_type, raw, now),
             )
-            connection.execute(
-                """DELETE FROM attachment_blobs WHERE id NOT IN (
-                       SELECT id FROM attachment_blobs ORDER BY created_at DESC LIMIT ?
-                   )""",
-                (MAX_STORED_BLOBS,),
-            )
         return blob_id
 
-    def get_generated_file(self, file_id):
+    def get_generated_file(self, file_id, *, uploaded=False):
         file_id = call_uuid(file_id)
         with self.state.lock, closing(sqlite3.connect(self.database)) as connection:
+            table = "attachment_blobs" if uploaded else "generated_files"
             return connection.execute(
-                "SELECT filename, mime_type, data FROM generated_files WHERE id = ?",
+                f"SELECT filename, mime_type, data FROM {table} WHERE id = ?",
                 (file_id,),
             ).fetchone()
 
@@ -443,7 +456,7 @@ class Chat:
                 return str(exc), []
             return note, [(out_name, mime, data)]
 
-        if action in ("create_pdf", "create_docx"):
+        if action in ("create_pdf", "create_docx", "create_xlsx", "create_pptx", "create_md", "create_csv", "create_json", "create_txt"):
             doc_text = ""
             if re.search(r"\b(?:with\s+(?:exact\s+)?text|containing|saying)\b", content, re.I) or (
                 re.search(r"\b(?:that|this|above|previous|last\s+reply)\b", content, re.I) and not attachments
@@ -454,11 +467,21 @@ class Chat:
                     f"Write only the clean document text (using headings and bullet points where helpful) "
                     f"for this user request, without meta commentary about creating files:\n{content}"
                 )
+                if action in {"create_xlsx", "create_csv"}:
+                    draft_prompt += "\nUse only comma-separated values with a header row, no markdown."
+                elif action == "create_pptx":
+                    draft_prompt += "\nStart each slide title with ## and put its bullets on separate lines."
+                elif action == "create_json":
+                    draft_prompt += "\nReturn only valid JSON."
                 user_msg = {"role": "user", "content": draft_prompt}
                 if attachments:
                     user_msg["attachments"] = attachments
                 doc_text = self.adapter.reply([*context, user_msg], instructions=instructions, memory=memory, cancelled=cancelled)
             try:
+                if action not in {"create_pdf", "create_docx"}:
+                    from files_gen import build_document
+                    out = build_document("document." + action[7:], doc_text)
+                    return f"Created **{out[0]}**.", [out]
                 if action == "create_pdf":
                     out_name, mime, data = build_pdf_from_text("Document", doc_text, "document.pdf")
                     return f"Created PDF **{out_name}**.\n\n{doc_text}", [(out_name, mime, data)]
@@ -470,12 +493,13 @@ class Chat:
 
     def turn(self, content, attachments=(), *, voice=(None, None), progress=None, disconnected=None,
              request_id=None, generation=None, timing=None, reuse_attachments_from=None,
-             edit_message_id=None, thread_id="dot", resolved_thread=None):
+             edit_message_id=None, thread_id="dot", resolved_thread=None, temporary_context=None):
         attachments = list(attachments)
         is_draft = (thread_id == "__draft__")
         thread_id = "dot" if not thread_id else str(thread_id)[:64]
         generation = self.state.ensure_available(generation)
         voice_session = voice[0]
+        received_at = datetime.now(timezone.utc).isoformat() if voice_session else None
         cfg = self.state.get_config()
 
         def lookup_sources(topic_name):
@@ -530,6 +554,10 @@ class Chat:
                             raise AssistantUnavailable("This send ID belongs to a different message.")
                         return self._messages(connection, thread_id=thread_id)
                 _, _, instructions, _, context_after, _ = self.state.snapshot(connection)
+                prefs = json.loads(cfg.get("ui_prefs") or "{}")
+                guidance = AssistantState.preference_prompt(cfg)
+                if guidance:
+                    instructions = (instructions + "\n" + guidance).strip()
                 context_thread = "dot" if is_draft else thread_id
                 context = [] if is_draft else self._messages(
                     connection,
@@ -538,17 +566,28 @@ class Chat:
                     voice_session=voice_session,
                     thread_id=context_thread,
                 )
-                memory = self.state.relevant_memories(connection, content)
+                if thread_id == "__temp__":
+                    context, instructions, memory = temporary_context or [], "", []
+                else:
+                    memory = self.state.relevant_memories(connection, content) if prefs.get("memory", True) else []
                 research_enabled = self.state.online_research(connection)
-            if voice_research is None:
+            try:
+                browser_source = self.browser.evidence(content) if voice_session is None and thread_id != "__temp__" else None
+            except (ValueError, OSError) as exc:
+                raise AssistantUnavailable(str(exc)) from exc
+            if browser_source:
+                articles = [browser_source]
+            elif voice_research is None:
                 articles = lookup_sources(topic) if topic and research_enabled else []
             else:
                 research_enabled, articles = voice_research
             sources = [
                 {key: value for key, value in article.items() if key != "detail"} for article in articles
             ]
-            file_action = detect_file_action(content) if voice_session is None else None
+            file_action = detect_file_action(content) if voice_session is None and not browser_source else None
             generated_blobs = []
+            if file_action is not None and thread_id == "__temp__":
+                raise AssistantUnavailable("Use a saved chat to generate files.")
             if file_action is not None:
                 model_started = perf_counter()
                 try:
@@ -586,14 +625,10 @@ class Chat:
                     raise ReplyCancelled
                 now_ts = datetime.now(timezone.utc).isoformat()
                 if thread_id == "__temp__":
-                    stored_files = self._store_generated_files(connection, generated_blobs) if generated_blobs else []
-                    return {
-                        "messages": [
-                            {"role": "user", "content": content, "requestId": request_id, "createdAt": now_ts},
-                            {"role": "assistant", "content": answer, "sources": sources, "files": stored_files, "createdAt": now_ts},
-                        ],
-                        "temporary": True,
-                    }
+                    return [
+                        {**user, "requestId": request_id, "createdAt": now_ts},
+                        {"role": "assistant", "content": answer, "sources": sources, "files": [], "createdAt": now_ts},
+                    ]
                 if is_draft:
                     new_id = str(uuid4())
                     title = " ".join(content.split())[:44] or "New chat"
@@ -659,12 +694,12 @@ class Chat:
                            (role, content, attachments, voice_session, voice_turn, sources, client_turn, files, thread_id, created_at)
                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                         (
-                            ("user", content, json.dumps(attachments), *voice, "[]", request_id, "[]", thread_id, now_ts),
+                            ("user", content, json.dumps(attachments), *voice, "[]", request_id, "[]", thread_id, received_at or now_ts),
                             ("assistant", answer, "[]", *voice, json.dumps(sources), request_id, json.dumps(stored_files), thread_id, now_ts),
                         ),
                     )
                 self.state.touch_conversation(connection, thread_id, fallback_title=content)
-                if cfg.get("auto_memory", "1") == "1":
+                if prefs.get("memory", True) and cfg.get("auto_memory", "1") == "1":
                     existing = self.state._memories(connection)
                     if candidate := detect_auto_memory(content, existing):
                         now = datetime.now(timezone.utc).isoformat()
@@ -693,7 +728,7 @@ class Chat:
         for bid, name, mime, size_b, created in blob_rows:
             files.append({
                 "id": bid, "name": name, "mime": mime, "size": size_b,
-                "createdAt": created, "source": "uploaded", "url": f"/api/files/{fid}" if False else f"/api/blobs/{bid}",
+                "createdAt": created, "source": "uploaded", "url": f"/api/blobs/{bid}",
             })
         files.sort(key=lambda item: item.get("createdAt") or "", reverse=True)
         return files
@@ -741,7 +776,11 @@ class Handler(BaseHTTPRequestHandler):
         path_only, _, raw_query = self.path.partition("?")
         query_params = parse_qs(raw_query)
         thread_id = (query_params.get("thread") or ["dot"])[0] or "dot"
+        if path_only == "/api/health":
+            return self._json(200, {"status": "ok"})
         if path_only in STATIC_ROUTES:
+            if not (ROOT / "web" / STATIC_ROUTES[path_only][0]).is_file():
+                return self._json(404, {"error": "Asset unavailable."})
             filename, content_type = STATIC_ROUTES[path_only]
             self._send(HTTPStatus.OK, (ROOT / "web" / filename).read_bytes(), content_type)
         elif path_only == "/favicon.ico":
@@ -749,7 +788,7 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
         elif path_only == "/manifest.webmanifest":
             manifest = {
-                "name": "Oxygen — Slash",
+                "name": "Oxygen — Dot",
                 "short_name": "Slash",
                 "start_url": "/",
                 "display": "standalone",
@@ -858,10 +897,10 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(HTTPStatus.OK, {"memories": self.chat.state.memories()})
             except sqlite3.Error as exc:
                 self._database_error(exc)
-        elif path_only.startswith("/api/files/"):
+        elif path_only.startswith(("/api/files/", "/api/blobs/")):
             file_id = path_only[len("/api/files/"):]
             try:
-                row = self.chat.get_generated_file(file_id)
+                row = self.chat.get_generated_file(file_id, uploaded=path_only.startswith("/api/blobs/"))
             except ValueError:
                 self._json(HTTPStatus.BAD_REQUEST, {"error": "Invalid file ID."})
             except sqlite3.Error as exc:
@@ -874,6 +913,7 @@ class Handler(BaseHTTPRequestHandler):
                     ascii_name = re.sub(r'[^A-Za-z0-9._-]', "_", filename) or "download"
                     disposition = "inline" if "inline=1" in raw_query.split("&") else "attachment"
                     self.send_response(HTTPStatus.OK)
+                    self.send_header("Content-Security-Policy", "default-src 'none'; sandbox")
                     self.send_header("Content-Type", mime_type)
                     self.send_header("Content-Length", str(len(data)))
                     self.send_header(
@@ -890,6 +930,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self._is_local():
             return
+        if self.path == "/api/workspace":
+            from workspace_api import handle
+            return handle(self)
         if self.path in ("/api/transcribe", "/api/transcribe/preview"):
             self._transcribe(preview=self.path.endswith("/preview"))
             return
@@ -1010,6 +1053,16 @@ class Handler(BaseHTTPRequestHandler):
         if not message and not attachments and reuse_from is None:
             self._json(HTTPStatus.BAD_REQUEST, {"error": "Enter a message or choose an attachment."})
             return
+        self.temp_history = []
+        if thread_id == "__temp__":
+            recent = payload.get("temporaryContext", [])
+            if not isinstance(recent, list) or len(recent) > 24 or reuse_from or edit_message_id:
+                return self._json(400, {"error": "Invalid temporary context."})
+            for entry in recent:
+                if (not isinstance(entry, dict) or entry.get("role") not in ("user", "assistant")
+                        or not isinstance(entry.get("content"), str)):
+                    return self._json(400, {"error": "Invalid temporary message."})
+                self.temp_history.append({"role": entry["role"], "content": entry["content"][:20000]})
         self._typed_reply(message, attachments, request_id, generation, stream=stream, reuse_from=reuse_from, edit_message_id=edit_message_id, thread_id=thread_id)
 
     def _typed_reply(self, message, attachments, request_id, generation, *, stream=False, reuse_from=None, edit_message_id=None, thread_id="dot"):
@@ -1036,7 +1089,7 @@ class Handler(BaseHTTPRequestHandler):
                         message, attachments, request_id=request_id, generation=generation,
                         timing=timing, progress=send, disconnected=self._client_disconnected,
                         reuse_attachments_from=reuse_from, edit_message_id=edit_message_id,
-                        thread_id=thread_id, resolved_thread=resolved_thread,
+                        thread_id=thread_id, resolved_thread=resolved_thread, temporary_context=self.temp_history,
                     )
                 except ReplyCancelled:
                     if not self._client_disconnected():
@@ -1048,6 +1101,8 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     timing["total"] = round((perf_counter() - started) * 1000)
                     out = {"messages": messages, "timing": timing, "threadId": resolved_thread["id"]}
+                    if thread_id == "__temp__":
+                        out["temporary"] = True
                     if thread_id == "__draft__":
                         out["conversations"] = self.chat.state.list_conversations()
                     send(out)
@@ -1062,7 +1117,7 @@ class Handler(BaseHTTPRequestHandler):
                 messages = self.chat.turn(message, attachments, request_id=request_id, generation=generation,
                                           timing=timing, disconnected=self._client_disconnected,
                                           reuse_attachments_from=reuse_from, edit_message_id=edit_message_id,
-                                          thread_id=thread_id, resolved_thread=resolved_thread)
+                                          thread_id=thread_id, resolved_thread=resolved_thread, temporary_context=self.temp_history)
             except ReplyCancelled:
                 if not self._client_disconnected():
                     self._json(HTTPStatus.CONFLICT, {"error": "This send was interrupted. Retry when ready."})
@@ -1074,6 +1129,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._database_error(exc)
             else:
                 out = {"messages": messages, "threadId": resolved_thread["id"]}
+                if thread_id == "__temp__":
+                    out["temporary"] = True
                 if thread_id == "__draft__":
                     out["conversations"] = self.chat.state.list_conversations()
                 self._json(HTTPStatus.OK, out)
@@ -1227,7 +1284,7 @@ class Handler(BaseHTTPRequestHandler):
             if len(raw) != size:
                 return
             extracted = extract_attachment(filename, raw, transcriber_adapter=self.transcription.adapter)
-            if Path(extracted["name"]).suffix.lower() in (IMAGE_EXTENSIONS | {".pdf"}):
+            if self.headers.get("X-Temporary") != "1":
                 extracted["blobId"] = self.chat.save_blob(extracted["name"], raw)
         except AttachmentError as exc:
             self._json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
@@ -1277,7 +1334,9 @@ class Handler(BaseHTTPRequestHandler):
                 payload = {"outcome": "no-signal", "audio": signal}
             else:
                 cancelled = lambda: generation != self.chat.state.generation or self._client_disconnected()
-                text = self.transcription.transcribe(audio, cancelled, preview=preview)
+                text = self.transcription.transcribe(
+                    audio, cancelled, preview=preview, language=self.headers.get("X-Speech-Language", "")
+                )
                 payload = {
                     "outcome": "transcript" if text else "no-speech", "text": text, "audio": signal,
                 }
@@ -1357,7 +1416,16 @@ class Handler(BaseHTTPRequestHandler):
 
     def _update_settings(self):
         try:
-            data = self._read_json_body(8192)
+            data = self._read_json_body(64000)
+            if getattr(self.server, "accounts", None):
+                from assistant_state import SECRET_KEYS
+                restricted = SECRET_KEYS | {"provider", "openai_base_url",
+                                            "gemini_model", "openai_model", "search_provider"}
+                current = self.chat.state.get_config()
+                if any(k in restricted and v not in (None, "", "__KEEP__", current.get(k))
+                       for k, v in data.items()):
+                    raise ValueError("The host manages AI providers and credentials.")
+                data = {k: v for k, v in data.items() if k not in restricted}
             self.chat.state.update_config(data)
             raw_cfg = self.chat.state.get_config()
             tts = tts_capabilities(raw_cfg)
@@ -1382,9 +1450,12 @@ class Handler(BaseHTTPRequestHandler):
             data = self._read_json_body(4096)
             action = data.get("action")
             if action == "add":
+                if data.get("kind") in ("research","monitor") and not self.chat.state.profile()["onlineResearch"]:
+                    raise ValueError("Enable online research in Dot before scheduling public searches.")
                 tasks = self.chat.scheduler.add_task(
                     data.get("title"),
                     data.get("prompt"),
+                    kind=data.get("kind","reminder"),
                     delay_minutes=data.get("delayMinutes", 5),
                     interval_minutes=data.get("intervalMinutes", 0),
                 )
@@ -1408,19 +1479,25 @@ class Handler(BaseHTTPRequestHandler):
             data = self._read_json_body(4096)
             action = data.get("action")
             if action == "navigate":
-                st = self.chat.browser.navigate(data.get("url", ""))
+                actor = "user" if data.get("manual") is True else "dot"
+                st = self.chat.browser.navigate(data.get("url", ""), actor=actor)
             elif action == "control":
                 st = self.chat.browser.set_control(data.get("control"))
-            elif action in ("click", "type", "key", "scroll", "back", "reload"):
+            elif action in ("click", "type", "key", "scroll", "back", "forward", "reload"):
                 st = self.chat.browser.interact(action, data)
             elif action == "read":
-                text = self.chat.browser.read_text()
+                text = self.chat.browser.read_text(limit=100_000)
                 st = {**self.chat.browser.status(), "text": text}
             elif action == "close":
                 self.chat.browser.close()
                 st = self.chat.browser.status()
             else:
                 raise ValueError("Unsupported browser command.")
+            if action in ("control", "navigate", "close"):
+                event = {"control": "Browser control returned to assistant" if st["control"] == "dot" else "Browser control taken over",
+                         "navigate": "Opened a browser page", "close": "Closed browser session"}[action]
+                with self.chat.state.lock, closing(sqlite3.connect(self.chat.database)) as db, db:
+                    record_activity(db, event, datetime.now(timezone.utc).isoformat())
             self._json(HTTPStatus.OK, st)
         except ValueError as exc:
             self._json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
@@ -1459,6 +1536,11 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(audio_bytes)
 
     def _is_local(self):
+        # The worker sandbox has an opaque origin. Only its public script is anonymous.
+        if self.command == "GET" and self.path == "/runner.js":
+            return True
+        if getattr(self.server, "accounts", None):
+            return self.server.accounts.handle(self)
         bound_host = getattr(self.server, "server_address", (HOST, 8000))[0]
         if bound_host not in ("127.0.0.1", "localhost"):
             if self.headers.get("Host"):
@@ -1480,6 +1562,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def _send(self, status, body, content_type):
         self.send_response(status)
+        if getattr(self, "session_cookie", None):
+            self.send_header("Set-Cookie", self.session_cookie)
+        self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
@@ -1487,7 +1572,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Permissions-Policy", "microphone=(self)")
         self.send_header(
             "Content-Security-Policy",
-            "default-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; frame-src http: https:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+            ("default-src 'none'; frame-ancestors 'self'; worker-src blob:; script-src 'self'; connect-src 'none'"
+             if self.path == "/runner.html" else
+            "default-src 'self'; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; connect-src 'self' https://api.github.com https://www.googleapis.com https://graph.microsoft.com; img-src 'self' blob: data:; media-src 'self' blob:; frame-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"),
         )
         self.end_headers()
         self.wfile.write(body)
@@ -1503,23 +1590,35 @@ def main():
     parser.add_argument("--mic-test", action="store_true", help="Return a simulated microphone transcript.")
     parser.add_argument("--whisper-exe", type=Path, help="Local whisper-cli.exe path.")
     parser.add_argument("--whisper-model", type=Path, help="Local multilingual whisper.cpp model path.")
+    parser.add_argument("--accounts", action="store_true", help="Require login and isolate data by user.")
+    parser.add_argument("--data-dir", type=Path, default=Path(os.getenv("BOT_DATA", ROOT / "data")))
     args = parser.parse_args()
 
     if not 0 <= args.port <= 65535:
         parser.error("--port must be between 0 and 65535")
     database_name = "assistant-mock.sqlite3" if args.mock else "assistant.sqlite3"
     db_path = args.database or ROOT / database_name
-    if args.mock:
-        adapter = MockAdapter()
-        chat = Chat(db_path, adapter)
+    hosted = args.accounts or args.host not in ("127.0.0.1", "localhost") or os.getenv("BOT_HOSTED") == "1"
+    if hosted:
+        os.environ["BOT_HOSTED"] = "1"
+        if args.database or args.mock or args.mic_test:
+            parser.error("Use a dedicated data directory and real providers with accounts.")
+
+    def factory(path):
+        adapter = MockAdapter() if args.mock else HybridRouterAdapter(args.model, AssistantState(path).get_config)
+        workspace = Chat(path, adapter)
+        workspace.start_recaps()
+        workspace.scheduler.start()
+        return workspace
+
+    accounts = chat = None
+    if hosted:
+        from accounts import Accounts
+        accounts = Accounts(args.data_dir, factory)
+        accounts.resume()
     else:
-        tmp_state = AssistantState(db_path)
-        adapter = HybridRouterAdapter(args.model, tmp_state.get_config)
-        chat = Chat(db_path, adapter)
-        adapter.config_getter = chat.state.get_config
-    chat.start_recaps()
-    chat.scheduler.start()
-    Thread(target=adapter.warmup, daemon=True, name="model-warmup").start()
+        chat = factory(db_path)
+        Thread(target=chat.adapter.warmup, daemon=True, name="model-warmup").start()
     whisper_exe = args.whisper_exe or Path(shutil.which("whisper-cli") or ROOT / "whisper" / "whisper-cli.exe")
     whisper_model = args.whisper_model or ROOT / "models" / "ggml-base.bin"
     transcriber = (
@@ -1528,6 +1627,7 @@ def main():
     )
     handler = partial(Handler, chat=chat, transcriber=TranscriptionJobs(transcriber))
     with ThreadingHTTPServer((args.host, args.port), handler) as server:
+        server.accounts = accounts
         display_host = "127.0.0.1" if args.host == "0.0.0.0" else args.host
         print(f"Open http://{display_host}:{server.server_port}/", flush=True)
         try:
@@ -1535,8 +1635,9 @@ def main():
         except KeyboardInterrupt:
             pass
         finally:
-            chat.scheduler.stop()
-            chat.browser.close()
+            for workspace in list(accounts.workspaces.values()) if accounts else [chat]:
+                workspace.scheduler.stop()
+                workspace.browser.close()
 
 
 if __name__ == "__main__":

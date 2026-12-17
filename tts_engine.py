@@ -2,10 +2,12 @@
 
 import asyncio
 import importlib.util
-import json
+import os
+import subprocess
+import sys
 import re
 import tempfile
-import urllib.parse
+
 from pathlib import Path
 
 import httpx
@@ -37,7 +39,7 @@ def has_edge_tts():
 
 def tts_capabilities(config=None):
     config = config or {}
-    local_langs = installed_tts_languages()
+    local_langs = _local_languages()
     openai_ready = bool(config.get("openai_api_key"))
     edge_ready = has_edge_tts()
     return {
@@ -91,13 +93,31 @@ def _synthesize_openai_tts(clean_text, config):
     return "audio/mpeg", resp.content, f"openai:{voice}"
 
 
+def _local_languages():
+    if os.name == "nt":
+        return installed_tts_languages()
+    if importlib.util.find_spec("espeakng_loader"):
+        return {code: f"espeak-ng-{code}" for code in
+                "en ta hi es fr de ja te kn ml bn gu pa ar ko zh ru".split()}
+    return {}
+
+
 def _synthesize_local_wav(clean_text, lang_code, lang_label):
-    voices = installed_tts_languages()
+    voices = _local_languages()
     if lang_code not in voices:
         installed = ", ".join(sorted(voices)) or "none"
         raise FileGenerationBlocked(
-            f"No local {lang_label} voice is installed on Windows (installed: {installed})."
+            f"No local {lang_label} voice is installed (installed: {installed})."
         )
+    if os.name != "nt":
+        try:
+            result = subprocess.run([sys.executable, str(Path(__file__).with_name("espeak_worker.py")), lang_code],
+                                    input=clean_text.encode(), capture_output=True, timeout=20, check=True)
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise FileGenerationBlocked(f"Local {lang_label} speech synthesis failed.") from exc
+        if not result.stdout.startswith(b"RIFF") or len(result.stdout) <= 44:
+            raise FileGenerationBlocked("Local speech synthesis returned empty audio.")
+        return "audio/wav", result.stdout, f"local:{voices[lang_code]}"
     with tempfile.TemporaryDirectory() as tmpdir:
         tmp = Path(tmpdir)
         txt_path = tmp / "tts.txt"
@@ -123,13 +143,16 @@ def synthesize_speech(text, *, config=None):
             raise FileGenerationBlocked("OpenAI TTS selected, but no OpenAI API key is configured.")
         return _synthesize_openai_tts(clean, config)
 
-    if mode == "auto":
+    if mode == "edge":
+        return _synthesize_edge_tts(clean, lang_code)
+
+    if mode == "auto" and lang_code not in _local_languages():
         if config.get("openai_api_key"):
             try:
                 return _synthesize_openai_tts(clean, config)
             except Exception:
                 pass
-        if has_edge_tts():
+        if has_edge_tts() and config.get("allow_cloud_tts"):
             try:
                 return _synthesize_edge_tts(clean, lang_code)
             except Exception:

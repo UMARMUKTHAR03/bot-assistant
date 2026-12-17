@@ -1,40 +1,42 @@
-# Local Assistant
+# Oxygen · Bot Assistant
 
-A Windows-first browser chat with local SQLite history. Real replies use local Ollama (`qwen3:1.7b` by default) and local `whisper.cpp` on this PC.
+A Python and SQLite assistant with chat, a Work composer, a customizable assistant called Dot, calls, local file tools, scheduled tasks and an isolated browser panel. The project keeps its own Oxygen identity. It is independent of OpenAI's ChatGPT service and account system.
 
-## Start
+## Windows
 
-Run this command from the project folder in PowerShell:
-
-```powershell
-python app.py
-```
-
-Open [http://127.0.0.1:8000/](http://127.0.0.1:8000/). Press Ctrl+C in PowerShell to stop.
-
-With Ollama running, the app warms up and uses `qwen3:1.7b` by default. On a fresh setup, install and start [Ollama for Windows](https://ollama.com/download/windows) and run `ollama pull qwen3:1.7b` if needed. Pass `--model` to use another installed Ollama chat model, or `--mock` to use simulated replies in `assistant-mock.sqlite3` instead of `assistant.sqlite3`.
-
-## Composer, Dictation & Calls
-
-- **Composer**: Single row with **+ → Attach files**, an auto-expanding text box (10+ visible lines before scrolling, bounded to viewport space on mobile), **Dictate** mic button, and **Send / Stop**. Click **Stop** while Sending/Thinking to abort pending generation cleanly. Each sent message supports **Copy**, and user messages support inline **Edit** and explicit **Resubmit** without altering unrelated history.
-- **Dictation**: Clicking the composer mic shows a live audio waveform inside the same composer with compact **Cancel (×)** and **Confirm (✓)** icon buttons. Long dictation sessions stream bounded <=25-second audio chunks to `/api/transcribe` so browser memory stays bounded without a 1-minute UX cutoff, appending the editable draft without losing prior text.
-- **Calls**: On desktop, **Call** opens a compact active call card (avatar, name, timer, **Mute**, **End Call**) separate from **Profile** (**Call**, **Slack** status modal, **Browser**, **Recent activity**), while typed chat remains usable. On mobile, calls open full-screen with **Minimize**, system **Audio**, **Mute**, **End**, and a top minimized bar that restores the active call and timer. **End Call** immediately stops audio. Voice turns stay out of typed chat; completed voice exchanges generate a factual **Call ended** recap saved in SQLite. If the browser has no local TTS voice for the reply's language, the call card explains briefly and displays the text rather than speaking in the wrong language.
-
-## Attachments
-
-Open **+ → Attach files** to attach up to 5 files (up to 25 MiB each) with removable file chips. Extraction runs locally on your PC:
-
-- **Text & code**: `.txt`, `.md`, `.markdown`, `.csv`, `.tsv`, `.json`, `.log`, `.yaml`, `.yml`, `.xml`, `.html`, `.htm`
-- **Documents**: `.pdf` (`pypdf`, selectable text; scanned image-only PDFs report an explicit error), `.docx` (`python-docx`), `.xlsx` (`openpyxl`), `.pptx` (`python-pptx`)
-- **Images**: `.png`, `.jpg`, `.jpeg`, `.webp`, `.bmp`, `.gif` (Pillow validation + local Windows OCR via `Windows.Media.Ocr`; images without text note that no local vision model is installed)
-- **Audio & Video**: `.wav`, `.mp3`, `.m4a`, `.ogg`, `.flac`, `.aac`, `.wma`, `.mp4`, `.mov`, `.avi`, `.mkv`, `.webm` (local audio extraction via Windows `MediaTranscoder` + `whisper-cli.exe` speech transcription, plus OpenCV keyframe sampling + Windows OCR for video)
-
-## Setup & Tests
-
-On 64-bit Windows, microphone transcription uses `whisper/whisper-cli.exe` (v1.8.4) and `models/ggml-base.bin`. Add `--mic-test` for simulated microphone transcripts.
-
-Run the unit test suite:
+Install Python 3.12 and Ollama, start Ollama, and run these PowerShell commands in this directory.
 
 ```powershell
-python -m unittest discover -s tests -v
+.\setup.ps1
+.\start.ps1 -Accounts
 ```
+
+Open http://127.0.0.1:8000/ and create an account. Use `.\stop.ps1` to stop this app. Omit `-Accounts` only for the original single-user local database. Keep a backup and matching encryption key before upgrading. Never use the mock database for real accounts.
+
+## Linux
+
+Use Python 3.12. Install Ollama, Chromium, Git, FFmpeg, Tesseract, Pango and Noto fonts. The Dockerfile lists Debian packages.
+
+```sh
+python -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements.txt
+ollama pull qwen3:1.7b
+mkdir -p models
+curl -fL https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin -o models/ggml-base.bin
+echo "465707469ff3a37a2b9b8d8f89f2f99de7299dac  models/ggml-base.bin" | sha1sum -c -
+python app.py --accounts
+```
+
+Use `python app.py` on loopback for legacy single-user operation. A non-loopback host automatically requires login. Account mode always uses its own directory and never imports the legacy database into the first account.
+
+## Using the app
+
+* **New chat** starts a draft. The first completed turn saves a conversation. The temporary chat icon keeps text turns in the tab and excludes saved memory. Use a saved chat for generated files.
+* **Work** combines the composer with projects, files, plugins, history and tasks. Schedule reminders or summaries. Turn on online research before scheduling research or monitoring.
+* **Dot** opens a persistent assistant. Use the profile's Customize tab for the browser. Take over to interact and hand control back before asking for a summary.
+* **Space** stores files. Create Office documents, PDFs, text files and other formats from the Create menu. Open **More → Coding workspace** for isolated local Git repositories, reviewable diffs, syntax checks and sandboxed JavaScript.
+* **Plugins → Skills** manages instructions. See [connector setup](CONNECTORS.md) for scoped provider credentials and [inference](INFERENCE.md) for models.
+* **Account → Settings** includes appearance, voice devices, security, privacy and storage. Microphones require HTTPS or localhost.
+
+See [deployment](DEPLOYMENT.md), [test results](TEST_REPORT.md), [limitations](KNOWN_LIMITATIONS.md) and the [feature matrix](artifacts/feature-matrix.md).

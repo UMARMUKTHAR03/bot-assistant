@@ -1,0 +1,9 @@
+# Application architecture
+
+Python serves static HTML, JavaScript and CSS and handles JSON, audio, files and newline-delimited response streams. The backend owns model calls, permission checks and SQLite writes. No Node build is needed.
+
+* `accounts.py` stores salted scrypt hashes and SHA-256 session digests. Random session cookies last seven days and carry HttpOnly and SameSite=Lax. HTTPS origins also receive Secure. Hosted POST requests require a matching Origin. Password rotation revokes other sessions. The registry maps account IDs to separate databases, project directories, schedulers and Chromium sessions.
+* `app.py` and `assistant_state.py` migrate existing tables on startup. Per-user turn locks serialize generation. Saved request IDs support retry. Temporary context comes from the tab. Voice turns have a session and turn ID. A cancelled response can leave a transcript fragment without creating a completed exchange. Separate local Fernet keys protect configured provider secrets. Chat and file contents remain ordinary SQLite data.
+* `scheduler.py` runs one worker per workspace. Times are UTC and displayed locally. Due work remains eligible until a transaction saves the outcome and advances the schedule. Failed jobs retry after one and two minutes. Pausing or deleting a task suppresses pending publication. Retries can repeat provider calls after a process crash. Run only one server per data directory.
+* `research.py` retrieves source material. `model.py` routes inference. `browser_agent.py` uses a dedicated Chromium thread with hosted restrictions. `transcribe.py` runs isolated Whisper workers. `tts_engine.py` chooses speech output.
+* `workspace_api.py` manages Space metadata and coding operations. Only a limited set of Git commands can run. Browser JavaScript tests execute in a disposable worker in a sandboxed frame. This is a personal workspace, unsuitable for arbitrary untrusted repositories.

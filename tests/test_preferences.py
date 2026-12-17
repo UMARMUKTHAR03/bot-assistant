@@ -1,0 +1,51 @@
+"""Account settings must affect the actual model request and respect memory opt-out."""
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+from app import Chat
+
+
+class RecordingAdapter:
+    def reply(self, messages, **kwargs):
+        self.options = kwargs
+        return "OK"
+
+
+class PreferenceTests(unittest.TestCase):
+    def setUp(self):
+        folder = self.enterContext(tempfile.TemporaryDirectory(dir=Path.cwd()))
+        self.adapter = RecordingAdapter()
+        self.chat = Chat(Path(folder) / "test.db", self.adapter)
+        self.addCleanup(self.chat.browser.close)
+        self.addCleanup(self.chat.scheduler.stop)
+
+    def test_skill_and_memory_preferences(self):
+        prefs = {"memory": False, "skills": [
+            {"name": "Proof", "enabled": True, "instructions": "Check spelling."},
+            {"name": "Coach", "enabled": False, "instructions": "Offer advice."},
+        ]}
+        state = self.chat.state
+        state.update_config({"ui_prefs": json.dumps(prefs)})
+        state.change_memory({"action": "save", "note": "I use Python"})
+        self.chat.turn("Remember that my favorite Python editor is IDLE")
+        self.assertFalse(self.adapter.options.get("memory"))
+        self.assertEqual(self.adapter.options["instructions"], "Check spelling.")
+        self.assertEqual(len(state.memories()), 1)
+        prefs["memory"] = True
+        state.update_config({"ui_prefs": json.dumps(prefs)})
+        self.chat.turn("What about Python?")
+        self.assertIn("I use Python", self.adapter.options["memory"])
+
+    def test_invalid_preferences_rollback(self):
+        state = self.chat.state
+        with self.assertRaises(ValueError):
+            state.update_config({"auto_memory": "0", "ui_prefs": '{"skills": [null]}'})
+        self.assertEqual(state.get_config()["auto_memory"], "1")
+
+    def test_avatar(self):
+        state = self.chat.state
+        profile = state.change({"action":"identity", "avatar":"bot-yellow", "name":"Aurora"})
+        self.assertEqual(profile["avatar"], "bot-yellow")
+        self.assertEqual(profile["name"], "Aurora")

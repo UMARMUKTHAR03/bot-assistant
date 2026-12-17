@@ -1,7 +1,11 @@
 """Local chat model adapters."""
 
+import base64
+import io
 import json
+import os
 import re
+import sqlite3
 from contextlib import closing, contextmanager
 from http.client import HTTPConnection, HTTPException
 from socket import SHUT_RDWR
@@ -10,7 +14,8 @@ from time import perf_counter
 
 import httpx
 
-from research import terms
+from arithmetic import numeric_answer
+from research import DEEP_SEARCH, terms
 
 
 DEFAULT_MODEL = "qwen3:1.7b"
@@ -18,16 +23,9 @@ OLLAMA_DOWNLOAD = "https://ollama.com/download/windows"
 SYSTEM_MESSAGE = {
     "role": "system",
     "content": (
-        "Be an exceptionally clear, intelligent personal assistant matching ChatGPT and Gemini quality: give well-"
-        "structured, direct, accurate answers using clean Markdown headings, scannable bullet lists, and fenced "
-        "code blocks with language tags for technical answers, while keeping casual greetings and quick questions "
-        "warm, crisp, and natural without claiming to be an AI, bot, or virtual assistant. "
-        "Answer the user's actual request first, in the language and level of detail they ask for (matching "
-        "their language, Tamil script, or Tamil-English style naturally and switching cleanly when they switch). "
-        "For broad topics, give a sharp, practical overview. If a request asks about an unnamed specific item "
-        "(like a movie scene), ask which title in one short question instead of guessing. "
-        "Use earlier messages only when relevant; earlier answers may contain mistakes. Give well-established facts, "
-        "state clearly what is uncertain, and never invent film names, quotes, citations, or actions."
+        "You are Dot, a helpful assistant. Answer the question directly in the user's language. "
+        "Keep simple replies short. Never repeat the question or the answer. Use Markdown when useful. "
+        "If uncertain, say so. Do not invent sources, personal details or completed actions."
     ),
 }
 
@@ -156,7 +154,17 @@ def prepare_prompt(messages, *, instructions="", memory=(), articles=(), is_voic
         system_content += " Use natural Tamil script for Tamil words and preserve Tamil-English mixing unless asked otherwise."
     evidence = []
     if articles:
-        evidence = [{key: value for key, value in article.items() if key != "url"} for article in articles]
+        evidence = [
+            {**{k: v for k, v in article.items() if k != "url"}, "sourceId": i}
+            for i, article in enumerate(articles, start=1)
+        ]
+        if DEEP_SEARCH.search(latest["content"]):
+            system_content += (
+                " Write a structured research brief with findings, comparison, limitations, and open questions. "
+                "Separate what each source supports. Avoid unsupported extrapolation."
+            )
+        if not is_voice:
+            system_content += " Cite each claim using the relevant sourceId in brackets, for example [1]."
         system_content += (
             "\n\nUse only the dated source excerpts accompanying the question for current or retrieved facts. "
             "The excerpts may not contain an answer. If the requested detail or score is absent, say so. "
@@ -169,7 +177,11 @@ def prepare_prompt(messages, *, instructions="", memory=(), articles=(), is_voic
     for message in selected:
         content = message["content"]
         if files := message.get("attachments"):
-            content += "\n\nAttachments (JSON):\n" + json.dumps(files, ensure_ascii=False)
+            docs = [{"name": f["name"], "content": f["content"]} for f in files]
+            if message.get("images"):
+                docs = [d for d in docs if not re.search(r"\.(?:png|jpe?g|webp|bmp|gif)$", d["name"], re.I)]
+            if docs:
+                content += "\n\nAttachments (JSON):\n" + json.dumps(docs, ensure_ascii=False)
         prompt.append({"role": message["role"], "content": content})
     reference = {}
     if memory:
@@ -186,7 +198,8 @@ def prepare_prompt(messages, *, instructions="", memory=(), articles=(), is_voic
 
 
 class OllamaAdapter:
-    def __init__(self, name):
+    def __init__(self, name, reasoning="fast"):
+        self.reasoning = reasoning
         self.name = name if ":" in name.rsplit("/", 1)[-1] else f"{name}:latest"
 
     @property
@@ -224,13 +237,22 @@ class OllamaAdapter:
                 "ready": False,
                 "message": f"The model {self.name} is missing. {self.setup_message}",
             }
-        return {"ready": True, "message": f"Running locally with {self.name}"}
+        try:
+            details = self._request("POST", "/api/show", {"model": self.name}, timeout=4)
+        except ModelError:
+            details = {}
+        return {
+            "ready": True, "message": f"Running locally with {self.name}",
+            "capabilities": details.get("capabilities", []),
+        }
 
     def reply(self, messages, *, instructions="", memory=(), articles=(), progress=None, cancelled=None, voice_call=None):
         is_voice = (progress is not None) if voice_call is None else voice_call
         prompt, simple, latest, reference = prepare_prompt(
             messages, instructions=instructions, memory=memory, articles=articles, is_voice=is_voice
         )
+        if latest.get("images"):
+            prompt[-1]["images"] = latest["images"]
         payload = {"model": self.name, "messages": prompt, "stream": progress is not None, "keep_alive": "15m"}
         simple = len(latest["content"]) <= 200 and not latest.get("attachments") and not DELIBERATE.search(latest["content"])
         if reference or is_voice or simple or latest.get("attachments"):
@@ -243,9 +265,25 @@ class OllamaAdapter:
             payload["options"].update(num_predict=220, temperature=0.35, repeat_penalty=1.12)
         elif simple and not articles:
             payload["options"].update(num_predict=512, temperature=0.3, repeat_penalty=1.12)
+        payload["options"].setdefault("num_predict", 1024)
+        if self.reasoning == "thinking" and not is_voice:
+            capabilities = self.status().get("capabilities", [])
+            if "thinking" not in capabilities:
+                raise ModelError("This model does not support Thinking. Choose Fast or a thinking model.")
+            payload["think"] = True
+            payload["options"].update(num_predict=2048, num_ctx=8192)
+        if sum(len(m["content"].encode("utf-8")) for m in prompt) > 8000:
+            payload["options"]["num_ctx"] = 8192
+            # Drop oldest exchanges first. Avoid silently cutting off instructions or the question.
+            while len(prompt) > 2 and sum(len(m["content"].encode("utf-8")) for m in prompt) > 16000:
+                prompt.pop(1)
+            if sum(len(m["content"].encode("utf-8")) for m in prompt) > 22000:
+                raise ModelError("This request exceeds the local context window. Shorten the text or split the attachment.")
+        if latest.get("images") and len(latest["images"]) > 1:
+            payload["options"]["num_ctx"] = 8192
         request_options = {"cancelled": cancelled} if cancelled is not None else {}
         response = (
-            self._request("POST", "/api/chat", payload, timeout=180, **request_options) if progress is None
+            self._request("POST", "/api/chat", payload, timeout=540, **request_options) if progress is None
             else self._stream_voice_reply(payload, progress, cancelled or (lambda: False), early=not articles, is_voice=is_voice)
         )
         try:
@@ -268,7 +306,8 @@ class OllamaAdapter:
     @staticmethod
     @contextmanager
     def _connection(timeout, cancelled=None):
-        with closing(HTTPConnection("127.0.0.1", 11434, timeout=timeout)) as connection:
+        with closing(HTTPConnection(os.getenv("BOT_OLLAMA_HOST", "127.0.0.1"),
+                                    int(os.getenv("BOT_OLLAMA_PORT", "11434")), timeout=timeout)) as connection:
             if cancelled is None:
                 yield connection
                 return
@@ -299,7 +338,7 @@ class OllamaAdapter:
         try:
             if cancelled():
                 raise cancel_exc
-            with self._connection(180, cancelled) as connection:
+            with self._connection(180 if is_voice else 540, cancelled) as connection:
                 connection.request("POST", "/api/chat", json.dumps(payload).encode("utf-8"),
                                    {"Content-Type": "application/json"})
                 with closing(connection.getresponse()) as response:
@@ -450,6 +489,32 @@ class MockAdapter:
         return None
 
 
+def provider_error(code):
+    if code in (401, 403):
+        return "Authorization failed. Check the provider API key and model access."
+    if code == 429:
+        return "Provider rate or usage limit reached. Retry later or choose another model."
+    if code == 404:
+        return "Model not found. Check the model name and provider URL."
+    return f"Provider returned HTTP {code}. Please try again."
+
+
+def check_provider(url, headers, model):
+    try:
+        response = httpx.get(url, headers=headers, timeout=5)
+    except httpx.HTTPError:
+        return {"ready": False, "message": "Provider unreachable. Check the connection and API endpoint."}
+    if response.status_code != 200:
+        return {"ready": False, "message": provider_error(response.status_code)}
+    try:
+        details = response.json()
+        if not isinstance(details, dict) or not (details.get("id") or details.get("name")):
+            raise ValueError
+    except ValueError:
+        return {"ready": False, "message": "Provider did not return model metadata."}
+    return {"ready": True, "message": f"Connected to {model}"}
+
+
 class GeminiAdapter:
     """Optional Google Gemini API adapter configured explicitly by the user."""
 
@@ -460,7 +525,10 @@ class GeminiAdapter:
     def status(self):
         if not self.api_key:
             return {"ready": False, "message": "Enter a Gemini API key in Settings to use Gemini."}
-        return {"ready": True, "message": f"Connected to Gemini ({self.name})"}
+        return check_provider(
+            f"https://generativelanguage.googleapis.com/v1beta/models/{self.name}",
+            {"x-goog-api-key": self.api_key}, self.name,
+        )
 
     def warmup(self):
         pass
@@ -477,6 +545,8 @@ class GeminiAdapter:
             {"role": "model" if m["role"] == "assistant" else "user", "parts": [{"text": m["content"]}]}
             for m in prompt[1:]
         ]
+        for image in latest.get("images", []):
+            contents[-1]["parts"].append({"inlineData": {"mimeType": "image/jpeg", "data": image}})
         body = {
             "systemInstruction": {"parts": [{"text": system_text}]},
             "contents": contents,
@@ -495,7 +565,7 @@ class GeminiAdapter:
                 timeout=60.0,
             ) as resp:
                 if resp.status_code != 200:
-                    raise ModelError(f"Gemini returned HTTP {resp.status_code}. Check your API key or model name.")
+                    raise ModelError(provider_error(resp.status_code))
                 for line in resp.iter_lines():
                     if cancelled is not None and cancelled():
                         raise cancel_exc
@@ -516,7 +586,9 @@ class GeminiAdapter:
         except ModelError:
             raise
         except httpx.HTTPError as exc:
-            raise ModelError(f"Could not reach Gemini API: {exc}") from exc
+            raise ModelError("Could not reach Gemini. Check your network connection.") from exc
+        except (ValueError, TypeError, AttributeError, IndexError) as exc:
+            raise ModelError("Gemini returned an unreadable response.") from exc
         reply = "".join(fragments).strip()
         if not reply:
             raise ModelError("Gemini returned an empty reply.")
@@ -543,7 +615,10 @@ class OpenAICompatAdapter:
     def status(self):
         if not self.api_key:
             return {"ready": False, "message": "Enter an OpenAI API key in Settings."}
-        return {"ready": True, "message": f"Connected to {self.name}"}
+        return check_provider(
+            f"{self.base_url}/models/{self.name}",
+            {"Authorization": f"Bearer {self.api_key}"}, self.name,
+        )
 
     def warmup(self):
         pass
@@ -555,6 +630,12 @@ class OpenAICompatAdapter:
         prompt, _, latest, _ = prepare_prompt(
             messages, instructions=instructions, memory=memory, articles=articles, is_voice=is_voice
         )
+        if latest.get("images"):
+            prompt[-1]["content"] = [
+                {"type": "text", "text": prompt[-1]["content"]},
+                *[{"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + image}}
+                  for image in latest["images"]],
+            ]
         cancel_exc = VoiceTurnCancelled if is_voice else ReplyCancelled
         started = perf_counter()
         fragments = []
@@ -567,7 +648,7 @@ class OpenAICompatAdapter:
                 timeout=60.0,
             ) as resp:
                 if resp.status_code != 200:
-                    raise ModelError(f"Provider returned HTTP {resp.status_code}. Check your API key and base URL.")
+                    raise ModelError(provider_error(resp.status_code))
                 for line in resp.iter_lines():
                     if cancelled is not None and cancelled():
                         raise cancel_exc
@@ -589,7 +670,9 @@ class OpenAICompatAdapter:
         except ModelError:
             raise
         except httpx.HTTPError as exc:
-            raise ModelError(f"Could not reach provider API: {exc}") from exc
+            raise ModelError("Could not reach the model provider. Check your connection.") from exc
+        except (ValueError, TypeError, AttributeError, IndexError) as exc:
+            raise ModelError("The model provider returned an unreadable response.") from exc
         reply = "".join(fragments).strip()
         if not reply:
             raise ModelError("The provider returned an empty reply.")
@@ -605,35 +688,82 @@ class OpenAICompatAdapter:
         return None
 
 
+def vision_inputs(database, attachments):
+    """Resolve current-turn image bytes only inside this account's attachment store."""
+    from PIL import Image, ImageOps
+    images = []
+    with closing(sqlite3.connect(database)) as connection:
+        for file in attachments:
+            if not file.get("blobId") or not re.search(r"\.(?:png|jpe?g|webp|bmp|gif)$", file["name"], re.I):
+                continue
+            row = connection.execute(
+                "SELECT data FROM attachment_blobs WHERE id = ? AND mime_type LIKE 'image/%'", (file["blobId"],)
+            ).fetchone()
+            if not row:
+                raise ModelError("This image is no longer available. Attach it again.")
+            try:
+                with Image.open(io.BytesIO(row[0])) as image:
+                    if image.width * image.height > 24_000_000:
+                        raise ModelError("Resize the image to at most 24 megapixels.")
+                    image.thumbnail((768, 768))
+                    output = io.BytesIO()
+                    ImageOps.exif_transpose(image).convert("RGB").save(output, "JPEG", quality=88)
+                    images.append(base64.b64encode(output.getvalue()).decode("ascii"))
+            except (Image.DecompressionBombError, OSError, ValueError) as exc:
+                raise ModelError("Cannot read this image. Attach a valid PNG or JPEG.") from exc
+    return images
+
+
 class HybridRouterAdapter:
     """Dynamically selects Ollama (local default), Gemini, or OpenAI based on saved config."""
 
     def __init__(self, default_ollama, config_getter):
+        self.database = None
         self.default_ollama = default_ollama
         self.config_getter = config_getter
 
     def _active(self):
         cfg = self.config_getter()
+        if os.getenv("BOT_HOSTED") == "1":
+            # Hosted provider credentials and endpoints must come from the operator alone.
+            allowed = os.getenv("BOT_MODELS", self.default_ollama + ",qwen3:0.6b,qwen3-vl:2b").split(",")
+            model = cfg.get("ollama_model")
+            cfg = {
+                "provider": os.getenv("BOT_PROVIDER", "ollama"),
+                "ollama_model": model if model in allowed else self.default_ollama,
+                "reasoning": cfg.get("reasoning", "fast"),
+                "openai_api_key": os.getenv("BOT_OPENAI_API_KEY"),
+                "openai_model": os.getenv("BOT_OPENAI_MODEL"),
+                "openai_base_url": os.getenv("BOT_OPENAI_BASE_URL"),
+                "gemini_api_key": os.getenv("BOT_GEMINI_API_KEY"),
+                "gemini_model": os.getenv("BOT_GEMINI_MODEL"),
+            }
         provider = cfg.get("provider", "ollama")
-        if provider == "gemini" and cfg.get("gemini_api_key"):
-            return GeminiAdapter(cfg["gemini_api_key"], cfg.get("gemini_model") or "gemini-2.5-flash"), cfg
-        if provider == "openai" and cfg.get("openai_api_key"):
+        if provider == "gemini":
+            return GeminiAdapter(cfg.get("gemini_api_key"), cfg.get("gemini_model") or "gemini-2.5-flash"), cfg
+        if provider == "openai":
             return OpenAICompatAdapter(
-                cfg["openai_api_key"],
+                cfg.get("openai_api_key"),
                 cfg.get("openai_base_url") or "https://api.openai.com/v1",
                 cfg.get("openai_model") or "gpt-4o-mini",
             ), cfg
-        return OllamaAdapter(cfg.get("ollama_model") or self.default_ollama), cfg
+        return self._local_ollama(cfg), cfg
 
     def _local_ollama(self, cfg=None):
         cfg = cfg or self.config_getter()
-        return OllamaAdapter(cfg.get("ollama_model") or self.default_ollama)
+        return OllamaAdapter(cfg.get("ollama_model") or self.default_ollama, cfg.get("reasoning", "fast"))
 
     def status(self):
         active, cfg = self._active()
         info = active.status()
         info["provider"] = cfg.get("provider", "ollama")
-        info["installedOllamaModels"] = self._local_ollama(cfg).list_models()
+        info["model"] = active.name
+        info["reasoning"] = cfg.get("reasoning", "fast")
+        installed = self._local_ollama(cfg).list_models()
+        if os.getenv("BOT_HOSTED") == "1":
+            allowed = os.getenv("BOT_MODELS", self.default_ollama + ",qwen3:0.6b,qwen3-vl:2b").split(",")
+            installed = [model for model in installed if model in allowed]
+        info["installedOllamaModels"] = installed
         return info
 
     def warmup(self):
@@ -641,7 +771,32 @@ class HybridRouterAdapter:
         active.warmup()
 
     def reply(self, messages, **options):
+        if not messages[-1].get("attachments") and not options.get("articles"):
+            result = numeric_answer(messages[-1]["content"])
+            if result is not None:
+                if options.get("cancelled") and options["cancelled"]():
+                    raise VoiceTurnCancelled if options.get("voice_call") else ReplyCancelled
+                if options.get("progress"):
+                    options["progress"]({"modelFirstMs": 0, "fragment": result, "modelCompleteMs": 0})
+                return result
         active, _ = self._active()
+        attachments = messages[-1].get("attachments")
+        if self.database and attachments:
+            images = vision_inputs(self.database, attachments)
+            if images:
+                if isinstance(active, OllamaAdapter) and "vision" not in active.status().get("capabilities", []):
+                    # Prefer a local vision model only for this turn. Never send local data to a remote fallback.
+                    vision = os.getenv("BOT_VISION_MODEL", "qwen3-vl:2b")
+                    if vision in self.status()["installedOllamaModels"]:
+                        active = OllamaAdapter(vision)
+                    else:
+                        options["instructions"] = options.get("instructions", "") + (
+                            " Only OCR text and metadata are available. Explain that image understanding "
+                            "requires a vision model. Never guess what an unseen image shows."
+                        )
+                        images = []
+                if images:
+                    messages = [*messages[:-1], {**messages[-1], "images": images}]
         return active.reply(messages, **options)
 
     def call_recap(self, exchanges):

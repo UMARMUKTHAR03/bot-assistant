@@ -66,7 +66,7 @@ def plugin_catalog(config, *, scheduler_count=0, browser_active=False, tts_caps=
             "description": (
                 "Edge/OpenAI neural voice active"
                 if tts_caps.get("openaiTtsReady") or tts_caps.get("edgeTtsInstalled")
-                else f"Windows local TTS ({', '.join(tts_caps.get('localLanguages', ['en']))})"
+                else f"Local speech synthesis ({', '.join(tts_caps.get('localLanguages', ['en']))})"
             ),
             "connected": True,
             "kind": "local",

@@ -62,6 +62,15 @@ class VoiceHistoryTests(unittest.TestCase):
         with closing(sqlite3.connect(self.database)) as connection:
             self.assertEqual(connection.execute("SELECT COUNT(*) FROM messages").fetchone(), (10,))
 
+    def test_interrupted_reply_retains_only_a_transcript(self):
+        session,turn=str(uuid4()),str(uuid4())
+        self.chat.state.record_call_end(dict(session=session,generation=0,duration=3,voice=0,typed=0,
+            interrupted=dict(user="Hello",assistant="Hi.",turn=turn)))
+        lines=self.chat.state.call_transcript(session)["messages"]
+        self.assertEqual([line["content"] for line in lines],["Hello","Hi."])
+        self.assertFalse(self.chat.history())
+        self.assertTrue(all(line["interrupted"] for line in lines))
+
     def test_discard_late_voice_result_and_requests_for_an_ended_call(self):
         session, turn = str(uuid4()), str(uuid4())
         ended = {"session": session, "generation": 0, "duration": 10, "voice": 0, "typed": 0}

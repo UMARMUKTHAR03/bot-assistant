@@ -10,20 +10,23 @@ from threading import Lock
 from uuid import UUID
 
 from avatar import clean_thumbnail
+from vault import reveal, seal
 from research import terms
 
 
-DEFAULT_NAME = "Slash"
+DEFAULT_NAME = "Dot"
 AVATARS = {
     "cloud", "moon", "sprout", "kite", "pebble", "lantern", "star", "raindrop",
-    "bot-tri", "bot-heart", "bot-sun", "bot-frog", "bot-bunny", "bot-cap",
+    "bot-yellow", "bot-tri", "bot-heart", "bot-sun", "bot-frog", "bot-bunny", "bot-cap",
     "bot-blue", "bot-drop", "bot-fire", "bot-owl", "bot-hood", "bot-leaf", "bot-rack", "bot-tv", "bot-null",
 }
 MAX_RECAP_TURNS = 1000
 MAX_INSTRUCTIONS = 35_000
 CONFIG_KEYS = {
+    "ui_prefs",
     "provider",          # "ollama" | "gemini" | "openai"
     "ollama_model",
+    "reasoning",
     "gemini_api_key",
     "gemini_model",
     "openai_api_key",
@@ -125,6 +128,8 @@ class AssistantState:
             if "space" not in conv_cols:
                 connection.execute("ALTER TABLE conversations ADD COLUMN space TEXT NOT NULL DEFAULT 'General'")
             columns = {row[1] for row in connection.execute("PRAGMA table_info(call_ends)")}
+            if "interrupted" not in columns:
+                connection.execute("ALTER TABLE call_ends ADD COLUMN interrupted TEXT")
             if "recap" not in columns:
                 connection.execute("ALTER TABLE call_ends ADD COLUMN recap TEXT")
             if "recap_turns" not in columns:
@@ -151,6 +156,10 @@ class AssistantState:
                 "UPDATE conversations SET title = ? WHERE id = 'dot' AND title IN ('Dot', 'Local Assistant')",
                 (DEFAULT_NAME,),
             )
+
+            for key, raw in connection.execute("SELECT key, value FROM assistant_config").fetchall():
+                if key in SECRET_KEYS and raw and not raw.startswith("fernet:"):
+                    connection.execute("UPDATE assistant_config SET value=? WHERE key=?", (seal(database, raw), key))
 
     def snapshot(self, connection):
         return connection.execute(
@@ -234,8 +243,10 @@ class AssistantState:
 
     def get_config(self):
         defaults = {
+            "ui_prefs": "{}",
             "provider": "ollama",
             "ollama_model": "qwen3:1.7b",
+            "reasoning": "fast",
             "gemini_api_key": "",
             "gemini_model": "gemini-2.5-flash",
             "openai_api_key": "",
@@ -251,8 +262,20 @@ class AssistantState:
         with self.lock, closing(sqlite3.connect(self.database)) as connection:
             for key, value in connection.execute("SELECT key, value FROM assistant_config"):
                 if key in defaults:
-                    defaults[key] = value
+                    defaults[key] = reveal(self.database, value) if key in SECRET_KEYS else value
         return defaults
+
+    @staticmethod
+    def preference_prompt(cfg):
+        prefs = json.loads(cfg.get("ui_prefs") or "{}")
+        instructions = []
+        for key in ("personality", "communication", "replyLanguage"):
+            if prefs.get(key) and prefs[key] not in ("Default", "Auto detect"):
+                instructions.append(f"{key}: {str(prefs[key])[:80]}")
+        for skill in prefs.get("skills", []):
+            if skill.get("enabled") is True:
+                instructions.append(skill["instructions"])
+        return "\n".join(instructions)[:10000]
 
     def public_config(self):
         cfg = self.get_config()
@@ -275,10 +298,19 @@ class AssistantState:
                 if raw is None:
                     continue
                 val = str(raw).strip()
-                if len(val) > 512 or "\x00" in val:
+                if len(val) > (24000 if key == "ui_prefs" else 512) or "\x00" in val:
                     raise ValueError(f"Invalid setting length for {key}.")
+                if key == "ui_prefs":
+                    prefs = json.loads(val)
+                    if not isinstance(prefs, dict) or not isinstance(prefs.get("skills", []), list):
+                        raise ValueError("Invalid user preferences.")
+                    for skill in prefs.get("skills", []):
+                        if not isinstance(skill, dict) or not isinstance(skill.get("instructions"), str):
+                            raise ValueError("Invalid skill instructions.")
                 if key in SECRET_KEYS and val == "__KEEP__":
                     continue
+                if key == "reasoning" and val not in ("fast", "thinking"):
+                    raise ValueError("Choose fast or thinking.")
                 if key == "provider" and val not in ("ollama", "gemini", "openai"):
                     raise ValueError("Choose ollama, gemini, or openai.")
                 if key == "tts_mode" and val not in ("auto", "local", "openai"):
@@ -288,7 +320,7 @@ class AssistantState:
                 connection.execute(
                     """INSERT INTO assistant_config (key, value) VALUES (?, ?)
                        ON CONFLICT(key) DO UPDATE SET value = excluded.value""",
-                    (key, val),
+                    (key, seal(self.database, val) if key in SECRET_KEYS else val),
                 )
         return self.public_config()
 
@@ -436,14 +468,22 @@ class AssistantState:
         sid = call_uuid(session)
         with self.lock, closing(sqlite3.connect(self.database)) as connection:
             row = connection.execute(
-                "SELECT duration, recap FROM call_ends WHERE session = ?", (sid,)
+                "SELECT duration, recap, interrupted FROM call_ends WHERE session = ?", (sid,)
             ).fetchone()
             turns = [
-                {"id": mid, "role": role, "content": content}
-                for mid, role, content in connection.execute(
-                    "SELECT id, role, content FROM messages WHERE voice_session = ? ORDER BY id", (sid,)
+                {"id": mid, "role": role, "content": content, "createdAt": stamp}
+                for mid, role, content, stamp in connection.execute(
+                    "SELECT id, role, content, created_at FROM messages WHERE voice_session = ? ORDER BY id", (sid,)
                 )
             ]
+            if row and row[2]:
+                pending = json.loads(row[2])
+                if not connection.execute("SELECT 1 FROM messages WHERE voice_session=? AND voice_turn=?",
+                                          (sid, pending["turn"])).fetchone():
+                    for role in ("user", "assistant"):
+                        if pending.get(role):
+                            turns.append({"role":role, "content":pending[role], "createdAt":pending["started"],
+                                          "interrupted":True})
             return {
                 "session": sid,
                 "duration": row[0] if row else 0,
@@ -462,13 +502,20 @@ class AssistantState:
         if not isinstance(completed, list) or len(completed) > min(voice, MAX_RECAP_TURNS):
             raise ValueError("Invalid completed voice turns.")
         turns = list(dict.fromkeys(call_uuid(turn) for turn in completed))
+        pending = data.get("interrupted")
+        if pending is not None:
+            if not isinstance(pending, dict) or any(not isinstance(pending.get(k, ""), str)
+                    or len(pending.get(k, "")) > 20000 for k in ("user", "assistant")):
+                raise ValueError("Invalid interrupted speech.")
+            pending = json.dumps(dict(turn=call_uuid(pending.get("turn")),user=pending.get("user",""),
+                                      assistant=pending.get("assistant",""),started=datetime.now(timezone.utc).isoformat()))
         with self.lock, closing(sqlite3.connect(self.database)) as connection, connection:
             self.check_generation(generation)
             connection.execute(
                 """INSERT OR IGNORE INTO call_ends
-                   (session, after_messages, duration, voice_turns, typed_turns, recap_turns, thread_id)
-                   VALUES (?, (SELECT COUNT(*) FROM messages WHERE thread_id = ?), ?, ?, ?, ?, ?)""",
-                (session, thread_id, duration, voice, typed, json.dumps(turns) if turns else None, thread_id),
+                   (session, after_messages, duration, voice_turns, typed_turns, recap_turns, thread_id, interrupted)
+                   VALUES (?, (SELECT COUNT(*) FROM messages WHERE thread_id = ?), ?, ?, ?, ?, ?, ?)""",
+                (session, thread_id, duration, voice, typed, json.dumps(turns) if turns else None, thread_id, pending),
             )
             self.touch_conversation(connection, thread_id)
             return self._call_cards(connection, thread_id=thread_id)
@@ -529,7 +576,9 @@ class AssistantState:
             connection.execute("DELETE FROM assistant_avatar")
             connection.execute("DELETE FROM assistant_memories")
             connection.execute("DELETE FROM conversations WHERE id != 'dot'")
-            for extra_table in ("attachment_blobs", "generated_files"):
+            connection.execute("UPDATE conversations SET title = ? WHERE id = 'dot'", (DEFAULT_NAME,))
+            for extra_table in ("attachment_blobs", "generated_files", "message_versions",
+                                "space_meta", "space_folders", "scheduled_tasks"):
                 if connection.execute(
                     "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (extra_table,)
                 ).fetchone():
@@ -585,6 +634,7 @@ class AssistantState:
             name_val.encode("utf-8")
             if name_val != current[0]:
                 connection.execute("UPDATE assistant_profile SET name = ? WHERE id = 1", (name_val,))
+                connection.execute("UPDATE conversations SET title = ? WHERE id = 'dot'", (name_val,))
                 record_activity(connection, "Assistant renamed", now)
             if avatar_val != current[1]:
                 connection.execute("UPDATE assistant_profile SET avatar = ? WHERE id = 1", (avatar_val,))
@@ -638,6 +688,8 @@ class AssistantState:
             if isinstance(value, str):
                 value.encode("utf-8")
             connection.execute(f"UPDATE assistant_profile SET {field} = ? WHERE id = 1", (value,))
+            if action == "rename":
+                connection.execute("UPDATE conversations SET title = ? WHERE id = 'dot'", (value,))
             record_activity(connection, label, now)
             return action == "pause"
         return False

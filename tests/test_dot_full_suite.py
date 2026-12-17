@@ -18,6 +18,7 @@ from assistant_state import AssistantState
 from connectors import plugin_catalog, send_slack_message
 from model import HybridRouterAdapter, detect_auto_memory
 from transcribe import TestTranscriptionAdapter, TranscriptionJobs
+from tts_engine import tts_capabilities
 
 
 class DummyAdapter:
@@ -128,7 +129,7 @@ class DotFullBackendTests(unittest.TestCase):
         self.assertTrue(any("Standup" in m["content"] and "Join team sync" in m["content"] for m in dot_msgs))
 
     def test_tts_and_slack_validation(self):
-        # Explicit local mode returns Windows WAV bytes for English and 422 when Tamil voice is absent offline
+        # Local voices depend on the installed speech engine.
         self._post("/api/settings", {"tts_mode": "local"})
         st, hdrs, wav_bytes = self._post("/api/tts", {"text": "Hello from Slash voice engine."})
         self.assertEqual(st, 200)
@@ -136,8 +137,13 @@ class DotFullBackendTests(unittest.TestCase):
         self.assertGreater(len(wav_bytes), 44)
 
         st_ta, _, err_raw = self._post("/api/tts", {"text": "வணக்கம் நண்பா"})
-        self.assertEqual(st_ta, 422)
-        self.assertIn("Tamil", json.loads(err_raw)["error"])
+        if "ta" in tts_capabilities()["localLanguages"]:
+            self.assertEqual(st_ta, 200)
+            self.assertEqual(err_raw[:4], b"RIFF")
+            self.assertGreater(len(err_raw), 44)
+        else:
+            self.assertEqual(st_ta, 422)
+            self.assertIn("Tamil", json.loads(err_raw)["error"])
 
         with self.assertRaises(ValueError):
             send_slack_message("", "Hello")

@@ -26,6 +26,67 @@ const transcriptPane = document.querySelector("#transcript-pane");
 const transcriptMessagesEl = document.querySelector("#transcript-messages");
 const transcriptClose = document.querySelector("#transcript-close");
 const transcriptExpand = document.querySelector("#transcript-expand");
+let transcriptSession = null;
+const liveTranscriptButton = document.createElement("button");
+liveTranscriptButton.type = "button";
+liveTranscriptButton.id = "live-transcript";
+liveTranscriptButton.title = "Call transcript";
+liveTranscriptButton.setAttribute("aria-label", "Call transcript");
+liveTranscriptButton.setAttribute("aria-controls", "transcript-pane");
+liveTranscriptButton.innerHTML = '<svg viewBox="0 0 24 24" class="ui-icon" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="4"/><path d="M7 9h10M7 14h6"/></svg>';
+callPanel.querySelector(".call-identity").append(liveTranscriptButton);
+const interruptButton = document.createElement("button");
+interruptButton.type = "button";
+interruptButton.textContent = "Interrupt";
+interruptButton.hidden = true;
+callManual.after(interruptButton);
+interruptButton.addEventListener("click", () => {
+    const call = activeCall;
+    if (!call?.work?.abort) return;
+    call.work.abort.abort();
+    call.work = null;
+    stopReading();
+    nextCallStep(call);
+});
+
+liveTranscriptButton.addEventListener("click", () => {
+    if (!activeCall) return;
+    if (transcriptOpen && transcriptSession === activeCall.id) {
+        transcriptClose.click();
+    } else {
+        if (mobileCall.matches) minimizeCall();
+        void openCallTranscript(activeCall.id);
+    }
+});
+
+function transcriptLine({role, content, createdAt}) {
+    const li = document.createElement("li");
+    li.className = role;
+    li.textContent = content;
+    if (createdAt) {
+        const time = document.createElement("time");
+        time.dateTime = createdAt;
+        time.textContent = new Date(createdAt).toLocaleTimeString([], {hour: "numeric", minute: "2-digit", second: "2-digit"});
+        li.append(time);
+    }
+    return li;
+}
+
+function renderLiveTranscript(call) {
+    if (!transcriptOpen || transcriptSession !== call.id) return;
+    const list = transcriptMessagesEl;
+    const follow = list.scrollHeight - list.scrollTop - list.clientHeight < 56;
+    list.replaceChildren(...call.lines.map(transcriptLine));
+    if (call.pendingSpeech?.assistant) {
+        list.append(transcriptLine({role:"assistant",content:call.pendingSpeech.assistant}));
+    }
+    if (follow) list.scrollTop = list.scrollHeight;
+}
+
+function recordSpeech(call, role, content) {
+    call.lines.push({role, content, createdAt: new Date().toISOString()});
+    renderLiveTranscript(call);
+}
 
 function syncProfileToggle() {
     const open = profileOpen && !mobileCall.matches && !browserOpen;
@@ -39,6 +100,8 @@ function syncProfileToggle() {
 
 function syncMute(call) {
     callMuteLabel.textContent = call.muted ? "Unmute" : "Mute";
+    callMute.title = callMuteLabel.textContent;
+    callMute.setAttribute("aria-label", callMute.title);
     callMuteIcon.setAttribute("href", call.muted ? "#icon-muted" : "#icon-mic");
     callMute.setAttribute("aria-pressed", String(call.muted));
 }
@@ -46,9 +109,9 @@ function syncMute(call) {
 function syncCallSurface() {
     const inOxygenChat = typeof activeThreadId !== "undefined" && activeThreadId !== "dot";
     const minimized = Boolean(activeCall?.minimized);
-    const expanded = Boolean(activeCall && !inOxygenChat && mobileCall.matches && !minimized);
-    document.body.classList.toggle("call-active", Boolean(activeCall) && !inOxygenChat);
-    document.body.classList.toggle("call-minimized", minimized && !inOxygenChat);
+    const expanded = Boolean(activeCall && mobileCall.matches && !minimized);
+    document.body.classList.toggle("call-active", Boolean(activeCall));
+    document.body.classList.toggle("call-minimized", minimized);
     const fullProfile = profileOpen && !inOxygenChat && !mobileCall.matches && !browserOpen && !transcriptOpen && !activeCall;
     document.body.classList.toggle("desktop-profile-open", fullProfile);
     document.body.classList.toggle("with-side-panel", fullProfile || browserOpen || transcriptOpen || Boolean(activeCall && !inOxygenChat && !mobileCall.matches));
@@ -57,7 +120,7 @@ function syncCallSurface() {
     if (!browserOpen && !transcriptOpen) {
         document.body.classList.remove("rail-expanded");
     }
-    callPanel.hidden = inOxygenChat || !(expanded || (!mobileCall.matches && (activeCall || fullProfile)));
+    callPanel.hidden = !(expanded || (!mobileCall.matches && (activeCall || fullProfile)));
     document.querySelector("#profile-details").hidden = !fullProfile;
     document.querySelector("#profile-quick-actions").hidden = !fullProfile;
     document.querySelector("#browser-pane").hidden = !browserOpen;
@@ -83,13 +146,20 @@ function syncCallSurface() {
     lastActive.hidden = Boolean(activeCall) || !lastActive.textContent;
     callBar.hidden = !(activeCall && mobileCall.matches && minimized);
     chatSurface.inert = expanded;
+    liveTranscriptButton.hidden = !activeCall;
+    liveTranscriptButton.setAttribute("aria-expanded", String(Boolean(activeCall && transcriptOpen && transcriptSession === activeCall.id)));
 }
 
 async function openCallTranscript(session) {
     browserOpen = false;
     profileOpen = false;
     transcriptOpen = true;
+    transcriptSession = session;
     syncCallSurface();
+    if (activeCall?.id === session) {
+        renderLiveTranscript(activeCall);
+        return;
+    }
     if (transcriptMessagesEl) {
         transcriptMessagesEl.replaceChildren();
         const loading = document.createElement("li");
@@ -99,7 +169,7 @@ async function openCallTranscript(session) {
     }
     try {
         const data = await request(`/api/calls/${encodeURIComponent(session)}`);
-        if (!transcriptMessagesEl) {
+        if (!transcriptMessagesEl || session !== transcriptSession) {
             return;
         }
         const turns = data.messages || [];
@@ -110,14 +180,9 @@ async function openCallTranscript(session) {
             transcriptMessagesEl.replaceChildren(empty);
             return;
         }
-        transcriptMessagesEl.replaceChildren(...turns.map((turn) => {
-            const li = document.createElement("li");
-            li.className = turn.role;
-            li.textContent = turn.content;
-            return li;
-        }));
+        transcriptMessagesEl.replaceChildren(...turns.map(transcriptLine));
     } catch (error) {
-        if (transcriptMessagesEl) {
+        if (transcriptMessagesEl && session === transcriptSession) {
             const err = document.createElement("li");
             err.className = "turn-status error";
             err.textContent = error.message || "Could not load call transcript.";
@@ -128,6 +193,7 @@ async function openCallTranscript(session) {
 
 transcriptClose?.addEventListener("click", () => {
     transcriptOpen = false;
+    transcriptSession = null;
     syncCallSurface();
 });
 
@@ -152,14 +218,10 @@ function minimizeCall() {
 
 function showCall(call, phase, detail = "") {
     call.phase = phase;
-    const isDesktop = !mobileCall.matches;
-    if (isDesktop) {
-        callStatus.textContent = phase === "Microphone unavailable" ? "Mic unavailable" : "";
-        callDetail.textContent = "";
-    } else {
-        callStatus.textContent = phase === "Transcribing" ? "" : phase;
-        callDetail.textContent = detail;
-    }
+    callPanel.dataset.phase = phase;
+    callStatus.textContent = phase;
+    callDetail.textContent = detail || "";
+    interruptButton.hidden = !call.work?.abort;
     const ring = document.querySelector("#profile-avatar");
     if (ring) {
         ring.classList.toggle("is-listening", phase === "Listening");
@@ -182,7 +244,7 @@ function stopCallMic(call) {
 }
 
 function nextCallStep(call) {
-    if (activeCall !== call || call.work || assistantPaused) {
+    if (!call || activeCall !== call || call.work || assistantPaused) {
         return;
     }
     if (call.queuedText !== null) {
@@ -205,11 +267,18 @@ async function listenToCall(call) {
     const recording = call.recording ??= {
         chunks: [], frames: 0, voiced: 0, heardSpeech: false, lastVoice: 0, noise: 0.0025,
     };
-    showCall(call, "Connecting microphone", "");
+    showCall(call, call.retries ? "Reconnecting" : "Connecting");
     try {
         await openMicrophone(device, current, (samples) => callSamples(call, recording, samples),
-            () => callMicFailed(call, "Microphone disconnected. Retry after checking your device."));
+            () => {
+                stopCallMic(call);
+                call.recording = null;
+                showCall(call, "Reconnecting", "Microphone disconnected.");
+                call.retries = 1;
+                call.retryTimer = setTimeout(() => nextCallStep(call), 1200);
+            });
         if (current()) {
+            call.retries = 0;
             showCall(call, "Listening", call.notice || "");
             call.notice = "";
         }
@@ -319,8 +388,10 @@ function detectLanguageInfo(text) {
 function callVoice(text) {
     const { code } = detectLanguageInfo(text);
     const voices = speech?.getVoices().filter((voice) =>
-        voice.localService === true && voice.lang.toLowerCase().split("-")[0] === code) ?? [];
-    return voices.find((voice) => voice.default) ?? voices[0];
+        (voice.localService === true || voice.voiceURI === window.prefs?.voice) && voice.lang.toLowerCase().split("-")[0] === code) ?? [];
+    return voices.find((voice) => voice.voiceURI === window.prefs?.voice)
+        ?? voices.find((voice) => voice.lang === window.prefs?.speechLanguage)
+        ?? voices.find((voice) => voice.default) ?? voices[0];
 }
 
 function firstCompleteSentence(text) {
@@ -414,12 +485,17 @@ async function playTtsBlob(blob, signal, onStart) {
         audio.onplay = () => onStart();
         audio.onended = () => done("");
         audio.onerror = () => done("Audio playback failed.");
-        audio.play().catch(() => done("Tap Audio or allow sound playback."));
+        const output = window.prefs?.speaker;
+        const routed = output && audio.setSinkId ? audio.setSinkId(output) : Promise.resolve();
+        routed.then(() => {
+            if (!signal.aborted && !settled) return audio.play();
+        }).catch(() => done("Check your audio output and allow sound playback."));
     });
 }
 
 async function speakViaServerTts(text, signal, onStart, prefetchedPromise = null) {
     const blob = prefetchedPromise ? await prefetchedPromise : await fetchServerTtsBlob(text, signal);
+    if (!blob) throw new Error("Audio unavailable.");
     return await playTtsBlob(blob, signal, onStart);
 }
 
@@ -428,12 +504,14 @@ async function speakCallSentence(text, voice, signal, onStart, prefetchedPromise
         return "";
     }
     try {
-        return await speakViaServerTts(text, signal, onStart, prefetchedPromise);
+        if (!voice || !window.prefs?.voice || voice.voiceURI !== window.prefs.voice) {
+            return await speakViaServerTts(text, signal, onStart, prefetchedPromise);
+        }
     } catch (error) {
         if (signal.aborted) {
             return "";
         }
-        if (error?.status === 422) {
+        if (error?.status === 422 && !voice) {
             return error.message;
         }
     }
@@ -508,10 +586,16 @@ async function completeCallRecording(call, automatic = false) {
             call.notice = transcript ? "The transcript was too long. Try a shorter turn." : "No words were recognized.";
             return;
         }
+        recordSpeech(call, "user", transcript);
         showCall(call, "Thinking");
         const voice = {session: call.id, turn: crypto.randomUUID()};
+        call.pendingSpeech = {turn:voice.turn, user:transcript, started:new Date().toISOString()};
         const speak = (text, localVoice) => speakCallSentence(text, localVoice, work.abort.signal, () => {
             if (current()) {
+                if (call.pendingSpeech && !call.pendingSpeech.assistant) {
+                    call.pendingSpeech.assistant = text;
+                    renderLiveTranscript(call);
+                }
                 timing.playbackMs ??= Math.round(performance.now() - detectedAt);
                 showCallTiming(timing);
                 showCall(call, "Speaking");
@@ -530,7 +614,7 @@ async function completeCallRecording(call, automatic = false) {
             if (!earlyPlayback && event.fragment && prefix.length < 2_048) {
                 prefix += event.fragment;
                 const sentence = firstCompleteSentence(prefix);
-                const localVoice = sentence && (callVoice(sentence) || { fallback: true });
+                const localVoice = sentence && (callVoice(sentence));
                 if (sentence) {
                     first = sentence;
                     earlyPlayback = speak(first, localVoice).then((notice) => {
@@ -546,6 +630,9 @@ async function completeCallRecording(call, automatic = false) {
         if (!current() || !reply) {
             return;
         }
+        call.pendingSpeech = null;
+        recordSpeech(call, "assistant", reply);
+        call.completedVoiceTurns.push(voice.turn);
         let notice = await earlyPlayback;
         if (!current()) {
             return;
@@ -554,10 +641,11 @@ async function completeCallRecording(call, automatic = false) {
             const remaining = reply.startsWith(first) ? reply.slice(first.length).trim() : (first ? "" : reply);
             if (remaining) {
                 const chunks = splitCallSentences(remaining);
-                let nextBlobPromise = chunks.length > 1 ? fetchServerTtsBlob(chunks[0], work.abort.signal).catch(() => null) : null;
+                const prefetch = !window.prefs?.voice;
+                let nextBlobPromise = prefetch && chunks.length > 1 ? fetchServerTtsBlob(chunks[0], work.abort.signal).catch(() => null) : null;
                 for (let i = 0; i < chunks.length && current(); i++) {
                     const currentPromise = nextBlobPromise;
-                    nextBlobPromise = i + 1 < chunks.length ? fetchServerTtsBlob(chunks[i + 1], work.abort.signal).catch(() => null) : null;
+                    nextBlobPromise = prefetch && i + 1 < chunks.length ? fetchServerTtsBlob(chunks[i + 1], work.abort.signal).catch(() => null) : null;
                     notice = await speakCallSentence(chunks[i], callVoice(chunks[i]), work.abort.signal, () => {
                         if (current()) {
                             timing.playbackMs ??= Math.round(performance.now() - detectedAt);
@@ -573,7 +661,6 @@ async function completeCallRecording(call, automatic = false) {
         }
         if (current()) {
             call.notice = notice ? `${notice} ${reply}` : "";
-            call.completedVoiceTurns.push(voice.turn);
         }
     } catch (error) {
         if (current()) {
@@ -631,10 +718,10 @@ async function saveEndedCall(call, duration) {
             keepalive: true,
             body: JSON.stringify({
                 session: call.id, generation, duration, voice: call.completedVoiceTurns.length, typed: call.typedTurns,
-                completedVoiceTurns, threadId: typeof activeThreadId === "string" ? activeThreadId : "dot",
+                completedVoiceTurns, threadId: call.threadId, interrupted:call.pendingSpeech,
             }),
         });
-        if (generation === assistantGeneration) {
+        if (generation === assistantGeneration && call.threadId === activeThreadId) {
             setCallCards(data.calls);
         }
     } catch {
@@ -649,14 +736,19 @@ function endCall(restoreFocus = true, record = true) {
     if (!call) {
         return;
     }
+    call.phase = "Ending";
     activeCall = null;
+    clearTimeout(call.retryTimer);
     syncThinking();
     clearInterval(call.timer);
     handleCallText = null;
+    syncDictationUI();
     call.work?.abort?.abort();
     stopCallMic(call);
     call.recording = null;
     stopReading();
+    call.phase = "Ended";
+    callPanel.dataset.phase = "Ended";
     callStatus.textContent = "";
     callDetail.textContent = "";
     syncCallSurface();
@@ -677,7 +769,7 @@ function endCall(restoreFocus = true, record = true) {
     }
 }
 
-callOpen.addEventListener("click", () => {
+callOpen.addEventListener("click", async () => {
     if (!activeCall) {
         if (assistantPaused) {
             showTurnStatus("The assistant is paused. Choose Resume in Assistant actions.", true);
@@ -687,14 +779,25 @@ callOpen.addEventListener("click", () => {
             showTurnStatus("Call requires a ready microphone and chat. Finish any active recording or message first.", true);
             return;
         }
+        if (!allowTranscription()) return;
+        if (activeThreadId === "__temp__") {
+            showTurnStatus("Calls save a transcript. Leave temporary chat to start a call.", true);
+            return;
+        }
+        if (activeThreadId === "__draft__") {
+            await switchThread("dot");
+            if (activeCall || activeThreadId !== "dot" || input.disabled) return;
+        }
         stopReading();
         showTurnStatus("");
         const call = {
             muted: false, minimized: false, queuedText: null, notice: "", startedAt: performance.now(),
-            id: crypto.randomUUID(), typedTurns: 0, completedVoiceTurns: [],
+            id: crypto.randomUUID(), threadId: activeThreadId, lines: [], typedTurns: 0, completedVoiceTurns: [],
         };
         activeCall = call;
         handleCallText = (turn) => submitCallText(call, turn);
+        syncDictationUI();
+        profileOpen = false;
         syncCallSurface();
         callOpen.setAttribute("aria-label", "Active call");
         callOpen.title = "Active call";
@@ -724,6 +827,7 @@ document.querySelector("#profile-identity").addEventListener("click", () => {
 document.querySelector("#profile-call").addEventListener("click", () => callOpen.click());
 document.querySelector("#call-minimize").addEventListener("click", minimizeCall);
 callRestore.addEventListener("click", () => {
+    if (!activeCall) return;
     activeCall.minimized = false;
     syncCallSurface();
     document.querySelector("#call-title").focus();
@@ -733,6 +837,7 @@ document.querySelector("#bar-end").addEventListener("click", () => endCall());
 mobileCall.addEventListener("change", syncCallSurface);
 callMute.addEventListener("click", () => {
     const call = activeCall;
+    if (!call) return;
     call.muted = !call.muted;
     if (call.muted) {
         stopCallMic(call);
@@ -745,7 +850,19 @@ callMute.addEventListener("click", () => {
     }
 });
 callManual.addEventListener("click", () => completeCallRecording(activeCall));
-callRetry.addEventListener("click", () => nextCallStep(activeCall));
+callRetry.addEventListener("click", () => {
+    if (activeCall) {
+        activeCall.retries = 1;
+        nextCallStep(activeCall);
+    }
+});
+window.addEventListener("threadchange", () => {
+    if (activeCall?.queuedText && !pendingTextTurns.has(activeCall.queuedText.id)) {
+        activeCall.queuedText = null;
+    }
+    if (transcriptOpen && transcriptSession !== activeCall?.id) transcriptClose.click();
+    syncCallSurface();
+});
 callPanel.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && mobileCall.matches) {
         event.preventDefault();
@@ -785,7 +902,7 @@ document.querySelectorAll("[data-audio]").forEach((button) => {
 });
 
 const themeChoices = document.querySelectorAll("[data-theme-choice]");
-const themeKey = "local-assistant-theme";
+const themeKey = "local-assistant-theme:" + (window.account?.email || "local");
 
 function applyTheme(choice) {
     document.documentElement.dataset.theme = choice;

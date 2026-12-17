@@ -3,6 +3,9 @@
 import base64
 import html
 import io
+import csv
+import mimetypes
+import shutil
 import json
 import os
 import re
@@ -214,6 +217,11 @@ def detect_file_action(message):
         return "create_pdf"
     if _CREATE_DOCX.search(message):
         return "create_docx"
+    if re.search(r"\b(?:create|generate|make|export|save|write|download|build)\b", message, re.I):
+        for fmt, pattern in (("xlsx", "excel|xlsx|spreadsheet"), ("pptx", "powerpoint|pptx|presentation|slide deck"),
+                             ("csv", "csv"), ("md", "markdown|md file"), ("json", "json"), ("txt", "txt|text file")):
+            if re.search(r"\b(?:" + pattern + r")\b", message, re.I):
+                return "create_" + fmt
     if _CREATE_AUDIO.search(message):
         return "create_audio"
     if _CREATE_IMAGE.search(message):
@@ -317,7 +325,7 @@ def _markdown_to_safe_html(title, text):
   @page {{ size: A4; margin: 18mm; }}
   body {{
     font-family: "Nirmala UI", "Segoe UI", "Malgun Gothic", "MS Gothic", "SimSun", sans-serif;
-    color: #162220;
+    overflow-wrap: anywhere; color: #162220;
     font-size: 11.5pt;
     line-height: 1.55;
   }}
@@ -335,6 +343,12 @@ def build_pdf_from_text(title, text, filename="document.pdf"):
     if not text or not text.strip():
         raise FileGenerationError("Cannot create an empty PDF.")
     doc_html = _markdown_to_safe_html(title, text)
+    if os.name != "nt":
+        from weasyprint import HTML
+        data = HTML(string=doc_html).write_pdf()
+        if not pypdf.PdfReader(io.BytesIO(data)).pages:
+            raise FileGenerationError("No pages rendered.")
+        return filename, "application/pdf", data
     with tempfile.TemporaryDirectory() as tmpdir:
         tmp = Path(tmpdir)
         html_path = tmp / "doc.html"
@@ -467,6 +481,19 @@ def build_audio_from_text(text, *, fmt="wav", filename=None):
     if not clean:
         raise FileGenerationError("Cannot create audio from empty text.")
     lang_code, lang_label = detect_speech_language(clean)
+    if os.name != "nt":
+        from tts_engine import _synthesize_local_wav
+        _, audio, _ = _synthesize_local_wav(clean[:3000], lang_code, lang_label)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "audio.wav"
+            path.write_bytes(audio)
+            if fmt == "mp3":
+                if not shutil.which("ffmpeg"):
+                    raise FileGenerationBlocked("Install FFmpeg to encode MP3 audio.")
+                subprocess.run(["ffmpeg", "-nostdin", "-i", str(path), str(path.with_suffix(".mp3"))],
+                               capture_output=True, check=True, timeout=30)
+                return filename or "speech.mp3", "audio/mpeg", path.with_suffix(".mp3").read_bytes()
+            return filename or "speech.wav", "audio/wav", path.read_bytes()
     voices = installed_tts_languages()
     if lang_code not in voices:
         installed = ", ".join(sorted(voices)) or "none"
@@ -531,6 +558,19 @@ def convert_pdf_to_images(src_name, pdf_bytes):
     except Exception as exc:
         raise FileGenerationError(f"{src_name} could not be opened as a PDF.") from exc
 
+    if os.name != "nt":
+        import pypdfium2
+        outputs = []
+        with pypdfium2.PdfDocument(pdf_bytes) as pdf:
+            for i in range(min(len(pdf), MAX_PDF_RENDER_PAGES)):
+                page = pdf[i]
+                scale = min(2, 2000 / max(page.get_size()))
+                buf = io.BytesIO()
+                page.render(scale=scale).to_pil().save(buf, "PNG")
+                outputs.append((f"{_safe_stem(src_name)}_page_{i+1}.png", "image/png", buf.getvalue()))
+        if not outputs:
+            raise FileGenerationError("No pages rendered.")
+        return outputs
     with tempfile.TemporaryDirectory() as tmpdir:
         tmp = Path(tmpdir)
         pdf_path = tmp / "input.pdf"
@@ -630,6 +670,8 @@ def _local_poster_png(prompt: str, caption: str = "") -> bytes:
 def build_generated_image(prompt: str, cfg: dict | None = None, *, summary: str = "") -> tuple[str, str, bytes, str]:
     """Generate PNG image via OpenAI/Gemini API if key configured, else local Pillow/Matplotlib render."""
     cfg = cfg or {}
+    if os.getenv("BOT_HOSTED") == "1":
+        cfg = {"openai_api_key": os.getenv("OPENAI_API_KEY"), "gemini_api_key": os.getenv("GEMINI_API_KEY")}
     clean_prompt = (prompt or "").strip()
     if not clean_prompt:
         raise FileGenerationError("Enter a visual description to generate an image.")
@@ -651,11 +693,6 @@ def build_generated_image(prompt: str, cfg: dict | None = None, *, summary: str 
             if b64 := item.get("b64_json"):
                 png = base64.b64decode(b64)
                 return f"{_safe_stem(clean_prompt, 'image')}.png", "image/png", png, f"Generated image via OpenAI for **{clean_prompt}**."
-            if url := item.get("url"):
-                img_resp = httpx.get(url, timeout=30)
-                if img_resp.status_code == 200:
-                    return f"{_safe_stem(clean_prompt, 'image')}.png", "image/png", img_resp.content, f"Generated image via OpenAI for **{clean_prompt}**."
-
     if gemini_key:
         resp = httpx.post(
             f"https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:predict?key={gemini_key}",
@@ -668,9 +705,96 @@ def build_generated_image(prompt: str, cfg: dict | None = None, *, summary: str 
                 png = base64.b64decode(b64)
                 return f"{_safe_stem(clean_prompt, 'image')}.png", "image/png", png, f"Generated image via Gemini Imagen for **{clean_prompt}**."
 
+    if not re.search(r"\bposter\b", clean_prompt, re.I) or openai_key or gemini_key:
+        raise FileGenerationBlocked("Image generation unavailable. Configure a valid OpenAI Images or Gemini Imagen API key with image access.")
     png = _local_poster_png(clean_prompt, summary)
     mode_note = (
-        f"Created local visual graphic for **{clean_prompt}** "
+        f"AI image generation requires an OpenAI or Gemini key. Created a local text poster for **{clean_prompt}** "
         "(offline Pillow/Matplotlib studio; add a Gemini or OpenAI API key in Settings for cloud AI diffusion imagery)."
     )
     return f"{_safe_stem(clean_prompt, 'visual')}.png", "image/png", png, mode_note
+
+
+def build_document(filename, text):
+    """Create an artifact from editable plain text, CSV, JSON or slide headings."""
+    suffix = Path(filename).suffix.lower()
+    title = Path(filename).stem
+    text = re.sub(r"^\x60{3}\w*\n|\n\x60{3}$", "", text.strip())
+    if not text or len(text) > 100000:
+        raise FileGenerationError("Enter 1–100,000 characters.")
+    if suffix == ".pdf":
+        return build_pdf_from_text(title, text, filename)
+    if suffix == ".docx":
+        return build_docx_from_text(title, text, filename)
+    output = io.BytesIO()
+    if suffix == ".xlsx":
+        import openpyxl
+        from openpyxl.styles import Font, PatternFill
+        workbook = openpyxl.Workbook()
+        sheet = workbook.active
+        sheet.freeze_panes = "A2"
+        for r, row in enumerate(csv.reader(io.StringIO(text)), 1):
+            if r > 5000 or len(row) > 120:
+                raise FileGenerationError("Use up to 5,000 rows and 120 columns.")
+            for col, item in enumerate(row, 1):
+                value = item.strip()
+                if re.fullmatch(r"-?\d+(\.\d+)?", value):
+                    value = float(value)
+                cell = sheet.cell(r, col, value)
+                if cell.data_type == "f" and not re.fullmatch(
+                    r"=(?:(?:SUM|AVERAGE|MIN|MAX|COUNT|ROUND)|[A-Z]{1,3}\d+|[\d.,(): +*/%-])+", value, re.I
+                ):
+                    cell.data_type = "s"
+                if r == 1:
+                    cell.font = Font(color="FFFFFF", bold=True)
+                    cell.fill = PatternFill("solid", fgColor="12564F")
+                dims = sheet.column_dimensions[cell.column_letter]
+                dims.width = min(60, max(dims.width, len(item)+3))
+        sheet.auto_filter.ref = sheet.dimensions
+        workbook.save(output)
+        openpyxl.load_workbook(io.BytesIO(output.getvalue())).close()
+    elif suffix == ".pptx":
+        from pptx import Presentation
+        from pptx.util import Inches, Pt
+        from pptx.dml.color import RGBColor
+        deck = Presentation()
+        deck.slide_width = Inches(13.33)
+        for section in re.split(r"(?m)^#{1,3} +|^---\s*$|\n\n+", text):
+            lines = section.strip().splitlines()
+            if not lines:
+                continue
+            heading = lines.pop(0)
+            bullets = textwrap.wrap(heading[60:], 74)
+            for line in lines:
+                bullets.extend(textwrap.wrap(line.strip("-* "), 74))
+            for offset in range(0, max(1, len(bullets)), 7):
+                if len(deck.slides) >= 60:
+                    raise FileGenerationError("Keep presentations under 60 slides.")
+                slide = deck.slides.add_slide(deck.slide_layouts[1])
+                slide.shapes.title.width = Inches(12)
+                slide.shapes.title.text = heading[:60]
+                title_font = slide.shapes.title.text_frame.paragraphs[0].font
+                title_font.size = Pt(32)
+                title_font.color.rgb = RGBColor(18, 86, 79)
+                body = slide.placeholders[1]
+                body.width = Inches(12)
+                body.text = "\n".join(bullets[offset:offset+7])
+                for para in body.text_frame.paragraphs:
+                    para.font.size = Pt(20)
+        if not deck.slides:
+            raise FileGenerationError("Enter slide text.")
+        deck.save(output)
+        Presentation(io.BytesIO(output.getvalue()))
+    else:
+        if suffix == ".json":
+            try:
+                text = json.dumps(json.loads(text), ensure_ascii=False, indent=2)
+            except ValueError as exc:
+                raise FileGenerationError("Invalid JSON. Check the document and try again.") from exc
+        if suffix not in {".csv", ".md", ".txt", ".json", ".html"}:
+            raise FileGenerationError("Choose a supported format.")
+        output.write(text.encode("utf-8"))
+    mime = mimetypes.guess_type(filename)[0] or "text/plain"
+    if suffix == ".html":
+        mime = "text/plain"
+    return filename, mime, output.getvalue()

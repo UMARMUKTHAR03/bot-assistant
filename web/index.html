@@ -5,22 +5,42 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
     <meta name="color-scheme" content="light dark">
     <meta name="theme-color" content="#000000">
-    <title>Slash</title>
+    <title>Oxygen · Dot</title>
     <link rel="manifest" href="/manifest.webmanifest">
     <link rel="stylesheet" href="/styles.css">
+    <link rel="stylesheet" href="/profile.css">
+    <link rel="stylesheet" href="/voice.css">
+    <link rel="stylesheet" href="/space.css">
+    <link rel="stylesheet" href="/browser.css">
+    <link rel="stylesheet" href="/shell.css">
+    <script src="/account.js" defer></script>
     <script src="/chat.js" defer></script>
     <script src="/mic.js" defer></script>
     <script src="/call.js" defer></script>
     <script src="/profile.js" defer></script>
     <script src="/memory.js" defer></script>
+    <script src="/space.js" defer></script>
+    <script src="/browser.js" defer></script>
+    <script src="/shell.js" defer></script>
+
 </head>
 <body>
     <svg class="ui-defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
         <!-- Main 8 Dot-style mascots -->
-        <symbol id="icon-cloud" viewBox="0 0 112 82">
-            <path fill="#fbfcff" d="M30 73C14 73 6 61 6 49c0-13 10-24 24-25C35 13 46 7 58 7c14 0 25 8 30 19 11 2 18 11 18 23 0 13-10 24-25 24H30Z"/>
-            <ellipse fill="#1c2331" cx="45" cy="45" rx="3.8" ry="5.5"/>
-            <ellipse fill="#1c2331" cx="67" cy="45" rx="3.8" ry="5.5"/>
+        <radialGradient id="dot-light" cx=".35" cy=".22" r=".85">
+            <stop stop-color="#ffffff"/>
+            <stop offset=".62" stop-color="#eff1ff"/>
+            <stop offset="1" stop-color="#c9cde5"/>
+        </radialGradient>
+        <symbol id="icon-cloud" viewBox="0 0 82 82">
+            <path fill="url(#dot-light)" d="M18 19C19 3 38-3 49 9C64 4 78 17 74 33C87 43 81 63 64 65C60 81 42 85 31 73C16 79 3 66 9 51C-4 41 1 22 18 19Z"/>
+            <ellipse fill="#171523" cx="34" cy="34" rx="3.6" ry="5.7"/>
+            <ellipse fill="#171523" cx="49" cy="34" rx="3.6" ry="5.7"/>
+        </symbol>
+        <symbol id="icon-bot-yellow" viewBox="0 0 82 82">
+            <path fill="#e9df4c" d="M41 8L73 44Q76 49 70 55L47 74Q41 79 35 74L12 55Q6 49 9 44Z"/>
+            <circle fill="#f9ed56" cx="41" cy="20" r="14"/>
+            <path fill="#29261e" d="M18 38Q41 29 64 38L57 49Q48 54 41 43Q35 54 25 49Z"/>
         </symbol>
         <symbol id="icon-bot-tri" viewBox="0 0 112 82">
             <path fill="#f0d32a" d="M56 8c9 0 28 36 33 50 4 12-4 17-33 17s-37-5-33-17C28 44 47 8 56 8Z"/>
@@ -134,7 +154,7 @@
                 </button>
                 <button id="dot-mode-btn" class="sidebar-item is-active" type="button">
                     <svg class="cloud-avatar sidebar-dot-icon" aria-hidden="true"><use data-assistant-avatar href="#icon-cloud"/></svg>
-                    <span data-assistant-name>Slash</span>
+                    <span data-assistant-name>Dot</span>
                     <svg id="sidebar-call-dot" class="ui-icon sidebar-call-dot" hidden aria-label="Call in progress"><use href="#icon-phone"/></svg>
                 </button>
                 <button id="sidebar-space-btn" class="sidebar-item" type="button">
@@ -229,11 +249,11 @@
         <div id="sidebar-backdrop" class="sidebar-backdrop" hidden></div>
 
         <main class="workspace">
-            <section class="chat" aria-label="Slash chat">
+            <section class="chat" aria-label="Dot chat">
                 <div id="call-bar" class="call-bar" hidden>
                     <button id="call-restore" type="button" aria-label="Expand call">
                         <svg class="cloud-avatar" aria-hidden="true"><use data-assistant-avatar href="#icon-cloud"/></svg>
-                        <span><strong data-assistant-name>Slash</strong><time id="bar-timer">0:00</time>
+                        <span><strong data-assistant-name>Dot</strong><time id="bar-timer">0:00</time>
                             <span class="assistant-thinking" hidden><svg class="ui-icon" aria-hidden="true"><use href="#icon-bulb"/></svg>Thinking…</span>
                         </span>
                     </button>
@@ -257,9 +277,9 @@
                         </div>
                         <div class="assistant-heading">
                             <div class="center-identity-wrap">
-                                <button id="profile-identity" type="button" class="avatar-picker" aria-label="Open Slash profile" aria-controls="call-panel" aria-expanded="false">
+                                <button id="profile-identity" type="button" class="avatar-picker" aria-label="Open Dot profile" aria-controls="call-panel" aria-expanded="false">
                                     <svg class="cloud-avatar" aria-hidden="true"><use data-assistant-avatar href="#icon-cloud"/></svg>
-                                    <span class="slash-name-pill" data-assistant-name>Slash</span>
+                                    <span class="slash-name-pill" data-assistant-name>Dot</span>
                                 </button>
                                 <button id="identity-pencil-btn" class="identity-pencil-btn" type="button" data-avatar-picker aria-label="Edit avatar and name" title="Edit avatar and name">
                                     <svg class="ui-icon" aria-hidden="true"><use href="#icon-edit"/></svg>
@@ -296,7 +316,7 @@
                         <h1 id="home-hero-title">What's on your mind today?</h1>
                         <p id="home-hero-sub" class="profile-meta" hidden></p>
                     </div>
-                    <p class="empty" id="empty">Your conversation with Slash will appear here.</p>
+                    <p class="empty" id="empty">Your conversation with Dot will appear here.</p>
                     <ol id="messages"></ol>
                 </section>
 
@@ -465,7 +485,7 @@
                                 <svg class="cloud-avatar" aria-hidden="true"><use data-assistant-avatar href="#icon-cloud"/></svg>
                             </button>
                             <div class="call-identity-text">
-                                <h2 id="call-title" data-assistant-name tabindex="-1">Slash</h2>
+                                <h2 id="call-title" data-assistant-name tabindex="-1">Dot</h2>
                                 <time id="call-timer" hidden>0:00</time>
                                 <p id="profile-last-active" class="profile-meta" hidden></p>
                                 <span class="assistant-thinking" hidden><svg class="ui-icon" aria-hidden="true"><use href="#icon-bulb"/></svg>Thinking…</span>
@@ -502,7 +522,7 @@
                         </div>
                         <p id="call-output" class="audio-guidance" role="status" hidden></p>
                         <section id="profile-details" hidden>
-                            <button id="browser-entry" type="button" aria-controls="browser-pane" aria-expanded="false">Your Slash's browser</button>
+                            <button id="browser-entry" type="button" aria-controls="browser-pane" aria-expanded="false">Your Dot's browser</button>
                             <div class="profile-tabs" role="tablist" aria-label="Profile sections">
                                 <button type="button" role="tab" data-profile-tab="activity" aria-selected="true" class="is-active">Activity</button>
                                 <button type="button" role="tab" data-profile-tab="files" aria-selected="false">Files</button>
@@ -541,7 +561,7 @@
                 <aside id="browser-pane" class="side-pane" aria-labelledby="browser-title" hidden>
                     <div class="side-pane-header">
                         <span class="side-pane-title-wrap">
-                            <h2 id="browser-title">Your Slash's browser</h2>
+                            <h2 id="browser-title">Your Dot's browser</h2>
                         </span>
                         <div class="side-pane-actions">
                             <button id="browser-expand" class="icon-btn" type="button" aria-label="Expand browser"><svg class="ui-icon" aria-hidden="true"><use href="#icon-expand"/></svg></button>
@@ -558,10 +578,10 @@
                     <p id="browser-status" class="turn-status" role="status">Enter an address to browse interactively.</p>
                     <a id="browser-external" target="_blank" rel="noopener noreferrer" hidden>Open in new tab</a>
                     <div class="browser-viewport-wrap" id="browser-viewport-wrap" hidden>
-                        <img id="browser-live-img" alt="Live Slash browser view" width="1024" height="640">
+                        <img id="browser-live-img" alt="Live Dot browser view" width="1024" height="640">
                     </div>
                     <div class="browser-control-bar" id="browser-control-bar" hidden>
-                        <span id="browser-control-label">Slash has control</span>
+                        <span id="browser-control-label">Dot has control</span>
                         <button id="browser-takeover" type="button">Take over</button>
                         <form id="browser-type-form" class="browser-type-form" hidden>
                             <input id="browser-type-input" type="text" placeholder="Type text and press Enter">
@@ -576,7 +596,7 @@
     <dialog id="mobile-profile" class="settings-dialog" aria-labelledby="mobile-profile-title">
         <div class="call-identity">
             <svg class="cloud-avatar" aria-hidden="true"><use data-assistant-avatar href="#icon-cloud"/></svg>
-            <h2 id="mobile-profile-title" data-assistant-name>Slash</h2>
+            <h2 id="mobile-profile-title" data-assistant-name>Dot</h2>
         </div>
         <div class="assistant-dialog-actions">
             <button type="button" data-profile-rename>Rename</button>
@@ -598,12 +618,12 @@
             <input id="assistant-edit" type="text" hidden>
             <label id="instructions-label" for="assistant-instructions" hidden>Instructions</label>
             <textarea id="assistant-instructions" rows="10" maxlength="35000" placeholder="e.g. &quot;ask before sending emails&quot;, &quot;answer in concise Tamil and English&quot;" hidden></textarea>
-            <p id="instructions-hint" class="profile-meta" hidden>These instructions build on the Oxygen defaults. Slash applies them across chat and calls.</p>
+            <p id="instructions-hint" class="profile-meta" hidden>These instructions build on the Oxygen defaults. Dot applies them across chat and calls.</p>
             <div id="avatar-options" role="group" aria-label="Assistant avatar" hidden>
                 <div class="avatar-preview" aria-label="Avatar preview">
                     <svg class="cloud-avatar" aria-hidden="true"><use id="avatar-preview-icon" href="#icon-cloud"/></svg>
                     <label class="sr-only" for="avatar-name-input">Assistant name</label>
-                    <input id="avatar-name-input" type="text" maxlength="40" placeholder="Slash">
+                    <input id="avatar-name-input" type="text" maxlength="40" placeholder="Dot">
                 </div>
                 <div class="avatar-grid">
                     <button type="button" id="avatar-add" aria-label="Upload custom avatar image" title="Upload custom image"><svg class="ui-icon" aria-hidden="true"><use href="#icon-plus"/></svg></button>
@@ -614,6 +634,7 @@
                     <button type="button" data-avatar="bot-frog" aria-label="Frog bot" title="Frog bot"><svg class="cloud-avatar" aria-hidden="true"><use href="#icon-bot-frog"/></svg></button>
                     <button type="button" data-avatar="bot-bunny" aria-label="Bunny bot" title="Bunny bot"><svg class="cloud-avatar" aria-hidden="true"><use href="#icon-bot-bunny"/></svg></button>
                     <button type="button" data-avatar="bot-cap" aria-label="Cap bot" title="Cap bot"><svg class="cloud-avatar" aria-hidden="true"><use href="#icon-bot-cap"/></svg></button>
+                    <button type="button" data-avatar="bot-yellow" aria-label="Sunny" title="Sunny"><svg class="cloud-avatar" aria-hidden="true"><use href="#icon-bot-yellow"/></svg></button>
                 </div>
                 <div class="avatar-section-label">Custom</div>
                 <div class="avatar-grid avatar-grid-custom">
@@ -642,13 +663,13 @@
         <button class="icon-btn contact-close-x" type="button" id="contact-close-x" aria-label="Close"><svg class="ui-icon" aria-hidden="true"><use href="#icon-close"/></svg></button>
         <div class="contact-center">
             <svg class="cloud-avatar contact-avatar" aria-hidden="true"><use data-assistant-avatar href="#icon-cloud"/></svg>
-            <h2 id="contact-title">Contact <span data-assistant-name>Slash</span> anywhere</h2>
+            <h2 id="contact-title">Contact <span data-assistant-name>Dot</span> anywhere</h2>
             <div class="contact-quick-circles">
                 <button type="button" id="contact-call-btn" class="circle-action circle-blue" aria-label="Call"><svg class="ui-icon" aria-hidden="true"><use href="#icon-phone"/></svg></button>
                 <button type="button" id="contact-slack-btn" class="circle-action circle-dark" aria-label="Slack"><svg class="ui-icon" aria-hidden="true"><use href="#icon-slack"/></svg></button>
             </div>
             <p class="profile-meta" id="contact-url-note">Open this URL on mobile or PC when hosted online for the responsive mobile/desktop layout.</p>
-            <button type="button" id="contact-cta-btn" class="contact-cta">Call your Slash</button>
+            <button type="button" id="contact-cta-btn" class="contact-cta">Call your Dot</button>
         </div>
     </dialog>
 
@@ -734,11 +755,19 @@
 
     <dialog id="tasks-dialog" class="settings-dialog" aria-labelledby="tasks-title">
         <h2 id="tasks-title">Reminders &amp; Background Tasks</h2>
-        <p class="profile-meta">Scheduled reminders run locally in SQLite and post notifications into your Slash chat.</p>
+        <p class="profile-meta">Results appear in Dot while the server is running. Times use your device’s time zone.</p>
         <ul id="tasks-list" class="tasks-list"></ul>
         <form id="tasks-form" class="tasks-form">
-            <input id="task-title-input" type="text" placeholder="Reminder title" maxlength="100" required>
-            <input id="task-prompt-input" type="text" placeholder="Reminder message" maxlength="500" required>
+            <label>Task type
+                <select id="task-kind">
+                    <option value="reminder">Reminder</option>
+                    <option value="summary">Summarize recent Dot messages</option>
+                    <option value="research">Research a topic online</option>
+                    <option value="monitor">Monitor new search results</option>
+                </select>
+            </label>
+            <input id="task-title-input" type="text" placeholder="Task title" maxlength="100" required>
+            <input id="task-prompt-input" type="text" placeholder="Message, topic or instructions" maxlength="500" required>
             <div class="tasks-timing-row">
                 <label>In (min): <input id="task-delay-input" type="number" min="1" max="525600" value="5"></label>
                 <label>Repeat every (min, 0 = once): <input id="task-interval-input" type="number" min="0" max="525600" value="0"></label>
@@ -746,7 +775,7 @@
             <p id="tasks-status" class="turn-status" role="status"></p>
             <div class="assistant-dialog-actions">
                 <button type="button" id="tasks-run-now">Check due now</button>
-                <button type="submit">Add reminder</button>
+                <button type="submit">Schedule</button>
                 <button type="button" id="tasks-close-btn">Close</button>
             </div>
         </form>
@@ -754,7 +783,7 @@
 
     <dialog id="memory-dialog" class="settings-dialog" aria-labelledby="memory-title">
         <h2 id="memory-title">Memory</h2>
-        <p>Save notes you want <span data-assistant-name>Slash</span> to use in future replies. Memory is stored locally, separately from chat history.</p>
+        <p>Save notes you want <span data-assistant-name>Dot</span> to use in future replies. Memory is stored locally, separately from chat history.</p>
         <ul id="memory-list" aria-label="Saved memory"></ul>
         <form id="memory-form">
             <label for="memory-note">Memory note</label>
@@ -770,7 +799,7 @@
 
     <dialog id="research-dialog" class="settings-dialog" aria-labelledby="research-title">
         <h2 id="research-title">Online research</h2>
-        <p>When enabled, <span data-assistant-name>Slash</span> checks public BBC News/Cricket feeds and English/Tamil Wikipedia summaries (or your configured Tavily/Brave/Serper web search key in Settings) for current or search requests. Only a short search query is sent; your chat history, memory, and files stay private.</p>
+        <p>When enabled, <span data-assistant-name>Dot</span> checks public BBC News/Cricket feeds and English/Tamil Wikipedia summaries (or your configured Tavily/Brave/Serper web search key in Settings) for current or search requests. Only a short search query is sent; your chat history, memory, and files stay private.</p>
         <p id="research-status" class="turn-status" role="status"></p>
         <div class="assistant-dialog-actions">
             <form method="dialog"><button>Close</button></form>

@@ -96,7 +96,7 @@ def make_pptx_bytes(slides) -> bytes:
 def make_png_with_text(text: str) -> bytes:
     img = Image.new("RGB", (640, 180), "white")
     draw = ImageDraw.Draw(img)
-    font = ImageFont.truetype("C:/Windows/Fonts/arial.ttf", 40)
+    font = ImageFont.truetype("C:/Windows/Fonts/arial.ttf" if os.name == "nt" else "DejaVuSans.ttf", 40)
     draw.text((24, 60), text, fill="black", font=font)
     buf = io.BytesIO()
     img.save(buf, format="PNG")
@@ -104,6 +104,9 @@ def make_png_with_text(text: str) -> bytes:
 
 
 def make_spoken_wav(text: str) -> bytes:
+    if os.name != "nt":
+        from files_gen import build_audio_from_text
+        return build_audio_from_text(text)[2]
     with tempfile.TemporaryDirectory() as tmpdir:
         wav_path = Path(tmpdir) / "speech.wav"
         ps_path = Path(tmpdir) / "tts.ps1"
@@ -150,7 +153,7 @@ def make_mp4_with_text(text: str) -> bytes:
         writer = cv2.VideoWriter(str(vid_path), fourcc, 5.0, (640, 240))
         img = Image.new("RGB", (640, 240), "white")
         draw = ImageDraw.Draw(img)
-        font = ImageFont.truetype("C:/Windows/Fonts/arial.ttf", 38)
+        font = ImageFont.truetype("C:/Windows/Fonts/arial.ttf" if os.name == "nt" else "DejaVuSans.ttf", 38)
         draw.text((24, 90), text, fill="black", font=font)
         frame = cv2.cvtColor(np.array(img), cv2.COLOR_RGB2BGR)
         for _ in range(10):

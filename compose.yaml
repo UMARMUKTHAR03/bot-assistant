@@ -1,0 +1,42 @@
+services:
+  assistant:
+    build: .
+    restart: unless-stopped
+    ports: ["127.0.0.1:3000:3000"]
+    environment:
+      BOT_OLLAMA_HOST: ollama
+      BOT_ORIGIN: ${BOT_ORIGIN:-http://127.0.0.1:3000}
+      BOT_ACCOUNT_LIMIT: ${BOT_ACCOUNT_LIMIT:-50}
+      BOT_MODELS: qwen3:1.7b,qwen3:0.6b
+      BOT_CONFIG_KEY: ${BOT_CONFIG_KEY:-}
+    volumes:
+      - assistant:/data
+    depends_on:
+      pull:
+        condition: service_completed_successfully
+  ollama:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    environment:
+      OLLAMA_NO_CLOUD: "1"
+      OLLAMA_CONTEXT_LENGTH: "4096"
+      OLLAMA_MAX_LOADED_MODELS: "1"
+    volumes:
+      - models:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 5s
+      timeout: 4s
+      retries: 30
+  pull:
+    image: ollama/ollama:latest
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    entrypoint: ["/bin/sh", "-ec"]
+    command: ["ollama pull qwen3:1.7b && ollama pull qwen3:0.6b"]
+volumes:
+  assistant:
+  models:

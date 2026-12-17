@@ -1,6 +1,8 @@
 """Local, private attachment validation and text extraction."""
 
 import io
+import shutil
+import zipfile
 import json
 import os
 import re
@@ -25,6 +27,7 @@ MAX_TEXT_PER_FILE = 16_000
 MAX_TOTAL_ATTACHMENT_BYTES = 48 * 1024
 
 TEXT_EXTENSIONS = {
+    ".py", ".js", ".ts", ".jsx", ".tsx", ".css", ".sql", ".go", ".rs", ".java", ".c", ".cpp", ".h", ".sh",
     ".txt", ".md", ".markdown", ".csv", ".tsv", ".json", ".log", ".yaml", ".yml", ".xml", ".html", ".htm",
 }
 DOC_EXTENSIONS = {".pdf", ".docx", ".xlsx", ".pptx"}
@@ -155,6 +158,10 @@ def _run_ps_script(script_text, *args, timeout=30):
 
 
 def _ocr_png_bytes(png_bytes):
+    if os.name != "nt" and shutil.which("tesseract"):
+        result = subprocess.run(["tesseract", "stdin", "stdout"], input=png_bytes,
+                                capture_output=True, timeout=25)
+        return result.stdout.decode("utf-8", "replace").strip() if result.returncode == 0 else None
     with tempfile.TemporaryDirectory() as tmpdir:
         img_path = Path(tmpdir) / "frame.png"
         img_path.write_bytes(png_bytes)
@@ -168,6 +175,11 @@ def _transcode_to_wav(src_bytes, suffix, dst_wav_path):
     with tempfile.TemporaryDirectory() as tmpdir:
         src_path = Path(tmpdir) / f"input{suffix}"
         src_path.write_bytes(src_bytes)
+        if os.name != "nt" and shutil.which("ffmpeg"):
+            result = subprocess.run(["ffmpeg", "-nostdin", "-protocol_whitelist", "pipe",
+                                     "-i", "pipe:0", "-t", "600", "-vn", "-ar", "16000", "-ac", "1", str(dst_wav_path)],
+                                    input=src_bytes, capture_output=True, timeout=45)
+            return result.returncode == 0 and dst_wav_path.exists()
         result = _run_ps_script(_PS_TRANSCODE_WAV, str(src_path), str(dst_wav_path), timeout=45)
     return result.returncode == 0 and dst_wav_path.is_file() and dst_wav_path.stat().st_size > 44
 
@@ -354,12 +366,12 @@ def _extract_image(name, raw):
     ocr_text = _ocr_png_bytes(png_bytes)
     lines = [f"[Image metadata: {fmt}, {width}x{height} px]"]
     if ocr_text is None:
-        lines.append("[Local OCR unavailable in this Windows session.]")
+        lines.append("[Local OCR unavailable in this session.]")
     elif ocr_text:
-        lines.append(f"[Extracted image text (Windows OCR)]:\n{ocr_text}")
+        lines.append(f"[Extracted image text (local OCR)]:\n{ocr_text}")
     else:
         lines.append(
-            "[Extracted image text (Windows OCR): none detected. "
+            "[Extracted image text (local OCR): none detected. "
             "Visual scene description is unavailable because no local vision model is installed.]"
         )
     return _clip_text("\n".join(lines))
@@ -465,10 +477,20 @@ def _extract_video(name, raw, suffix, transcriber_adapter):
             lines.append("[Video audio: no decodable audio track.]")
 
         if ocr_snippets:
-            lines.append("[On-screen text from sampled frames (Windows OCR)]:\n" + "\n".join(ocr_snippets))
+            lines.append("[On-screen text from sampled frames (local OCR)]:\n" + "\n".join(ocr_snippets))
         else:
-            lines.append("[On-screen text (Windows OCR): none detected in sampled frames.]")
+            lines.append("[On-screen text (local OCR): none detected in sampled frames.]")
         return _clip_text("\n".join(lines))
+
+
+def validate_archive(raw):
+    try:
+        with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+            members = archive.infolist()
+            if len(members) > 2500 or sum(x.file_size for x in members) > 64 * 1024 * 1024:
+                raise AttachmentError("Expanded Office document is too large.")
+    except zipfile.BadZipFile as exc:
+        raise AttachmentError("Invalid Office document.") from exc
 
 
 def extract_attachment(name, raw, *, transcriber_adapter=None):
@@ -483,6 +505,8 @@ def extract_attachment(name, raw, *, transcriber_adapter=None):
         raise AttachmentError(f"Legacy {suffix} files are not supported. Save as .docx, .xlsx, .pptx, or .pdf.")
     if suffix not in SUPPORTED_EXTENSIONS:
         raise AttachmentError(f"Unsupported file format ({suffix or 'no extension'}) for {name}.")
+    if suffix in {".docx", ".xlsx", ".pptx"}:
+        validate_archive(raw)
     if suffix in TEXT_EXTENSIONS:
         content = _extract_text_file(name, raw, suffix)
     elif suffix == ".pdf":

@@ -28,7 +28,7 @@ const shareStatus = document.querySelector("#share-status");
 const ATTACHMENT_LIMIT = 5;
 const ATTACHMENT_UPLOAD_BYTES = 25 * 1024 * 1024;
 const SUPPORTED_ATTACHMENT_EXT = /\.(txt|md|markdown|csv|tsv|json|log|ya?ml|xml|html?|pdf|docx|xlsx|pptx|png|jpe?g|webp|bmp|gif|wav|mp3|m4a|ogg|flac|aac|wma|mp4|mov|avi|mkv|webm)$/i;
-const TEXT_REPLY_TIMEOUT = 90_000;
+const TEXT_REPLY_TIMEOUT = 600_000;
 let selectedFiles = [];
 let readingFiles = false;
 let chatReady = false;
@@ -36,7 +36,7 @@ let composing = false;
 let handleCallText;
 let chatTail = Promise.resolve();
 let assistantPaused = false;
-let assistantName = "Slash";
+let assistantName = "Dot";
 let assistantGeneration = 0;
 let pendingReply = null;
 let savedCallCards = [];
@@ -46,7 +46,8 @@ const callCardNodes = new Map();
 let pollingCallRecaps = false;
 let editingKey = null;
 let lastTextTiming = null;
-let activeThreadId = "dot";
+let activeThreadId = "__draft__";
+let threadEpoch = 0;
 let threadListData = [];
 let activeSpeechAudio = null;
 
@@ -90,6 +91,7 @@ function activeSendingTurn() {
 }
 
 function syncSendButton() {
+    window.syncVoiceButton?.();
     const generating = Boolean(activeSendingTurn());
     const inDictation = typeof capture !== "undefined" && capture !== null;
     if (generating && !inDictation) {
@@ -121,6 +123,7 @@ function resizeComposer() {
     if (!input) {
         return;
     }
+    input.closest(".composer-stack").classList.toggle("expanded", input.value.includes("\n") || input.value.length > 45);
     input.style.height = "auto";
     const styles = getComputedStyle(input);
     const lineHeight = parseFloat(styles.lineHeight) || 23;
@@ -135,7 +138,7 @@ function resizeComposer() {
     const maxHeight = Math.min(tenLineHeight, availableMax);
     input.style.maxHeight = `${maxHeight}px`;
     const target = Math.min(input.scrollHeight, maxHeight);
-    input.style.height = `${Math.max(40, target)}px`;
+    input.style.height = `${Math.max(34, target)}px`;
     input.style.overflowY = input.scrollHeight > maxHeight + 1 ? "auto" : "hidden";
 
     if (composerWrapEl && chatRootEl && conversation) {
@@ -195,6 +198,10 @@ function submitTextTurn(turn) {
         showTurnStatus("Wait for the reply or press Stop first.");
         return false;
     }
+    turn.threadId ??= activeThreadId;
+    turn.project ??= window.draftProject;
+    turn.work ??= activeThreadId === "__draft__" && workMode === "work";
+    if (turn.work) window.recordWork(turn, "Queued");
     const previous = turn.state;
     turn.state = "queued";
     turn.error = "";
@@ -226,6 +233,7 @@ function stopPendingTurn() {
         return;
     }
     turn.controller?.abort();
+    if (turn.work) window.recordWork(turn, "Cancelled");
     turn.controller = null;
     turn.state = "stopped";
     turn.error = "Stopped.";
@@ -265,7 +273,8 @@ async function sendChatMessage(turn) {
                 attachments: turn.attachments,
                 requestId: turn.id,
                 generation,
-                threadId: activeThreadId,
+                threadId: turn.threadId,
+                temporaryContext: turn.threadId === "__temp__" ? visibleMessages.slice(-12).map(({role,content}) => ({role,content})) : undefined,
                 stream: true,
             };
             if (turn.reuseAttachmentsFrom) {
@@ -274,6 +283,7 @@ async function sendChatMessage(turn) {
             if (turn.editMessageId) {
                 payload.editMessageId = turn.editMessageId;
             }
+            if (turn.work) window.recordWork(turn, "Running");
             const dispatchMs = Math.round(performance.now() - startedAt);
             const response = await fetch("/api/chat", {
                 method: "POST",
@@ -313,6 +323,7 @@ async function sendChatMessage(turn) {
                         if (typeof event.fragment === "string") {
                             turn.streamingText += event.fragment;
                             if (firstVisibleMs === null) {
+                                if (turn.work) window.recordWork(turn, "Receiving output");
                                 firstVisibleMs = Math.round(performance.now() - startedAt);
                             }
                             updateStreamingBubble(turn);
@@ -348,6 +359,12 @@ async function sendChatMessage(turn) {
         }
         if (data.threadId && activeThreadId === "__draft__") {
             activeThreadId = data.threadId;
+            window.migrateDraft?.(turn.threadId);
+            if (turn.project && turn.project !== "General") {
+                window.moveDraft?.(data.threadId, turn.project);
+            }
+            window.draftProject = "";
+            window.dispatchEvent(new Event("threadchange"));
             if (Array.isArray(data.conversations)) {
                 threadListData = data.conversations;
                 renderFilteredConversations();
@@ -358,8 +375,9 @@ async function sendChatMessage(turn) {
                 threadHeaderTitle.hidden = false;
             }
         }
+        if (turn.work) window.recordWork(turn, "Completed", data.threadId);
         pendingTextTurns.delete(turn.id);
-        showHistory(data.messages);
+        showHistory(activeThreadId === "__temp__" ? [...visibleMessages, ...data.messages] : data.messages);
         void loadConversations();
         void refreshProfile();
         return true;
@@ -367,6 +385,7 @@ async function sendChatMessage(turn) {
         if (current()) {
             turn.controller = null;
             turn.streamingText = "";
+            if (turn.work) window.recordWork(turn, error.name === "AbortError" ? "Cancelled" : "Failed");
             turn.state = error.name === "AbortError" ? "stopped" : "failed";
             turn.error = error.name === "AbortError" ? "Stopped." : formatTextError(error);
             showHistory(visibleMessages);
@@ -488,6 +507,25 @@ function renderMarkdown(source, depth = 0) {
             i++;
             continue;
         }
+        if (line.includes("|") && /^\s*\|?\s*:?-{3,}:?\s*\|(?:\s*:?-{3,}:?\s*\|?)+\s*$/.test(lines[i+1] || "")) {
+            const scroller = document.createElement("div");
+            scroller.className = "md-table";
+            const table = document.createElement("table");
+            const addRow = (text, tag) => {
+                const row = table.insertRow();
+                for (const value of text.trim().replace(/^\||\|$/g, "").split("|")) {
+                    const cell = document.createElement(tag);
+                    cell.append(renderInlineMarkdown(value.trim()));
+                    row.append(cell);
+                }
+            };
+            addRow(line, "th");
+            i += 2;
+            while (i < lines.length && lines[i].includes("|")) addRow(lines[i++], "td");
+            scroller.append(table);
+            fragment.append(scroller);
+            continue;
+        }
         if (isFence(line)) {
             const fenceLang = line.replace(/^\s*```+/, "").trim() || "Plain text";
             i++;
@@ -519,6 +557,7 @@ function renderMarkdown(source, depth = 0) {
             const pre = document.createElement("pre");
             const code = document.createElement("code");
             code.textContent = codeText;
+            window.highlightCode?.(code, codeText, fenceLang);
             pre.append(code);
             wrapBtn.addEventListener("click", () => {
                 pre.classList.toggle("is-wrapped");
@@ -653,6 +692,7 @@ function interruptTextSends(clear = false) {
         turn.controller = null;
         turn.streamingText = "";
         if (turn.state !== "failed" && turn.state !== "stopped") {
+            if (turn.work) window.recordWork(turn, "Cancelled");
             turn.state = "stopped";
             turn.error = "Stopped. Retry when ready.";
         }
@@ -669,7 +709,7 @@ function sendVoiceReply(message, voice, signal, current, onProgress) {
         const response = await fetch("/api/chat", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ message, voice, threadId: activeThreadId }),
+            body: JSON.stringify({ message, voice, threadId: activeCall?.threadId || activeThreadId }),
             signal,
         });
         if (!response.ok) {
@@ -1108,12 +1148,14 @@ function messageElement(message, index) {
             const row = document.createElement("li");
             const link = document.createElement("a");
             link.textContent = source.title;
+            if (!isSafeUrl(source.url)) continue;
             link.href = source.url;
             link.target = "_blank";
             link.rel = "noopener noreferrer";
             const time = document.createElement("time");
             time.dateTime = source.published;
-            time.textContent = source.publisher + " · " + new Intl.DateTimeFormat(undefined, {dateStyle: "medium"}).format(new Date(source.published));
+            time.textContent = (source.publisher || "") + (Number.isFinite(Date.parse(source.published))
+                ? " · " + new Intl.DateTimeFormat(undefined, {dateStyle: "medium"}).format(new Date(source.published)) : "");
             row.append(link, time);
             list.append(row);
         }
@@ -1225,6 +1267,7 @@ function messageElement(message, index) {
                 });
             }));
         }
+        if (role === "assistant") window.assistantActions?.(actions, content, index);
         if (actions.children.length) {
             item.append(actions);
         }
@@ -1351,6 +1394,7 @@ function showHistory(messages) {
         }
     }
     empty.hidden = items.length > 0 || isEmptyOxygenHome;
+    window.syncShell?.();
     conversation.scrollTop = conversation.scrollHeight;
     syncScrollBottom();
     syncSendButton();
@@ -1379,7 +1423,7 @@ function pendingMessage(turn) {
     if (turn.state === "queued") {
         status.textContent = "Queued";
     } else if (turn.state === "sending") {
-        status.textContent = "Sending…";
+        status.textContent = turn.work ? (turn.workStatus || "Queued") : "Sending…";
     } else if (turn.state === "stopped") {
         status.textContent = turn.error || "Stopped.";
     } else {
@@ -1569,6 +1613,14 @@ function renderAttachments() {
             renderAttachments();
             (attachmentList.children[index]?.querySelector("button") || attach).focus();
         });
+        if (/^image\/(png|jpeg|gif|webp|bmp)$/.test(file.type)) {
+            const img = new Image();
+            img.alt = file.name;
+            img.width = img.height = 32;
+            img.onload = img.onerror = () => URL.revokeObjectURL(img.src);
+            img.src = URL.createObjectURL(file);
+            item.append(img);
+        }
         item.append(name, remove);
         return item;
     }));
@@ -1599,6 +1651,7 @@ function validateFiles(files) {
 }
 
 async function loadAttachments(files) {
+    const temporary = activeThreadId === "__temp__";
     validateFiles(files);
     const extracted = [];
     for (const file of files) {
@@ -1607,6 +1660,7 @@ async function loadAttachments(files) {
             headers: {
                 "Content-Type": "application/octet-stream",
                 "X-File-Name": encodeURIComponent(file.name),
+                ...(temporary ? {"X-Temporary": "1"} : {}),
             },
             body: file,
         });
@@ -1643,7 +1697,9 @@ function setAttachmentMenu(open) {
     attachmentMenu.hidden = !open;
     attach.setAttribute("aria-expanded", String(open));
     if (open) {
-        attachFiles.focus();
+        window.fitTools?.(attachmentMenu);
+        attachmentMenu.scrollTop = 0;
+        attachFiles.focus({preventScroll:true});
     }
 }
 
@@ -1710,7 +1766,7 @@ input.addEventListener("compositionend", () => {
 
 input.addEventListener("keydown", (event) => {
     // Some IMEs report 229 on the Enter that commits a composition.
-    if (event.key !== "Enter" || event.shiftKey || composing || event.isComposing || event.keyCode === 229) {
+    if (event.key !== "Enter" || (window.prefs?.sendShortcut === "Ctrl + Enter" && !event.ctrlKey && !event.metaKey) || event.shiftKey || composing || event.isComposing || event.keyCode === 229) {
         return;
     }
     event.preventDefault();
@@ -1736,6 +1792,7 @@ form.addEventListener("submit", async (event) => {
         stopPendingTurn();
         return;
     }
+    const epoch = threadEpoch;
     const rawMessage = input.value.trim();
     const files = [...selectedFiles];
     if ((!rawMessage && !files.length) || send.disabled || composing) {
@@ -1756,10 +1813,11 @@ form.addEventListener("submit", async (event) => {
     renderAttachments();
     try {
         const attachments = files.length ? await loadAttachments(files) : [];
-        if (generation !== assistantGeneration || assistantPaused) {
+        if (epoch !== threadEpoch || generation !== assistantGeneration || assistantPaused) {
             return;
         }
         if (submitTextTurn({id: crypto.randomUUID(), message, attachments, files})) {
+            window.clearSentDraft?.();
             input.value = "";
             clearReplyQuote();
             clearAttachments();
@@ -1851,12 +1909,10 @@ function openThreadContextMenu(conv, anchorRow) {
     if (delBtn) {
         delBtn.disabled = Boolean(conv.locked);
     }
-    const sidebarEl = document.querySelector("#sidebar");
-    const sRect = sidebarEl?.getBoundingClientRect();
-    const rRect = anchorRow.getBoundingClientRect();
-    const top = Math.max(48, Math.min((sRect?.height || 480) - 240, rRect.top - (sRect?.top || 0) + 28));
-    threadContextMenu.style.top = `${top}px`;
-    threadContextMenu.style.right = "0.5rem";
+    threadContextMenu.querySelector('[data-ctx="archive"] span').textContent = conv.archived ? "Restore" : "Archive";
+    const rect = anchorRow.getBoundingClientRect();
+    threadContextMenu.style.top = Math.max(6, Math.min(innerHeight - 310, rect.bottom + 4)) + "px";
+    threadContextMenu.style.left = Math.max(6, Math.min(innerWidth - 224, anchorRow === threadHeaderTitle ? rect.left : rect.right - 24)) + "px";
     threadContextMenu.hidden = false;
 }
 
@@ -1870,10 +1926,11 @@ async function runThreadAction(action, conv, extra = {}) {
         body: JSON.stringify({ action, id: conv.id, ...extra }),
     });
     threadListData = data.conversations || threadListData;
+    if (action === "delete") window.forgetDraft?.(conv.id);
     if (action === "delete" && activeThreadId === conv.id) {
-        await switchThread("dot");
+        await switchThread("__draft__");
     } else if (action === "archive" && extra.archived && activeThreadId === conv.id) {
-        await switchThread("dot");
+        await switchThread("__draft__");
     } else {
         renderFilteredConversations();
         syncLockState();
@@ -1887,6 +1944,7 @@ function syncLockState() {
         input.disabled = !chatReady || locked;
         input.placeholder = locked ? "This chat is locked. Unlock it from the sidebar menu to reply." : "Send a message";
     }
+    window.syncShell?.();
     syncSendButton();
 }
 
@@ -1914,33 +1972,7 @@ function renderFilteredConversations() {
     }
     dotModeBtn?.classList.toggle("is-active", activeThreadId === "dot");
     threadListEl.replaceChildren(...chats.map(renderThreadRow));
-    const projectListEl = document.querySelector("#project-list");
-    if (projectListEl) {
-        const spaces = [...new Set(threadListData.map((c) => c.space).filter((s) => s && s !== "General"))];
-        if (!spaces.length) {
-            const emptyProj = document.createElement("li");
-            emptyProj.className = "sidebar-item";
-            emptyProj.textContent = "No projects";
-            projectListEl.replaceChildren(emptyProj);
-        } else {
-            projectListEl.replaceChildren(...spaces.map((sp) => {
-                const li = document.createElement("li");
-                const btn = document.createElement("button");
-                btn.type = "button";
-                btn.className = "sidebar-item";
-                btn.textContent = sp;
-                btn.addEventListener("click", () => {
-                    if (sidebarSearchWrap && sidebarSearchInput) {
-                        sidebarSearchWrap.hidden = false;
-                        sidebarSearchInput.value = sp;
-                        renderFilteredConversations();
-                    }
-                });
-                li.append(btn);
-                return li;
-            }));
-        }
-    }
+    window.renderProjects?.();
 }
 
 async function loadConversations() {
@@ -1958,10 +1990,19 @@ async function loadConversations() {
 }
 
 async function switchThread(threadId) {
+    const epoch = ++threadEpoch;
+    interruptTextSends(true);
+    if (!activeCall) stopReading();
+    clearReplyQuote();
+    clearAttachments();
+    showTurnStatus("");
+    window.changeDraft?.(threadId);
+    window.draftProject = "";
     if (typeof closeSpaceView === "function") {
         closeSpaceView();
     }
     activeThreadId = threadId || "dot";
+    window.dispatchEvent(new Event("threadchange"));
     const isDot = activeThreadId === "dot";
     const isDraft = activeThreadId === "__draft__";
     const isTemp = activeThreadId === "__temp__";
@@ -1999,8 +2040,10 @@ async function switchThread(threadId) {
         input?.focus();
         return;
     }
+    showHistory([]);
     try {
         const data = await request(`/api/history?thread=${encodeURIComponent(activeThreadId)}`);
+        if (epoch !== threadEpoch) return;
         savedCallCards = data.calls || [];
         showHistory(data.messages || []);
         scheduleRecapPoll();
@@ -2029,6 +2072,7 @@ function toggleSidebar() {
         }
     } else {
         document.body.classList.toggle("sidebar-collapsed");
+        window.saveSidebar?.();
     }
 }
 
@@ -2051,21 +2095,6 @@ sidebarSearchBtn?.addEventListener("click", () => {
 });
 
 sidebarSearchInput?.addEventListener("input", renderFilteredConversations);
-
-sidebarSpaceBtn?.addEventListener("click", () => {
-    closeSidebarPopovers();
-    const spaceName = prompt("Filter or jump to space (e.g. Study, Work — leave blank for all):", "");
-    if (spaceName === null) {
-        return;
-    }
-    if (sidebarSearchWrap && sidebarSearchInput) {
-        sidebarSearchWrap.hidden = !spaceName.trim();
-        sidebarSearchInput.value = spaceName.trim();
-        renderFilteredConversations();
-    }
-});
-
-
 
 sidebarMoreBtn?.addEventListener("click", (event) => {
     event.stopPropagation();
@@ -2136,7 +2165,7 @@ threadContextMenu?.addEventListener("click", async (event) => {
         } else if (ctx === "lock") {
             await runThreadAction("lock", conv, { locked: !conv.locked });
         } else if (ctx === "rename") {
-            const nextTitle = prompt("Rename chat:", conv.title || "");
+            const nextTitle = await window.chatPrompt("Rename chat", conv.title, "Save");
             if (nextTitle && nextTitle.trim()) {
                 await runThreadAction("rename", conv, { title: nextTitle.trim() });
                 if (activeThreadId === conv.id && threadHeaderTitle) {
@@ -2150,13 +2179,18 @@ threadContextMenu?.addEventListener("click", async (event) => {
                 .join("\n\n");
             openShareDialog(exportText || conv.title);
         } else if (ctx === "space") {
-            const space = prompt("Move to space name (leave blank to clear):", conv.space || "");
+            const space = await window.chatPrompt("Move to project", conv.space, "Move", true);
             if (space !== null) {
                 await runThreadAction("move", conv, { space: space.trim() });
             }
         } else if (ctx === "archive") {
             await runThreadAction("archive", conv, { archived: !conv.archived });
-        } else if (ctx === "delete") {
+        } else if (ctx === "link") {
+            const link = new URL("/", location.origin);
+            link.searchParams.set("thread", conv.id);
+            await navigator.clipboard.writeText(link.href);
+            showTurnStatus("Private link copied. Sign in with this account to open it.");
+        } else if (ctx === "delete" && await window.chatConfirm("Delete chat?", conv.title)) {
             await runThreadAction("delete", conv);
         }
     } catch (error) {
@@ -2197,41 +2231,35 @@ document.querySelector("#menu-create-image")?.addEventListener("click", () => {
 });
 
 async function start() {
-    const [history, status] = await Promise.allSettled([
-        request(`/api/history?thread=${encodeURIComponent(activeThreadId)}`),
-        request("/api/status"),
-    ]);
-    void loadConversations();
-
-    if (history.status === "fulfilled") {
-        savedCallCards = history.value.calls || [];
-        showHistory(history.value.messages);
-        scheduleRecapPoll();
-    } else {
-        empty.hidden = true;
-        showTurnStatus("Could not load your saved conversation. Reload this page to try again.", true);
+    const statusRequest = request("/api/status");
+    const [status] = await Promise.allSettled([statusRequest, loadConversations()]);
+    await window.prefsReady;
+    const requested = new URLSearchParams(location.search).get("thread");
+    const target = threadListData.find(c => c.id === requested)?.id;
+    if (!threadEpoch) {
+        await switchThread(target || (window.prefs?.workspace === "Dot" ? "dot" : "__draft__"));
+        if (!target && window.prefs?.workspace === "Work") document.querySelector('[data-work-mode="work"]').click();
+        if (!target && window.prefs?.workspace === "Space") sidebarSpaceBtn.click();
     }
-
     if (status.status === "fulfilled") {
         modelStatus.textContent = status.value.message;
         if (status.value.download) {
             download.href = status.value.download;
             download.hidden = false;
         }
-        if (status.value.ready && history.status === "fulfilled") {
+        if (status.value.ready) {
             chatReady = true;
-            input.disabled = false;
-            syncSendButton();
+            syncLockState();
             resizeComposer();
         } else if (!status.value.ready) {
-            showTurnStatus("Chat is unavailable. Check Diagnostics in Assistant actions.", true);
+            showTurnStatus("No model available. Choose a model or configure a provider in the composer.", true);
         }
     } else {
         modelStatus.textContent = "Could not check the model. Make sure the app is running, then reload.";
-        showTurnStatus("Chat is unavailable. Check Diagnostics in Assistant actions.", true);
+        showTurnStatus("No model available. Choose a model or configure a provider in the composer.", true);
     }
 }
 
 // Start discovering voices before the first click. Playback always rechecks the list.
 speech?.getVoices();
-start();
+window.addEventListener("DOMContentLoaded", start);
