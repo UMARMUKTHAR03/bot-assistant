@@ -1,0 +1,82 @@
+"""Exercise the hosted speech pipeline against a disposable QA account."""
+import os
+import secrets
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+
+def check(browser, url):
+    errors = []
+    page = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True,
+                            has_touch=True, permissions=["microphone"])
+    page.set_default_timeout(90000)
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.goto(url)
+    page.fill("[name=name]", "QA")
+    page.fill("[name=email]", secrets.token_hex(12) + "@example.invalid")
+    page.fill("[name=password]", secrets.token_urlsafe())
+    page.click("form button")
+    page.wait_for_selector("#message:enabled")
+    page.wait_for_selector("#mic:enabled")
+    page.evaluate("window.prefs.speechLanguage = 'en-US'")
+    page.tap("#voice-shortcut")
+    page.wait_for_selector("#call-panel[data-phase=Listening]")
+    page.tap("#call-mute")
+    assert page.evaluate("activeCall.muted && !activeCall.device")
+    page.tap("#call-minimize")
+    page.tap("#call-restore")
+    page.tap("#call-mute")
+    page.wait_for_selector("#call-panel[data-phase=Speaking]", timeout=150000)
+    assert page.evaluate("activeSpeechAudio && !activeSpeechAudio.paused")
+    page.wait_for_selector("#call-panel[data-phase=Listening]")
+    page.tap("#call-mute")
+    page.set_viewport_size({"width": 1366, "height": 768})
+    grip = page.locator("#call-panel .call-identity")
+    grip.wait_for()
+    rect = grip.bounding_box()
+    page.mouse.move(rect["x"] + 60, rect["y"] + 12)
+    page.mouse.down()
+    page.mouse.move(405, 195, steps=8)
+    page.mouse.up()
+    assert page.locator("#call-panel").bounding_box()["x"] < 450
+    page.click("#live-transcript")
+    page.wait_for_selector(".transcript-messages li.assistant")
+    page.click("#call-end")
+    assert page.evaluate("!activeCall && !activeSpeechAudio && !speech?.speaking")
+    page.click("#transcript-close")
+    page.locator(".call-ended").last.click()
+    page.wait_for_selector(".transcript-messages li.assistant")
+    transcript = page.locator(".transcript-messages").inner_text()
+    print(transcript)
+    assert "france" in transcript.lower() and "paris" in transcript.lower()
+    page.click("#transcript-close")
+    page.click("#mic")
+    page.wait_for_selector("#dictation-confirm:enabled")
+    page.wait_for_timeout(3800)
+    page.click("#dictation-confirm")
+    page.wait_for_selector("#dictation-bar", state="hidden")
+    text = page.input_value("#message")
+    print("Confirmed draft", text)
+    assert "france" in text.lower(), text
+    assert not errors, errors
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
+        sample = Path(folder) / "question.wav"
+        raw = subprocess.run([sys.executable, "espeak_worker.py", "en"],
+                             input=b"What is the capital of France?", capture_output=True, check=True)
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-i", "pipe:0", "-af",
+                        "adelay=800,apad=pad_dur=2", "-ar", "16000", str(sample)],
+                       input=raw.stdout, check=True)
+        browser = pw.chromium.launch(executable_path=shutil.which("chromium"), args=[
+            "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream",
+            "--use-file-for-fake-audio-capture=" + str(sample),
+        ])
+        check(browser, os.getenv("QA_URL", "http://127.0.0.1:3011/"))
+        browser.close()

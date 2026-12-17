@@ -86,7 +86,8 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as playwright:
     shot("dictate")
     p.wait_for_timeout(4800)
     click("#dictation-confirm")
-    p.wait_for_function("document.querySelector('#message').value.trim().length > 0",timeout=50000)
+    p.wait_for_selector("#dictation-bar", state="hidden", timeout=90000)
+    assert p.input_value("#message").strip(), "No final dictation"
     print("dictated",p.input_value('#message'))
     assert not errors,errors
     browser.close()

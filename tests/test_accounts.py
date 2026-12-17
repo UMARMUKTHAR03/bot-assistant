@@ -40,6 +40,22 @@ class HostedTests(unittest.TestCase):
         self.assertIn("HttpOnly",response.headers["set-cookie"])
         return fields
 
+    def test_head_matches_public_pages_without_returning_a_body(self):
+        for route in ("/", "/api/health"):
+            with self.subTest(route=route):
+                head = self.a.head(route)
+                self.assertEqual(head.status_code, 200)
+                self.assertEqual(head.content, b"")
+                self.assertEqual(int(head.headers["Content-Length"]), len(self.a.get(route).content))
+        self.assertEqual(self.a.head("/api/history").status_code, 405)
+
+    def test_microphone_status_requires_login(self):
+        self.assertEqual(self.a.get("/api/mic").status_code, 401)
+        self.signup(self.a, "Alex")
+        status = self.a.get("/api/mic").json()
+        self.assertTrue(status["ready"])
+        self.assertGreater(status["maxSeconds"], status["previewSeconds"])
+
     def test_login_logout_and_csrf(self):
         self.assertEqual(self.a.get("/api/history").status_code,401)
         self.assertEqual(self.a.post("/auth/login",json={},headers={"Origin":"https://other.example"}).status_code,403)

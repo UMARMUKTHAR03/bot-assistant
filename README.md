@@ -1,6 +1,64 @@
-# Oxygen · Bot Assistant
+# BOT ASSISTANT · Oxygen
 
-A Python and SQLite assistant with chat, a Work composer, a customizable assistant called Dot, calls, local file tools, scheduled tasks and an isolated browser panel. The project keeps its own Oxygen identity. It is independent of OpenAI's ChatGPT service and account system.
+[Open the web app](https://bot-assistant-umarmukthar03.onrender.com/) · [Architecture](ARCHITECTURE.md) · [Feature audit](artifacts/feature-matrix.md) · [Setup and deployment](DEPLOYMENT.md) · [Tests](TEST_REPORT.md)
+
+Oxygen is a personal assistant for conversations, files and scheduled work. Dot is the voice and chat assistant within the app. Create an account to keep separate conversations, projects, preferences and call transcripts.
+
+> **Free hosting** — Render can take time to wake up. Its temporary disk can lose all accounts and files on restart or deployment. Use a unique password and avoid sensitive material. Use local storage with backups for anything you need to keep.
+
+![Oxygen desktop with Chat, Work, sidebar and composer](docs/screens/desktop.webp)
+
+## Talk to Dot
+
+1. Open the HTTPS site in a full browser. Choose **Dot → Call** or the waveform beside the microphone on a new chat. Grant microphone access.
+2. Wait for **Listening**, speak, then pause. The card shows transcription, thinking and playback. Drag its header on desktop. On mobile you can minimize and restore the call.
+3. Open **Call transcript** to follow the conversation. Use **Interrupt** to stop a reply or **Mute** to stop capture. **End Call** releases the microphone. Select the completed call to read it again.
+4. For dictation, tap the microphone in the composer. Confirm to insert the words into your draft, then edit before sending.
+
+If recognition is poor, select a language under **Settings → Voice** and check the input device. The free build uses a small multilingual model. Accuracy varies with language, background noise and recording length. Calls are in-app conversations with the assistant.
+
+| Mobile chat | Full-screen call |
+| --- | --- |
+| ![Mobile chat composer](docs/screens/mobile.webp) | ![Mobile call with Audio, Mute and End Call](docs/screens/mobile-call.webp) |
+
+![Spoken question, answer and live transcript](docs/screens/transcript.webp)
+
+## Explore the workspace
+
+| Area | What you can do |
+| --- | --- |
+| Chat | Attach documents, search history, use temporary conversations and read answers aloud |
+| Work | Group chats by project, create files, schedule reminders and follow task history |
+| Space | Organize files, edit spreadsheet data and export documents |
+| Dot | Customize the assistant, manage memory, dictate and reopen call transcripts |
+| Coding | Edit local project files, review Git changes and run isolated JavaScript checks |
+| Settings | Adjust voice, appearance, privacy and account security |
+
+![Composer attachment and research tools](docs/screens/tools.webp)
+
+<details>
+<summary>More screenshots from the local account build</summary>
+
+| Work | Space |
+| --- | --- |
+| ![Work composer](docs/screens/work.webp) | ![File gallery](docs/screens/space.webp) |
+| **Plugins** | **General settings** |
+| ![Plugins](docs/screens/plugins.webp) | ![Settings](docs/screens/settings.webp) |
+
+[Voice settings](docs/screens/voice.webp) · [Mobile settings](docs/screens/mobile-settings.webp)
+
+</details>
+
+## Choose a runtime
+
+| Capability | Free web app | Local setup |
+| --- | --- | --- |
+| Chat | SmolLM2 135M, short context | Ollama with Qwen or a configured provider |
+| Voice | Quantized Whisper Tiny and eSpeak NG | Whisper Base and available system voices |
+| Files and accounts | Temporary SQLite | SQLite in your data directory |
+| Browser and vision | No bundled Chromium or vision model | Install Chromium and compatible vision weights |
+
+Third-party connections need credentials. Some services have their own fees. See [known limitations](KNOWN_LIMITATIONS.md) before using a workflow with real data. Oxygen is independent of ChatGPT and uses separate accounts.
 
 ## Windows
 
