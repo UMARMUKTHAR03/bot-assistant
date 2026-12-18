@@ -2,26 +2,24 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Oxygen · Sign in</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.ico">
+    <title>Oxygen · Sign in</title>
 <link rel="stylesheet" href="/login.css">
 <script defer src="/login.js"></script>
 </head>
 <body>
 <header>Oxygen</header>
 <main>
-<svg viewBox="0 0 100 100" width="72" role="img" aria-label="Dot">
-<defs><radialGradient id="f" cx=".32" cy=".26" r=".8"><stop stop-color="white"/><stop offset="1" stop-color="#cbd2f3"/></radialGradient></defs>
-<path fill="url(#f)" d="M32 14Q50 -6 68 14Q92 11 91 37Q108 52 91 68Q91 90 68 89Q50 106 32 89Q8 90 10 67Q-8 52 10 37Q8 13 32 14"/>
-<g fill="#17171a"><ellipse cx="39" cy="49" rx="4" ry="6"/><ellipse cx="61" cy="49" rx="4" ry="6"/></g>
-</svg>
+<img src="/favicon.ico" width="72" height="72" alt="Dot">
 <h1>Create your account</h1>
 <p id="tag">Your own workspace for chats, files, and Dot.</p>
 <form>
 <label id="person">Name<input name="name" autocomplete="name" maxlength="50" required></label>
 <label>Email<input type="email" name="email" autocomplete="email" maxlength="254" required></label>
-<label>Password<input type="password" name="password" placeholder="At least 10 characters" minlength="10" maxlength="256" autocomplete="new-password" required></label>
+<label class="password">Password<input type="password" name="password" placeholder="At least 10 characters" minlength="10" maxlength="256" autocomplete="new-password" required></label>
 <div role="alert"></div>
 <button type="submit">Create account</button>
+<button type="button" id="reveal" aria-pressed="false">Show password</button>
 </form>
 <footer><span>Already have an account?</span> <button id="switch">Log in</button></footer>
 </main>

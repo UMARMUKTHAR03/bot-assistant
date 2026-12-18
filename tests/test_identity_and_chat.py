@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 from app import Chat
-from assistant_state import AssistantState
+from backend.assistant_state import AssistantState
 from tests.test_avatar import sample_png
 
 

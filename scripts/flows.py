@@ -2,7 +2,7 @@
 from playwright.sync_api import sync_playwright
 from pathlib import Path
 import os, shutil, uuid, tempfile
-from tts_engine import synthesize_speech
+from backend.tts_engine import synthesize_speech
 import subprocess
 
 shots=Path('artifacts/implementation-screenshots')
@@ -11,8 +11,8 @@ url=os.getenv("QA_URL","http://127.0.0.1:3012/")
 errors=[]
 with tempfile.TemporaryDirectory() as folder, sync_playwright() as playwright:
     wav = Path(folder) / "spoken.wav"
-    raw = synthesize_speech("Hello, how are you? What is the capital city of France?",config={"tts_mode":"local"})[1]
-    subprocess.run(["ffmpeg","-loglevel","error","-i","pipe:0","-af","adelay=500:all=1,apad=pad_dur=3","-ar","48000",str(wav)],input=raw,check=True)
+    raw = synthesize_speech("What is the capital of France?",config={"tts_mode":"local"})[1]
+    subprocess.run(["ffmpeg","-loglevel","error","-i","pipe:0","-af","adelay=800:all=1,apad=pad_dur=3","-ar","48000",str(wav)],input=raw,check=True)
     browser=playwright.chromium.launch(executable_path=shutil.which("chromium"),args=["--use-fake-device-for-media-stream","--use-fake-ui-for-media-stream","--use-file-for-fake-audio-capture="+str(wav)])
     p=browser.new_page(viewport={"width":390,"height":844},is_mobile=True,has_touch=True,permissions=["microphone"])
     p.on("pageerror",lambda e:errors.append(str(e)))
@@ -27,7 +27,7 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as playwright:
     p.fill("[name=name]","Alex")
     p.fill("[name=email]",uuid.uuid4().hex+"@example.org")
     p.fill("[name=password]",uuid.uuid4().hex)
-    click("form button")
+    click("form button[type=submit]")
     p.wait_for_selector("#message:enabled")
     click("#sidebar-toggle")
     shot("mobile-sidebar")
@@ -84,7 +84,7 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as playwright:
     click("#transcript-close")
     click("#mic")
     shot("dictate")
-    p.wait_for_timeout(4800)
+    p.wait_for_timeout(3800)
     click("#dictation-confirm")
     p.wait_for_selector("#dictation-bar", state="hidden", timeout=90000)
     assert p.input_value("#message").strip(), "No final dictation"

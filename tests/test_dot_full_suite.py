@@ -14,11 +14,11 @@ from uuid import uuid4
 from PIL import Image
 
 from app import HOST, Chat, Handler
-from assistant_state import AssistantState
-from connectors import plugin_catalog, send_slack_message
-from model import HybridRouterAdapter, detect_auto_memory
-from transcribe import TestTranscriptionAdapter, TranscriptionJobs
-from tts_engine import tts_capabilities
+from backend.assistant_state import AssistantState
+from backend.connectors import plugin_catalog, send_slack_message
+from backend.model import HybridRouterAdapter, detect_auto_memory
+from backend.transcribe import TestTranscriptionAdapter, TranscriptionJobs
+from backend.tts_engine import tts_capabilities
 
 
 class DummyAdapter:
@@ -225,7 +225,7 @@ class DotFullBackendTests(unittest.TestCase):
         self.assertTrue(prev_data["text"].strip())
 
     def test_draft_thread_inplace_edit_versions_timestamps_context_and_image_gen(self):
-        from model import relevant_history
+        from backend.model import relevant_history
 
         # 1. Context retention for multi-turn movie scene follow-up
         hist = [

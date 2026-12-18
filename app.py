@@ -22,27 +22,28 @@ from time import perf_counter
 from urllib.parse import parse_qs, quote, unquote
 from uuid import uuid4
 
-from assistant_state import AssistantState, AssistantUnavailable, call_uuid, record_activity
-from attachments import (
+from backend import conversations
+from backend.assistant_state import AssistantState, AssistantUnavailable, call_uuid, record_activity
+from backend.attachments import (
     IMAGE_EXTENSIONS, AttachmentError, MAX_ATTACHMENTS, MAX_TOTAL_ATTACHMENT_BYTES,
     MAX_UPLOAD_BYTES, extract_attachment, validate_filename,
 )
-from avatar import MAX_AVATAR_REQUEST
-from browser_agent import DotBrowserManager
-from connectors import plugin_catalog, send_slack_message
-from files_gen import (
+from backend.avatar import MAX_AVATAR_REQUEST
+from backend.browser_agent import DotBrowserManager
+from backend.connectors import plugin_catalog, send_slack_message
+from backend.files_gen import (
     FileGenerationBlocked, FileGenerationError, build_audio_from_text,
     build_docx_from_text, build_generated_image, build_pdf_from_text, convert_image_to_pdf,
     convert_pdf_to_images, detect_file_action,
 )
-from model import (
+from backend.model import (
     DEFAULT_MODEL, HybridRouterAdapter, MockAdapter, ModelError, OllamaAdapter,
     ReplyCancelled, VoiceTurnCancelled, detect_auto_memory,
 )
-from research import find_sources, research_unavailable, topic_for
-from scheduler import DotScheduler
-from tts_engine import synthesize_speech, tts_capabilities
-from transcribe import (
+from backend.research import find_sources, research_unavailable, topic_for
+from backend.scheduler import DotScheduler
+from backend.tts_engine import synthesize_speech, tts_capabilities
+from backend.transcribe import (
     MAX_AUDIO_BYTES, MAX_PREVIEW_BYTES, MAX_SECONDS, MIN_SIGNAL_PEAK, PREVIEW_SECONDS,
     PREVIEW_TIMEOUT, PreviewUnavailable, TestTranscriptionAdapter, TranscriptionCancelled,
     TranscriptionError, TranscriptionJobs, WhisperAdapter, validate_audio,
@@ -57,22 +58,22 @@ MAX_ATTACHMENT_BYTES = MAX_TOTAL_ATTACHMENT_BYTES
 logger = logging.getLogger(__name__)
 STATIC_ROUTES = {
     "/": ("index.html", "text/html; charset=utf-8"),
-    "/styles.css": ("styles.css", "text/css; charset=utf-8"),
-    "/chat.js": ("chat.js", "text/javascript; charset=utf-8"),
-    "/mic.js": ("mic.js", "text/javascript; charset=utf-8"),
-    "/call.js": ("call.js", "text/javascript; charset=utf-8"),
-    "/profile.js": ("profile.js", "text/javascript; charset=utf-8"),
-    "/memory.js": ("memory.js", "text/javascript; charset=utf-8"),
-    "/mic-capture.js": ("mic-capture.js", "text/javascript; charset=utf-8"),
+    "/favicon.ico": ("dot.svg", "image/svg+xml"),
+    "/runner.html": ("runner.html", "text/html; charset=utf-8"),
 }
+# Keep public URLs stable. Only serve these bundled scripts and styles.
+for folder, assets in {
+    "js": ("account", "chat", "mic", "mic-capture", "call", "profile", "memory",
+           "space", "browser", "shell", "login", "runner", "mobile"),
+    "css": ("styles", "profile", "voice", "space", "browser", "shell", "login", "mobile"),
+}.items():
+    for asset in assets:
+        filename = f"{asset}.{folder}"
+        mime = "text/javascript" if folder == "js" else "text/css"
+        STATIC_ROUTES["/" + filename] = (f"{folder}/{filename}", mime + "; charset=utf-8")
 
 
-for asset in ("shell.css", "profile.css", "space.css", "browser.css", "voice.css",
-              "space.js", "browser.js", "shell.js", "login.js", "login.css", "runner.html", "runner.js", "account.js"):
-    STATIC_ROUTES["/" + asset] = (asset, mimetypes.guess_type(asset)[0] + "; charset=utf-8")
-
-
-ALLOWED_REACTIONS = ("👍", "❤️", "😂", "🎉", "🤔")
+ALLOWED_REACTIONS = ("👍", "👎", "❤️", "😂", "🎉", "🤔")
 MAX_BLOB_BYTES = 512 * 1024**2
 
 
@@ -324,6 +325,8 @@ class Chat:
             if emoji in reactions:
                 reactions = [item for item in reactions if item != emoji]
             else:
+                if emoji in ("👍", "👎"):
+                    reactions = [item for item in reactions if item not in ("👍", "👎")]
                 reactions.append(emoji)
             connection.execute(
                 "UPDATE messages SET reactions = ? WHERE id = ?",
@@ -479,7 +482,7 @@ class Chat:
                 doc_text = self.adapter.reply([*context, user_msg], instructions=instructions, memory=memory, cancelled=cancelled)
             try:
                 if action not in {"create_pdf", "create_docx"}:
-                    from files_gen import build_document
+                    from backend.files_gen import build_document
                     out = build_document("document." + action[7:], doc_text)
                     return f"Created **{out[0]}**.", [out]
                 if action == "create_pdf":
@@ -493,7 +496,7 @@ class Chat:
 
     def turn(self, content, attachments=(), *, voice=(None, None), progress=None, disconnected=None,
              request_id=None, generation=None, timing=None, reuse_attachments_from=None,
-             edit_message_id=None, thread_id="dot", resolved_thread=None, temporary_context=None):
+             edit_message_id=None, thread_id="dot", resolved_thread=None, temporary_context=None, personalized=False):
         attachments = list(attachments)
         is_draft = (thread_id == "__draft__")
         thread_id = "dot" if not thread_id else str(thread_id)[:64]
@@ -567,7 +570,11 @@ class Chat:
                     thread_id=context_thread,
                 )
                 if thread_id == "__temp__":
-                    context, instructions, memory = temporary_context or [], "", []
+                    context = temporary_context or []
+                    if personalized:
+                        memory = self.state.relevant_memories(connection, content) if prefs.get("memory", True) else []
+                    else:
+                        instructions, memory = "", []
                 else:
                     memory = self.state.relevant_memories(connection, content) if prefs.get("memory", True) else []
                 research_enabled = self.state.online_research(connection)
@@ -788,13 +795,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(404, {"error": "Asset unavailable."})
             filename, content_type = STATIC_ROUTES[path_only]
             self._send(HTTPStatus.OK, (ROOT / "web" / filename).read_bytes(), content_type)
-        elif path_only == "/favicon.ico":
-            self.send_response(HTTPStatus.NO_CONTENT)
-            self.end_headers()
         elif path_only == "/manifest.webmanifest":
             manifest = {
                 "name": "Oxygen — Dot",
-                "short_name": "Slash",
+                "short_name": "Oxygen",
+                "icons": [{"src": "/favicon.ico", "type": "image/svg+xml", "sizes": "any"}],
                 "start_url": "/",
                 "display": "standalone",
                 "background_color": "#000000",
@@ -827,6 +832,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(HTTPStatus.OK, {"files": self.chat.list_space_files()})
             except sqlite3.Error as exc:
                 self._database_error(exc)
+        elif path_only == "/api/usage":
+            self._json(200, conversations.usage(self.chat.state))
         elif path_only == "/api/storage":
             try:
                 self._json(HTTPStatus.OK, self.chat.storage_stats())
@@ -936,7 +943,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self._is_local():
             return
         if self.path == "/api/workspace":
-            from workspace_api import handle
+            from backend.workspace_api import handle
             return handle(self)
         if self.path in ("/api/transcribe", "/api/transcribe/preview"):
             self._transcribe(preview=self.path.endswith("/preview"))
@@ -1068,9 +1075,12 @@ class Handler(BaseHTTPRequestHandler):
                         or not isinstance(entry.get("content"), str)):
                     return self._json(400, {"error": "Invalid temporary message."})
                 self.temp_history.append({"role": entry["role"], "content": entry["content"][:20000]})
-        self._typed_reply(message, attachments, request_id, generation, stream=stream, reuse_from=reuse_from, edit_message_id=edit_message_id, thread_id=thread_id)
+        self._typed_reply(message, attachments, request_id, generation, stream=stream, reuse_from=reuse_from,
+                          edit_message_id=edit_message_id, thread_id=thread_id,
+                          personalized=payload.get("personalized") is True)
 
-    def _typed_reply(self, message, attachments, request_id, generation, *, stream=False, reuse_from=None, edit_message_id=None, thread_id="dot"):
+    def _typed_reply(self, message, attachments, request_id, generation, *, stream=False, reuse_from=None,
+                     edit_message_id=None, thread_id="dot", personalized=False):
         started = perf_counter()
         timing = {}
         resolved_thread = {"id": thread_id}
@@ -1095,6 +1105,7 @@ class Handler(BaseHTTPRequestHandler):
                         timing=timing, progress=send, disconnected=self._client_disconnected,
                         reuse_attachments_from=reuse_from, edit_message_id=edit_message_id,
                         thread_id=thread_id, resolved_thread=resolved_thread, temporary_context=self.temp_history,
+                        personalized=personalized,
                     )
                 except ReplyCancelled:
                     if not self._client_disconnected():
@@ -1122,7 +1133,8 @@ class Handler(BaseHTTPRequestHandler):
                 messages = self.chat.turn(message, attachments, request_id=request_id, generation=generation,
                                           timing=timing, disconnected=self._client_disconnected,
                                           reuse_attachments_from=reuse_from, edit_message_id=edit_message_id,
-                                          thread_id=thread_id, resolved_thread=resolved_thread, temporary_context=self.temp_history)
+                                          thread_id=thread_id, resolved_thread=resolved_thread, temporary_context=self.temp_history,
+                                          personalized=personalized)
             except ReplyCancelled:
                 if not self._client_disconnected():
                     self._json(HTTPStatus.CONFLICT, {"error": "This send was interrupted. Retry when ready."})
@@ -1385,8 +1397,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def _update_conversations(self):
         try:
-            data = self._read_json_body(4096)
+            data = self._read_json_body(1024 * 1024)
             action = data.get("action")
+            if action == "search":
+                return self._json(200, {"results": conversations.search(self.chat.state, data.get("query"))})
+            if action == "save-temporary":
+                cid = conversations.save_temporary(self.chat.state, data.get("messages"))
+                return self._json(200, {"id": cid})
             if action == "create":
                 created = self.chat.state.create_conversation(
                     title=data.get("title") or "New chat",
@@ -1423,7 +1440,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             data = self._read_json_body(64000)
             if getattr(self.server, "accounts", None):
-                from assistant_state import SECRET_KEYS
+                from backend.assistant_state import SECRET_KEYS
                 restricted = SECRET_KEYS | {"provider", "openai_base_url",
                                             "gemini_model", "openai_model", "search_provider"}
                 current = self.chat.state.get_config()
@@ -1619,7 +1636,7 @@ def main():
 
     accounts = chat = None
     if hosted:
-        from accounts import Accounts
+        from backend.accounts import Accounts
         accounts = Accounts(args.data_dir, factory)
         accounts.resume()
     else:

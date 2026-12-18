@@ -6,10 +6,10 @@ import unittest
 from functools import partial
 from pathlib import Path
 import httpx
-from accounts import Accounts
+from backend.accounts import Accounts
 from app import Chat, Handler, ThreadingHTTPServer
-from model import MockAdapter
-from transcribe import TranscriptionJobs, TestTranscriptionAdapter
+from backend.model import MockAdapter
+from backend.transcribe import TranscriptionJobs, TestTranscriptionAdapter
 
 
 class HostedTests(unittest.TestCase):

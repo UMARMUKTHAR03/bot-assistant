@@ -1,87 +1,106 @@
-# BOT ASSISTANT · Oxygen
+# Oxygen · Bot Assistant
 
-[Open the web app](https://bot-assistant-umarmukthar03.onrender.com/) · [Architecture](ARCHITECTURE.md) · [Feature audit](artifacts/feature-matrix.md) · [Setup and deployment](DEPLOYMENT.md) · [Tests](TEST_REPORT.md)
+[**Open Oxygen ↗**](https://bot-assistant-umarmukthar03.onrender.com/) · [Setup](#run-locally) · [Voice](#talk-to-dot) · [Deployment](docs/DEPLOYMENT.md) · [Test report](docs/TEST_REPORT.md)
 
-Oxygen is a personal assistant for conversations, files and scheduled work. Dot is the voice and chat assistant within the app. Create an account to keep separate conversations, projects, preferences and call transcripts.
+Oxygen is a personal assistant for writing, research, files and voice conversations. Start with a question or upload a document. Keep related chats in a project, set a reminder, or speak with Dot from the same workspace. The responsive web app works in a desktop or phone browser.
 
-> **Free hosting** — Render can take time to wake up. Its temporary disk can lose all accounts and files on restart or deployment. Use a unique password and avoid sensitive material. Use local storage with backups for anything you need to keep.
+> [!IMPORTANT]
+> The free Render demo can take time to wake up. Its temporary disk can lose accounts, chats, transcripts and files on a restart or deployment. Use a unique password and avoid sensitive material. For durable data, use a persistent volume and [backups](docs/DEPLOYMENT.md).
 
-![Oxygen desktop with Chat, Work, sidebar and composer](docs/screens/desktop.webp)
+![Desktop home with history, suggestions and a single composer](docs/screens/desktop.webp)
+
+## Get around
+
+| Desktop | Phone |
+| --- | --- |
+| Use the sidebar to open a new chat, Dot, Space or Plugins. Choose **More → Customize sidebar** to add shortcuts. | Open the two-line menu for history. Use **Home**, **Dot** and **More** at the bottom of the screen. |
+| Press **Ctrl / ⌘ + K** to search actions, chat titles and message text. Use **Ctrl / ⌘ + Shift + S** to collapse the sidebar. | Hold a tool in **More** to pin it. Keep up to two extra tabs. Hold a pinned tab to replace or unpin it. |
+| Select **Instant** beside the microphone to adjust response effort. The **Oxygen** menu can restore the separate **Chat** and **Work** tabs. | Tap **Ask anything** to expand the composer and reveal effort, voice and temporary chat controls. |
+
+| Phone home | More tools | Voice call |
+| --- | --- | --- |
+| ![Home](docs/screens/mobile.webp) | ![Tools and search](docs/screens/more.webp) | ![Full-screen voice call](docs/screens/mobile-call.webp) |
 
 ## Talk to Dot
 
-1. Open the HTTPS site in a full browser. Choose **Dot → Call** or the waveform beside the microphone on a new chat. Grant microphone access.
-2. Wait for **Listening**, speak, then pause. The card shows transcription, thinking and playback. Drag its header on desktop. On mobile you can minimize and restore the call.
-3. Open **Call transcript** to follow the conversation. Use **Interrupt** to stop a reply or **Mute** to stop capture. **End Call** releases the microphone. Select the completed call to read it again.
-4. For dictation, tap the microphone in the composer. Confirm to insert the words into your draft, then edit before sending.
+1. Open Oxygen on HTTPS or localhost. Choose the **waveform** to start a voice chat, or select **Dot → Call**. Give your browser microphone access.
+2. Speak when **Listening** appears. After a pause, Oxygen transcribes your speech, streams a reply and plays it aloud. **Settings → Voice** controls language, input and output devices, pause duration and optional interruption by speaking. Headphones help prevent feedback.
+3. Use **Mute** to release microphone input or **Interrupt** to stop a reply. Drag the desktop call card by its header, or minimize and restore it on a phone.
+4. Open **Call transcript** for live text. **End Call** saves a call card in the conversation. Reopen it to read or download the transcript. Switching to another chat ends the call.
 
-If recognition is poor, select a language under **Settings → Voice** and check the input device. The free build uses a small multilingual model. Accuracy varies with language, background noise and recording length. Calls are in-app conversations with the assistant.
+The **microphone** beside the composer is for dictation. Confirm a recording to insert text, check the words, then send it. Calls require a saved chat because they keep a transcript.
 
-| Mobile chat | Full-screen call |
-| --- | --- |
-| ![Mobile chat composer](docs/screens/mobile.webp) | ![Mobile call with Audio, Mute and End Call](docs/screens/mobile-call.webp) |
+![Desktop call card and transcript from a simulated microphone test](docs/screens/transcript.webp)
 
-![Spoken question, answer and live transcript](docs/screens/transcript.webp)
+## Work with messages and files
 
-## Explore the workspace
-
-| Area | What you can do |
-| --- | --- |
-| Chat | Attach documents, search history, use temporary conversations and read answers aloud |
-| Work | Group chats by project, create files, schedule reminders and follow task history |
-| Space | Organize files, edit spreadsheet data and export documents |
-| Dot | Customize the assistant, manage memory, dictate and reopen call transcripts |
-| Coding | Edit local project files, review Git changes and run isolated JavaScript checks |
-| Settings | Adjust voice, appearance, privacy and account security |
-
-![Composer attachment and research tools](docs/screens/tools.webp)
+- **Chat** streams answers and supports stop, retry, editing, prompt versions, read-aloud, feedback, sharing and archiving. Votes stay in your own account.
+- **Temporary chat** ignores saved memories and instructions by default. Choose **Personalized** to use them for the current chat. **Save chat** copies completed text exchanges into history. Attachments and source cards stay out of that copy. External providers apply their own data policies.
+- **Projects** group conversations. The plus menu opens file upload, Space, sketching, research, project selection and scheduled work. **Work history** tracks recent tasks on this device.
+- **Space** organizes uploaded and generated files, including PDFs, Office documents, slides and spreadsheets. **Coding workspace** supports local project files, Git diffs and sandboxed JavaScript checks.
+- **Settings** includes appearance, instructions, memory, voice, usage, storage, privacy and account security. The usage chart counts user messages over seven UTC days.
 
 <details>
-<summary>More screenshots from the local account build</summary>
+<summary>Explore the workspace screenshots</summary>
 
-| Work | Space |
+| Tools | Separate Work layout |
 | --- | --- |
-| ![Work composer](docs/screens/work.webp) | ![File gallery](docs/screens/space.webp) |
-| **Plugins** | **General settings** |
-| ![Plugins](docs/screens/plugins.webp) | ![Settings](docs/screens/settings.webp) |
+| ![Composer tools](docs/screens/tools.webp) | ![Work](docs/screens/work.webp) |
+| **Space** | **Plugins** |
+| ![Space files](docs/screens/space.webp) | ![Plugin directory](docs/screens/plugins.webp) |
+| **Settings** | **Usage** |
+| ![Settings](docs/screens/settings.webp) | ![Activity chart](docs/screens/usage.webp) |
 
-[Voice settings](docs/screens/voice.webp) · [Mobile settings](docs/screens/mobile-settings.webp)
+[Voice settings](docs/screens/voice.webp) · [Mobile settings](docs/screens/mobile-settings.webp) · [Search](docs/screens/search.webp)
 
 </details>
 
 ## Choose a runtime
 
-| Capability | Free web app | Local setup |
-| --- | --- | --- |
-| Chat | SmolLM2 135M, short context | Ollama with Qwen or a configured provider |
-| Voice | Quantized Whisper Tiny and eSpeak NG | Whisper Base and available system voices |
-| Files and accounts | Temporary SQLite | SQLite in your data directory |
-| Browser and vision | No bundled Chromium or vision model | Install Chromium and compatible vision weights |
+| Runtime | Models and storage |
+| --- | --- |
+| [Free demo](https://bot-assistant-umarmukthar03.onrender.com/) | SmolLM2 135M, Whisper Tiny and eSpeak NG. Short context, one inference slot and temporary storage. |
+| Local or Docker Compose | Ollama with Qwen, Whisper Base and local speech output. SQLite is kept on disk. Optional vision weights enable image understanding. |
+| Operator-managed APIs | Configure an OpenAI-compatible endpoint or Gemini through the [model guide](docs/INFERENCE.md). Providers may charge for usage and receive request data. Keep keys out of Git. |
 
-Third-party connections need credentials. Some services have their own fees. See [known limitations](KNOWN_LIMITATIONS.md) before using a workflow with real data. Oxygen is independent of ChatGPT and uses separate accounts.
+Oxygen is an independent project. Small models can give inaccurate answers, mishear speech and struggle with long files. Calls use transcription, text generation and speech synthesis. The interface does not include ChatGPT subscriptions, native real-time audio, video calling or OpenAI cloud workspaces. See [capabilities and limits](docs/KNOWN_LIMITATIONS.md).
 
-## Windows
+## Run locally
 
-[Download the main branch ZIP](https://github.com/UMARMUKTHAR03/bot-assistant/archive/refs/heads/main.zip) or install Git for Windows and run the following in PowerShell to create a Git checkout in an empty destination.
+Clone the repository and open its root directory.
 
-```powershell
-git clone --single-branch --branch main https://github.com/UMARMUKTHAR03/bot-assistant.git "$env:USERPROFILE\Downloads\BOT ASSISTANT"
+```sh
+git clone https://github.com/UMARMUKTHAR03/bot-assistant.git
+cd bot-assistant
 ```
 
-For a clean existing checkout, [Save-Bot-Assistant.cmd](Save-Bot-Assistant.cmd) can switch to main and fast-forward it. The script stops if there are uncommitted changes or unrelated history. Review the script before running it.
+### Docker Compose
 
-Install Python 3.12 and Ollama, start Ollama, and run these PowerShell commands in this directory.
+Install Docker with Compose. Allow enough space for the models and at least 8 GB of RAM for the local CPU setup.
 
-```powershell
-.\setup.ps1
-.\start.ps1 -Accounts
+```sh
+cp .env.example .env
+docker compose config -q
+docker compose up -d --build
+docker compose ps
 ```
 
-Open http://127.0.0.1:8000/ and create an account. Use `.\stop.ps1` to stop this app. Omit `-Accounts` only for the original single-user local database. Keep a backup and matching encryption key before upgrading. Never use the mock database for real accounts.
+Open [localhost on port 3000](http://127.0.0.1:3000/) after the model downloads finish. The database and Ollama models live in named volumes. Use `docker compose down` to stop the stack and retain the volumes.
 
-## Linux
+### Windows
 
-Use Python 3.12. Install Ollama, Chromium, Git, FFmpeg, Tesseract, Pango and Noto fonts. The Dockerfile lists Debian packages.
+Install Python 3.12, Git and [Ollama](https://ollama.com/download/windows). Start Ollama, then run these commands from the repository in PowerShell.
+
+```powershell
+.\scripts\windows\setup.ps1
+.\scripts\windows\start.ps1 -Accounts
+```
+
+Visit [localhost on port 8000](http://127.0.0.1:8000/). Use `.\scripts\windows\stop.ps1` to stop the app. The optional [download helper](scripts/windows/Save-Bot-Assistant.cmd) checks out or fast-forwards a clean copy under Downloads.
+
+### Linux with Python
+
+Use Python 3.12, Ollama, Chromium, Git, FFmpeg, Tesseract, Pango and Noto fonts. See the [Dockerfile](Dockerfile) for Debian packages.
 
 ```sh
 python -m venv .venv
@@ -94,15 +113,27 @@ echo "465707469ff3a37a2b9b8d8f89f2f99de7299dac  models/ggml-base.bin" | sha1sum 
 python app.py --accounts
 ```
 
-Use `python app.py` on loopback for legacy single-user operation. A non-loopback host automatically requires login. Account mode always uses its own directory and never imports the legacy database into the first account.
+Visit [localhost on port 8000](http://127.0.0.1:8000/). Account mode isolates user data under `data/`. Running `python app.py` on loopback opens the separate legacy single-user database.
 
-## Using the app
+## Repository guide
 
-* **New chat** starts a draft. The first completed turn saves a conversation. The temporary chat icon keeps text turns in the tab and excludes saved memory. Use a saved chat for generated files.
-* **Work** combines the composer with projects, files, plugins, history and tasks. Schedule reminders or summaries. Turn on online research before scheduling research or monitoring.
-* **Dot** opens a persistent assistant. Use the profile's Customize tab for the browser. Take over to interact and hand control back before asking for a summary.
-* **Space** stores files. Create Office documents, PDFs, text files and other formats from the Create menu. Open **More → Coding workspace** for isolated local Git repositories, reviewable diffs, syntax checks and sandboxed JavaScript.
-* **Plugins → Skills** manages instructions. See [connector setup](CONNECTORS.md) for scoped provider credentials and [inference](INFERENCE.md) for models.
-* **Account → Settings** includes appearance, voice devices, security, privacy and storage. Microphones require HTTPS or localhost.
+| Path | Contents |
+| --- | --- |
+| [app.py](app.py) | HTTP routes, streamed responses and process entry point |
+| [backend/](backend/) | Accounts, conversations, storage, model adapters, speech, scheduling and files |
+| [web/](web/) | HTML pages and icons, [JavaScript](web/js/) and [styles](web/css/) |
+| [tests/](tests/) | Python unit and integration tests |
+| [scripts/](scripts/) | Browser checks, visual comparison and Windows utilities |
+| [docs/](docs/) | [Architecture](docs/ARCHITECTURE.md), [models](docs/INFERENCE.md), [connectors](docs/CONNECTORS.md), [reference audit](docs/reference/feature-matrix.md) and [deployment](docs/DEPLOYMENT.md) |
 
-See [deployment](DEPLOYMENT.md), [test results](TEST_REPORT.md), [limitations](KNOWN_LIMITATIONS.md) and the [feature matrix](artifacts/feature-matrix.md).
+## Verify a change
+
+```sh
+python -m unittest discover -s tests -v
+for script in web/js/*.js; do node --check "$script" || exit 1; done
+docker compose config -q
+```
+
+See the [test report](docs/TEST_REPORT.md) for live model, browser and microphone checks. Run browser scripts against a disposable local server because they create accounts, messages and files.
+
+[MIT license](LICENSE)

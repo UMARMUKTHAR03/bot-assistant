@@ -36,18 +36,18 @@ for n in np.argsort(changes)[::-1]:
     if changes[n]<.015:break
     if all(abs(t-old)>0.45 for old in events): events.append(t)
 inventory=dict(frames=i,fps=fps,change_times=sorted(events),crop=[0,46,640,290],sample_interval_seconds=.2,screens=[])
-rows="""4|home-1366|New chat, Chat and Work|shell|conversations|conversations|Responsive home with Oxygen branding
+rows="""4|home-1366|New chat, Chat and Work|shell|conversations|conversations|Unified by default, separate Chat and Work tabs available
 20|coding|Coding workspace|space|workspace|code_tasks|Local Git repositories and isolated JS tests
 63|tools|Add photos and files|shell|attachments|attachment_blobs|Image generation requires provider credentials
 100|conversation-menu|Rename, pin, share and archive|chat|conversations|conversations|Export and system share
 130|work|Work|shell|chat|messages|Chat, files and task history, limited automation
-140|temporary|Temporary chat|chat|chat|none|In-tab turns, no generated files
+140|temporary|Temporary chat|chat|chat|none|In-tab until saved explicitly, text only
 160|dot|Dot|call|profile|assistant_profile|Private history excluded
 180|browser|Browser and takeover|browser|browser|in memory|Selected public HTTPS domains in account mode
 210|profile|Activity and profile|profile|profile|assistant_activity|Activity is based on new account data
 225|customize|Customize|profile|profile|assistant_profile|Subset of reference controls
 313|avatar|Character picker|profile|profile|assistant_avatar|Preset and custom image
-340|chat|Messages|chat|chat|messages|Local Qwen responses vary
+340|chat|Messages|chat|chat|messages|Responses vary by provider
 360|space|Space and files|space|workspace|generated_files|Empty until files are added
 380|sheet|Sheets|space|workspace|space_meta|CSV-based editing and XLSX export
 400|plugins|Plugins and skills|profile|settings|assistant_config|Read-only token connections require user authorization
@@ -59,12 +59,12 @@ rows="""4|home-1366|New chat, Chat and Work|shell|conversations|conversations|Re
 610|mobile-call|Voice call|call|chat|messages|Mobile adaptation of desktop reference
 640|transcript|Call transcript|call|calls|messages|Captured on desktop after mobile call
 665|completed|Call ended|call|call-end|call_ends|Interrupted speech stored separately"""
-matrix=['# Reference and feature audit','', 'The reference images stay local. Rows identify representative moments, not exact transition boundaries. The comparisons normalize viewport dimensions and keep live content differences. A captured screen verifies rendering only. See TEST_REPORT.md for interaction tests.', '', '| Time | Feature | Frontend | Endpoint | Storage | Evidence | Scope |','| --- | --- | --- | --- | --- | --- | --- |']
+matrix=['# Reference and feature audit','', 'The reference images stay local. Rows identify representative moments, not exact transition boundaries. The comparisons normalize viewport dimensions and keep live content differences. A captured screen verifies rendering only. See [verification](../TEST_REPORT.md) for interaction tests.', '', '| Time | Feature | Frontend | Endpoint | Storage | Evidence | Scope |','| --- | --- | --- | --- | --- | --- | --- |']
 for line in rows.splitlines():
     t,name,label,component,endpoint,entity,scope=line.split('|')
     ref=refs/f'{int(t)*5:04}.jpg'
     shot=shots/(name+'.png')
-    record=dict(second=int(t),screen=label,reference=str(ref),implementation=str(shot) if shot.exists() else None,component='web/'+component+'.js',scope=scope,confidence='estimated')
+    record=dict(second=int(t),screen=label,reference=str(ref),implementation=str(shot) if shot.exists() else None,component='web/js/'+component+'.js',scope=scope,confidence='estimated')
     if shot.exists():
         left=Image.open(ref).convert('RGB')
         right=Image.open(shot).convert('RGB')
@@ -74,6 +74,6 @@ for line in rows.splitlines():
             joined.save(comparisons/(name+'.jpg'),quality=92)
     inventory["screens"].append(record)
     matrix.append(f'| {int(t)//60}:{int(t)%60:02} | {label} | {component}.js | {"/" if endpoint.startswith("auth") else "/api/"}{endpoint} | {entity} | {shot.name if shot.exists() else "Not captured"} | {scope} |')
-(root/'reference-inventory.json').write_text(json.dumps(inventory,indent=2))
-(root/'feature-matrix.md').write_text('\n'.join(matrix)+'\n')
+(Path('docs/reference')/'reference-inventory.json').write_text(json.dumps(inventory,indent=2))
+(Path('docs/reference')/'feature-matrix.md').write_text('\n'.join(matrix)+'\n')
 print(i,len(events),len(inventory["screens"]))

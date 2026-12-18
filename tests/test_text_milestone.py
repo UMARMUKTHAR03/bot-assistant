@@ -16,8 +16,8 @@ import pypdf
 from PIL import Image
 
 from app import ALLOWED_REACTIONS, HOST, Chat, Handler
-from transcribe import TestTranscriptionAdapter, TranscriptionJobs
-from files_gen import (
+from backend.transcribe import TestTranscriptionAdapter, TranscriptionJobs
+from backend.files_gen import (
     FileGenerationBlocked,
     build_audio_from_text,
     build_docx_from_text,
@@ -26,8 +26,8 @@ from files_gen import (
     convert_pdf_to_images,
     detect_file_action,
 )
-from model import SYSTEM_MESSAGE, relevant_history
-import research
+from backend.model import SYSTEM_MESSAGE, relevant_history
+from backend import research
 
 
 class ConversationRoutingTests(unittest.TestCase):
@@ -54,7 +54,7 @@ class ConversationRoutingTests(unittest.TestCase):
 
 class OnlineResearchMilestoneTests(unittest.TestCase):
     def test_evergreen_question_stays_local_even_when_research_enabled(self):
-        with patch("research.find_sources") as lookup:
+        with patch("backend.research.find_sources") as lookup:
             topic = research.topic_for("Why does the sky look blue? Explain in two simple sentences.")
         self.assertIsNone(topic)
         lookup.assert_not_called()
@@ -87,7 +87,7 @@ class OnlineResearchMilestoneTests(unittest.TestCase):
                 return search_json
             return summary_json
 
-        with patch("research._wiki_json", side_effect=fake_wiki):
+        with patch("backend.research._wiki_json", side_effect=fake_wiki):
             sources = research.search_wikipedia("Vikram 2022 Tamil movie")
         self.assertEqual(len(sources), 1)
         self.assertEqual(sources[0]["url"], "https://en.wikipedia.org/wiki/Vikram_(2022_film)")
@@ -134,7 +134,7 @@ class FileGenerationMilestoneTests(unittest.TestCase):
         self.assertEqual(mp3_mime, "audio/mpeg")
         self.assertGreater(len(mp3_bytes), 128)
 
-        from tts_engine import _local_languages
+        from backend.tts_engine import _local_languages
         if "ta" in _local_languages():
             self.assertGreater(len(build_audio_from_text("தமிழ் வணக்கம். இது சோதனை.")[2]), 44)
             return

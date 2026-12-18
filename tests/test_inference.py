@@ -9,9 +9,9 @@ from unittest.mock import patch
 
 from PIL import Image
 
-from arithmetic import numeric_answer
-from model import HybridRouterAdapter, OllamaAdapter, ReplyCancelled, prepare_prompt, vision_inputs
-from research import find_sources, topic_for
+from backend.arithmetic import numeric_answer
+from backend.model import HybridRouterAdapter, OllamaAdapter, ReplyCancelled, prepare_prompt, vision_inputs
+from backend.research import find_sources, topic_for
 
 
 class InferenceTests(unittest.TestCase):
@@ -64,9 +64,9 @@ class InferenceTests(unittest.TestCase):
         first = {"title": "First", "url": "https://example.org/a", "detail": "A"}
         second = {"title": "Second", "url": "https://example.org/b", "detail": "B"}
         self.assertEqual(topic_for(query), "deep")
-        with patch("research.search_wikipedia", return_value=[first]), \
-             patch("research.search_openalex", return_value=[second]), \
-             patch("research.search_configured_web", return_value=[first]):
+        with patch("backend.research.search_wikipedia", return_value=[first]), \
+             patch("backend.research.search_openalex", return_value=[second]), \
+             patch("backend.research.search_configured_web", return_value=[first]):
             articles = find_sources("deep", query)
         self.assertEqual(articles, [first, second])
         prompt, *_ = prepare_prompt([{"role": "user", "content": query}], articles=articles)

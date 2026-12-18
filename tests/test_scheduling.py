@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 from app import Chat
-from model import MockAdapter
+from backend.model import MockAdapter
 
 
 class TaskTests(unittest.TestCase):

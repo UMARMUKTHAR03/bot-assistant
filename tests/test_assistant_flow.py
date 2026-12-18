@@ -12,9 +12,9 @@ from unittest.mock import patch
 from uuid import uuid4
 
 from app import Chat
-from assistant_state import AssistantUnavailable
-from model import OllamaAdapter, ReplyCancelled
-from research import FEED_HOST, FEEDS, fetch_feed, find_sources, parse_feed, terms, topic_for
+from backend.assistant_state import AssistantUnavailable
+from backend.model import OllamaAdapter, ReplyCancelled
+from backend.research import FEED_HOST, FEEDS, fetch_feed, find_sources, parse_feed, terms, topic_for
 
 
 def feed(*, date=None):
@@ -70,7 +70,7 @@ class AssistantFlowTests(unittest.TestCase):
         self.assertEqual(topic_for("Who won the cricket final?"), "cricket")
         self.assertEqual(len(parse_feed(feed())), 1)
         self.assertEqual(parse_feed(b"<!DOCTYPE rss><rss/>"), [])
-        with patch("research.HTTPSConnection") as transport:
+        with patch("backend.research.HTTPSConnection") as transport:
             connection = transport.return_value
             response = connection.getresponse.return_value
             response.status = 200
@@ -90,7 +90,7 @@ class AssistantFlowTests(unittest.TestCase):
             database = Path(directory) / "disposable.sqlite3"
             adapter = Adapter()
             chat = Chat(database, adapter)
-            with patch("research.fetch_feed", return_value=feed()) as fetch:
+            with patch("backend.research.fetch_feed", return_value=feed()) as fetch:
                 result = chat.turn("What's today's cricket score?")
                 self.assertIn("Enable Online research", result[-1]["content"])
                 self.assertNotIn("sources", result[-1])

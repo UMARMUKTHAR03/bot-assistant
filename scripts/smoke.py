@@ -5,7 +5,7 @@ import os, uuid, shutil
 shots=Path('artifacts/implementation-screenshots')
 shots.mkdir(parents=True,exist_ok=True)
 sizes=[(1920,1080),(1440,900),(1366,768),(1280,720),(1024,768),(768,1024),(430,932),(390,844),(375,812)]
-url=os.getenv('QA_URL','http://127.0.0.1:3011/')
+url=os.getenv('QA_URL','http://127.0.0.1:3012/')
 errors=[]
 with sync_playwright() as pw:
     browser=pw.chromium.launch(executable_path=shutil.which('chromium'),args=['--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream'])
@@ -37,6 +37,8 @@ with sync_playwright() as pw:
     click('#attach')
     snap('tools')
     p.keyboard.press('Escape')
+    click('.sidebar-brand')
+    p.get_by_role('button',name='Show Chat and Work tabs').click()
     click('[data-work-mode=work]')
     snap('work')
     click(".work-bar button:text-is('Tasks')")

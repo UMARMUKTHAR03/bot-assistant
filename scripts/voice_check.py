@@ -20,12 +20,13 @@ def check(browser, url):
     page.fill("[name=name]", "QA")
     page.fill("[name=email]", secrets.token_hex(12) + "@example.invalid")
     page.fill("[name=password]", secrets.token_urlsafe())
-    page.click("form button")
+    page.click("form button[type=submit]")
     page.wait_for_selector("#message:enabled")
     page.wait_for_selector("#mic:enabled")
     page.evaluate("window.prefs.speechLanguage = 'en-US'")
-    page.tap("#voice-shortcut")
+    page.tap("#phone-voice")
     page.wait_for_selector("#call-panel[data-phase=Listening]")
+    assert page.evaluate("activeThreadId === activeCall.threadId && activeThreadId !== 'dot'")
     page.tap("#call-mute")
     assert page.evaluate("activeCall.muted && !activeCall.device")
     page.tap("#call-minimize")
@@ -54,6 +55,10 @@ def check(browser, url):
     transcript = page.locator(".transcript-messages").inner_text()
     print(transcript)
     assert "france" in transcript.lower() and "paris" in transcript.lower()
+    with page.expect_download() as saved:
+        page.click("#transcript-download")
+    contents = Path(saved.value.path()).read_text().lower()
+    assert "france" in contents and "paris" in contents
     page.click("#transcript-close")
     page.click("#mic")
     page.wait_for_selector("#dictation-confirm:enabled")
@@ -63,13 +68,28 @@ def check(browser, url):
     text = page.input_value("#message")
     print("Confirmed draft", text)
     assert "france" in text.lower(), text
+    # Play the same microphone sample over the reply to test automatic interruption.
+    page.click("#new-chat-btn")
+    page.evaluate("Object.assign(window.prefs, {handsFree:true,turnPause:'Short'})")
+    page.click("#voice-shortcut")
+    page.wait_for_selector("#call-panel[data-phase=Speaking]", timeout=60000)
+    assert page.evaluate("!!activeCall?.monitor")
+    page.wait_for_selector("#call-panel[data-phase=Listening]", timeout=5000)
+    assert page.evaluate("activeCall.recording.heardSpeech"), "Playback ended without interruption"
+    assert page.evaluate("!activeCall.monitor && !activeCall.work && !activeSpeechAudio")
+    page.click("#call-mute")
+    assert page.evaluate("!activeCall.monitor && !activeCall.device")
+    page.click("#new-chat-btn")
+    page.wait_for_selector("#call-panel", state="hidden")
+    assert page.evaluate("!activeCall && !handleCallText")
+    print("Voice interruption and microphone cleanup passed")
     assert not errors, errors
 
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
         sample = Path(folder) / "question.wav"
-        raw = subprocess.run([sys.executable, "espeak_worker.py", "en"],
+        raw = subprocess.run([sys.executable, "backend/espeak_worker.py", "en"],
                              input=b"What is the capital of France?", capture_output=True, check=True)
         subprocess.run(["ffmpeg", "-loglevel", "error", "-i", "pipe:0", "-af",
                         "adelay=800,apad=pad_dur=2", "-ar", "16000", str(sample)],
@@ -78,5 +98,5 @@ if __name__ == "__main__":
             "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream",
             "--use-file-for-fake-audio-capture=" + str(sample),
         ])
-        check(browser, os.getenv("QA_URL", "http://127.0.0.1:3011/"))
+        check(browser, os.getenv("QA_URL", "http://127.0.0.1:3012/"))
         browser.close()

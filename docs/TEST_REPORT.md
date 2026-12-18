@@ -1,0 +1,46 @@
+# Verification · 18 December 2026
+
+Tests ran on Linux with Python 3.12.14 and Chromium. Browser checks used disposable local accounts and generated data. The screenshots in the README are from these runs. No user recording, private transcript, model weights or provider keys are included.
+
+| Check | Result |
+| --- | --- |
+| Python suite | 68 tests passed. Includes account isolation, history, temporary-chat privacy, Unicode search, locking, feedback, effort routing, files, browser restrictions, voice and scheduling. |
+| JavaScript and Compose | Node syntax checks for all scripts and Docker Compose configuration validation passed. |
+| Desktop and phone layout | Chromium captured 1920×1080, 1440×900, 1366×768, 1280×720, 1024×768, 768×1024, 430×932, 390×844 and 375×812. No horizontal page overflow on the home screen. |
+| Chat and work | Registration, sign-in after logout, streaming, stopping a reply, PDF creation and download, rename persistence, task creation, classic tabs, the profile, browser controls and settings passed. |
+| Navigation | Long press, pin persistence, tool search, profile, response effort, saving a temporary conversation, vote changes, message-body search, keyboard shortcuts, desktop shortcuts and the usage view passed. |
+| Files | A text upload opened in Space and downloaded byte-for-byte unchanged. |
+| Voice | Browser tests exercised real Whisper Tiny, SmolLM2 135M and eSpeak NG. A generated WAV supplied microphone input. Mute, restore, drag, listening, interruption by speaking, output playback, live and saved transcripts, text download, dictation and releasing the microphone on thread change passed. |
+| Render runtime | The local Render launcher passed its health check and voice test. A verification image built with the same installation steps combined into one layer and a temporary build certificate bundle. This workspace ran out of space copying layers for the exact Dockerfile build and container startup. |
+
+## Reproduce locally
+
+Install Python dependencies, Node.js, FFmpeg, Tesseract, Chromium and the system packages in the Dockerfile. If Chromium is unavailable on PATH, use `python -m playwright install chromium`. See [the README](../README.md) for model setup.
+
+```sh
+python -m unittest discover -s tests -v
+for script in web/js/*.js; do node --check "$script" || exit 1; done
+docker compose config -q
+```
+
+Start a separate server with a working model, transcription and speech output. The browser checks register accounts, write files and schedule jobs. Keep this test data separate from real workspaces.
+
+```sh
+python app.py --accounts --port 3012 --data-dir qa-data
+```
+
+Run the following commands from the repository root in another shell with the same Python environment.
+
+```sh
+export QA_URL=http://127.0.0.1:3012/
+python -m scripts.smoke
+python -m scripts.navigation
+python -m scripts.flows
+python -m scripts.voice_check
+```
+
+The smoke check also needs a functioning sandboxed Chromium install on the server. The free image omits this browser. Screenshots are written under `artifacts/implementation-screenshots/`, which Git ignores.
+
+## Remaining validation
+
+The tests used browser emulation and a synthetic microphone. They cannot measure real phone acoustics, Safari audio permissions, Bluetooth routing or echo cancellation on physical devices. Recognition varied with the audio sample. A longer sample was once transcribed incorrectly. The final single-question check transcribed “What is the capital of France?” and the model replied “The capital of France is Paris.” Tests did not exercise commercial APIs, private connectors, Windows startup, production accounts or sustained load. See [known limitations](KNOWN_LIMITATIONS.md).

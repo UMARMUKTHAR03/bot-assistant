@@ -3,6 +3,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 BOT_HOSTED=1 BOT_DATA=/data POR
 WORKDIR /srv/oxygen
 COPY requirements.txt .
 COPY --chown=10001:10001 *.py ./
+COPY --chown=10001:10001 backend/ backend/
 COPY --chown=10001:10001 web/ web/
 RUN apt-get update && apt-get install -y --no-install-recommends chromium chromium-sandbox git curl ca-certificates ffmpeg tesseract-ocr tesseract-ocr-tam fonts-noto-core fonts-dejavu-core libpangoft2-1.0-0 libgomp1 && rm -rf /var/lib/apt/lists/* \
     && pip install --no-cache-dir -r requirements.txt \

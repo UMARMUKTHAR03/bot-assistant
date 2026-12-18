@@ -15,8 +15,8 @@ import openpyxl
 from PIL import Image, ImageDraw, ImageFont
 from pptx import Presentation
 
-from attachments import AttachmentError, extract_attachment
-from transcribe import TestTranscriptionAdapter, WhisperAdapter
+from backend.attachments import AttachmentError, extract_attachment
+from backend.transcribe import TestTranscriptionAdapter, WhisperAdapter
 
 
 def make_simple_pdf(text: str) -> bytes:
@@ -105,7 +105,7 @@ def make_png_with_text(text: str) -> bytes:
 
 def make_spoken_wav(text: str) -> bytes:
     if os.name != "nt":
-        from files_gen import build_audio_from_text
+        from backend.files_gen import build_audio_from_text
         return build_audio_from_text(text)[2]
     with tempfile.TemporaryDirectory() as tmpdir:
         wav_path = Path(tmpdir) / "speech.wav"

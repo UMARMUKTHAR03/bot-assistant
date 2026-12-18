@@ -3,7 +3,7 @@ import os
 import unittest
 from unittest.mock import patch
 
-from browser_agent import DotBrowserManager, check_public, public_ipv4, validate_http_url
+from backend.browser_agent import DotBrowserManager, check_public, public_ipv4, validate_http_url
 
 
 class BrowserPolicyTests(unittest.TestCase):

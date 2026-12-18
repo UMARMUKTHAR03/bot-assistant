@@ -5,8 +5,8 @@ import tempfile
 import unittest
 import zlib
 
-from assistant_state import AssistantState
-from avatar import SIGNATURE, SIZE, clean_thumbnail
+from backend.assistant_state import AssistantState
+from backend.avatar import SIGNATURE, SIZE, clean_thumbnail
 
 
 def chunk(kind, data):

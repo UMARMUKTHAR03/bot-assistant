@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
     <meta name="color-scheme" content="light dark">
     <meta name="theme-color" content="#000000">
+    <link rel="icon" type="image/svg+xml" href="/favicon.ico">
     <title>Oxygen · Dot</title>
     <link rel="manifest" href="/manifest.webmanifest">
     <link rel="stylesheet" href="/styles.css">
@@ -13,6 +14,7 @@
     <link rel="stylesheet" href="/space.css">
     <link rel="stylesheet" href="/browser.css">
     <link rel="stylesheet" href="/shell.css">
+    <link rel="stylesheet" href="/mobile.css">
     <script src="/account.js" defer></script>
     <script src="/chat.js" defer></script>
     <script src="/mic.js" defer></script>
@@ -22,6 +24,7 @@
     <script src="/space.js" defer></script>
     <script src="/browser.js" defer></script>
     <script src="/shell.js" defer></script>
+    <script src="/mobile.js" defer></script>
 
 </head>
 <body>
@@ -125,6 +128,11 @@
         <symbol id="icon-edit" viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></symbol>
         <symbol id="icon-reply" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
         <symbol id="icon-share" viewBox="0 0 24 24"><path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M16 6l-4-4-4 4m4-4v13"/></symbol>
+        <symbol id="icon-up" viewBox="0 0 24 24"><path d="M7 9v11H4a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1h3l4-6q2-2 3 1v5h5q3 0 2 3l-2 7q-.4 1-2 1H7"/></symbol>
+        <symbol id="icon-down" viewBox="0 0 24 24"><use href="#icon-up" transform="rotate(180 12 12)"/></symbol>
+        <symbol id="icon-images" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="9" cy="9" r="2"/><path d="m3 18 5-5 3 3 5-6 5 6"/></symbol>
+        <symbol id="icon-site" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></symbol>
+        <symbol id="icon-scheduled" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></symbol>
         <symbol id="icon-react" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0"/><circle cx="9" cy="10" r=".8" fill="currentColor"/><circle cx="15" cy="10" r=".8" fill="currentColor"/></symbol>
         <symbol id="icon-download" viewBox="0 0 24 24"><path d="M12 4v11m-5-4 5 5 5-5M5 20h14"/></symbol>
         <symbol id="icon-chevron-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
@@ -380,6 +388,7 @@
                             <button type="button" data-suggest="Generate an image of a futuristic ocean sunrise poster.">Create a visual</button>
                         </div>
                     </form>
+                    <p class="accuracy-note">Oxygen can make mistakes. Check important information.</p>
                 </div>
             </section>
 
@@ -551,6 +560,7 @@
                             <h2 id="transcript-title">Call transcript</h2>
                         </span>
                         <div class="side-pane-actions">
+                            <button id="transcript-download" class="icon-btn" type="button" title="Download transcript" aria-label="Download transcript" hidden><svg class="ui-icon" aria-hidden="true"><use href="#icon-download"/></svg></button>
                             <button id="transcript-expand" class="icon-btn" type="button" aria-label="Expand transcript"><svg class="ui-icon" aria-hidden="true"><use href="#icon-expand"/></svg></button>
                             <button id="transcript-close" class="icon-btn" type="button" aria-label="Close transcript"><svg class="ui-icon" aria-hidden="true"><use href="#icon-close"/></svg></button>
                         </div>

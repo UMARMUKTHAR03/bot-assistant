@@ -13,7 +13,7 @@ from unittest.mock import patch
 from uuid import uuid4
 
 from app import Chat
-from model import ModelError, OllamaAdapter, VoiceTurnCancelled
+from backend.model import ModelError, OllamaAdapter, VoiceTurnCancelled
 
 
 class Adapter:
@@ -147,7 +147,7 @@ class VoiceModelTests(unittest.TestCase):
                 raise AssertionError("The cancelled Ollama socket stayed open.")
             raise ConnectionError
 
-        with patch("model.HTTPConnection") as connection, ThreadPoolExecutor(max_workers=1) as worker:
+        with patch("backend.model.HTTPConnection") as connection, ThreadPoolExecutor(max_workers=1) as worker:
             connection.return_value.getresponse.side_effect = wait_for_response
             connection.return_value.sock.shutdown.side_effect = lambda _: closed.set()
             future = worker.submit(
