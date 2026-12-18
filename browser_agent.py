@@ -168,7 +168,10 @@ class DotBrowserManager:
                 if self.hosted:
                     args = ["--proxy-server=127.0.0.1:0", "--proxy-bypass-list=<-loopback>",
                             "--host-resolver-rules=MAP * ~NOTFOUND", "--disable-quic"]
-                browser = pw.chromium.launch(headless=True, executable_path=shutil.which("chromium"),
+                # Prefer the browser matched to Playwright over system snap wrappers.
+                bundled = pw.chromium.executable_path
+                executable = bundled if os.path.isfile(bundled) else shutil.which("chromium")
+                browser = pw.chromium.launch(headless=True, executable_path=executable,
                                              chromium_sandbox=self.hosted, args=args)
                 context = browser.new_context(viewport=VIEWPORT, java_script_enabled=not self.hosted,
                                               service_workers="block", accept_downloads=False)

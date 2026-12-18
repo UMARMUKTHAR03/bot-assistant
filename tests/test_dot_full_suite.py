@@ -155,7 +155,7 @@ class DotFullBackendTests(unittest.TestCase):
     def test_live_dot_browser_navigation_screenshot_and_takeover(self):
         target = f"http://{HOST}:{self.port}/manifest.webmanifest"
         st, _, raw = self._post("/api/browser", {"action": "navigate", "url": target})
-        self.assertEqual(st, 200)
+        self.assertEqual(st, 200, raw[:300])
         status = json.loads(raw)
         self.assertTrue(status["active"])
 
