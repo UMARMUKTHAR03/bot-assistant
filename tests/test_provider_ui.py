@@ -59,7 +59,12 @@ class ConnectionFlow(unittest.TestCase):
             dialog.get_by_text("Disconnect",exact=True).click()
             expect(dialog).to_have_count(0)
             self.assertFalse(self.accounts.providers.entries)
-            page.goto(self.origin+"/?thread=dot")
+            page.goto(self.origin+"/?view=new")
+            page.wait_for_selector("#message:enabled")
+            page.click("#dot-mode-btn")
+            page.wait_for_selector("#dot-intro")
+            self.assertTrue(page.url.endswith("/?thread=dot"), page.url)
+            page.reload()
             page.wait_for_selector("#dot-intro")
             for width,height in [(320,568),(375,812),(640,360),(768,1024),(844,390),(1024,768),(1440,900)]:
                 page.set_viewport_size({"width":width,"height":height})

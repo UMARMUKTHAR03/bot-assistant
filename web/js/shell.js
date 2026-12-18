@@ -771,7 +771,9 @@
     window.addEventListener("prefchange", syncShell);
     window.addEventListener("threadchange", () => {
         const url = new URL(location.href);
-        if (!["__temp__","__draft__","dot"].includes(activeThreadId)) url.searchParams.set("thread",activeThreadId);
+        // Launch shortcuts are one-shot. Preserve the actual conversation on refresh.
+        url.searchParams.delete("view");
+        if (!["__temp__","__draft__"].includes(activeThreadId)) url.searchParams.set("thread",activeThreadId);
         else url.searchParams.delete("thread");
         history.replaceState(null, "", url);
     });
