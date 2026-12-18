@@ -32,6 +32,8 @@ class BrowserPolicyTests(unittest.TestCase):
         other = DotBrowserManager()
         self.addCleanup(browser.close)
         browser.set_control("user")
+        self.assertFalse(browser.status()["active"])
+        self.assertEqual(browser.status()["control"], "user")
         self.assertEqual(other.status()["control"], "dot")
         self.assertFalse(other.status()["active"])
         with self.assertRaisesRegex(ValueError, "Return control"):
@@ -43,6 +45,9 @@ class BrowserPolicyTests(unittest.TestCase):
         for action in ("click", "type", "key", "scroll", "back", "forward", "reload"):
             with self.subTest(action=action), self.assertRaisesRegex(ValueError, "Take over"):
                 browser.interact(action, {})
+        self.assertIsNone(browser._thread)
+        browser.set_control("user")
         browser.close()
+        self.assertEqual(browser.status()["control"], "dot")
         self.assertFalse(browser.status()["active"])
         self.assertEqual(browser.cached_screenshot(), b"")

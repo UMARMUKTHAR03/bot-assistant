@@ -62,6 +62,14 @@ Third-party connections need credentials. Some services have their own fees. See
 
 ## Windows
 
+[Download the main branch ZIP](https://github.com/UMARMUKTHAR03/bot-assistant/archive/refs/heads/main.zip) or install Git for Windows and run the following in PowerShell to create a Git checkout in an empty destination.
+
+```powershell
+git clone --single-branch --branch main https://github.com/UMARMUKTHAR03/bot-assistant.git "$env:USERPROFILE\Downloads\BOT ASSISTANT"
+```
+
+For a clean existing checkout, [Save-Bot-Assistant.cmd](Save-Bot-Assistant.cmd) can switch to main and fast-forward it. The script stops if there are uncommitted changes or unrelated history. Review the script before running it.
+
 Install Python 3.12 and Ollama, start Ollama, and run these PowerShell commands in this directory.
 
 ```powershell

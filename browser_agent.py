@@ -227,6 +227,10 @@ class DotBrowserManager:
         if self.hosted:
             check_public(target)
 
+        # Reject invalid ownership without paying Chromium startup cost.
+        # Recheck in the worker in case control changed while queued.
+        self._require(actor)
+
         def go(page):
             self._require(actor)
             self._last_jpeg = b""
@@ -252,12 +256,19 @@ class DotBrowserManager:
         if control not in ("dot", "user"):
             raise ValueError("Control must be 'dot' or 'user'.")
 
+        with self._lock:
+            if self._thread is None:
+                self._control = control
+                return self.status()
+
         def transfer(page):
             self._control = control
             return self.status()
         return self._submit(transfer)
 
     def interact(self, action, payload):
+        self._require("user")
+
         def act(page):
             self._require("user")
             if action == "click":
@@ -285,6 +296,8 @@ class DotBrowserManager:
         return self._submit(act)
 
     def read_text(self, limit=3000, *, actor=None):
+        if actor:
+            self._require(actor)
         if not self._active:
             return ""
 
@@ -313,5 +326,7 @@ class DotBrowserManager:
             thread = self._thread
             if thread:
                 self._tasks.put(None)
+            else:
+                self._reset()
         if thread:
             thread.join(timeout=5)
