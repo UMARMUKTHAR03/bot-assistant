@@ -94,7 +94,8 @@ if __name__ == "__main__":
         subprocess.run(["ffmpeg", "-loglevel", "error", "-i", "pipe:0", "-af",
                         "adelay=800,apad=pad_dur=2", "-ar", "16000", str(sample)],
                        input=raw.stdout, check=True)
-        browser = pw.chromium.launch(executable_path=shutil.which("chromium"), args=[
+        executable = None if Path(pw.chromium.executable_path).is_file() else shutil.which("chromium")
+        browser = pw.chromium.launch(executable_path=executable, args=[
             "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream",
             "--use-file-for-fake-audio-capture=" + str(sample),
         ])

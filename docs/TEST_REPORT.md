@@ -13,6 +13,10 @@ Tests ran on Linux with Python 3.12.14 and Chromium. Browser checks used disposa
 | Voice | Browser tests exercised real Whisper Tiny, SmolLM2 135M and eSpeak NG. A generated WAV supplied microphone input. Mute, restore, drag, listening, interruption by speaking, output playback, live and saved transcripts, text download, dictation and releasing the microphone on thread change passed. |
 | Render runtime | The local Render launcher passed its health check and voice test. A verification image built with the same installation steps combined into one layer and a temporary build certificate bundle. This workspace ran out of space copying layers for the exact Dockerfile build and container startup. |
 
+## Continuous verification
+
+[GitHub Actions](https://github.com/UMARMUKTHAR03/bot-assistant/actions/workflows/verify.yml) runs the Python, JS and Compose checks and a separate production-image job. The latter builds the unmodified `Dockerfile.render`, starts it on loopback with disposable storage, then runs the navigation and voice checks against that container. It does not connect to a production account or deploy the site. See each run for the results at that commit.
+
 ## Reproduce locally
 
 Install Python dependencies, Node.js, FFmpeg, Tesseract, Chromium and the system packages in the Dockerfile. If Chromium is unavailable on PATH, use `python -m playwright install chromium`. See [the README](../README.md) for model setup.

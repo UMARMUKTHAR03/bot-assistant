@@ -108,7 +108,8 @@ def check(browser):
 
 if __name__ == "__main__":
     with sync_playwright() as playwright:
-        chromium = playwright.chromium.launch(executable_path=shutil.which("chromium"))
+        executable = None if Path(playwright.chromium.executable_path).is_file() else shutil.which("chromium")
+        chromium = playwright.chromium.launch(executable_path=executable)
         try:
             check(chromium)
         finally:

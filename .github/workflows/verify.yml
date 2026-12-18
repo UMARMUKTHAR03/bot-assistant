@@ -17,3 +17,42 @@ jobs:
       - run: python -m unittest discover -s tests -v
       - run: for script in web/js/*.js; do node --check "$script"; done
       - run: docker compose config -q
+
+  render-image:
+    name: Render image and browser flows
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      QA_URL: http://127.0.0.1:3012/
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build the production image
+        run: docker build --file Dockerfile.render --tag oxygen:check .
+      - name: Start an isolated account server
+        run: |
+          docker run --detach --name oxygen-qa \
+            --publish 127.0.0.1:3012:3012 --env PORT=3012 \
+            --env BOT_ORIGIN=http://127.0.0.1:3012 oxygen:check
+          curl --fail --silent --show-error --retry 25 --retry-delay 2 --retry-all-errors \
+            --max-time 5 "${QA_URL}api/health"
+      - name: Prepare the browser and test microphone
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          python -m pip install playwright espeakng-loader==0.2.4
+          python -m playwright install --with-deps chromium
+      - name: Check phone navigation, history and temporary chats
+        run: python -m scripts.navigation
+      - name: Check calls, dictation, audio interruption and transcripts
+        run: python -m scripts.voice_check
+      - name: Show startup diagnostics on failure
+        if: failure()
+        run: docker logs --tail 60 oxygen-qa
+      - name: Remove the disposable server
+        if: always()
+        run: docker rm --force oxygen-qa || true
