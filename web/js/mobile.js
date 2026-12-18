@@ -52,6 +52,7 @@
         Sheets:["space","#19ad6b",()=>openSpaceView("Sheets")],
         Voice:["voice","#427ee5",()=>showPreferences("voice")],
         Search:["search","#8b65e1",()=>window.searchChats()],
+        Skydive:["skydive","#3389eb",()=>window.openSkydive()],
         "Model & API":["gear","#14a885",()=>window.openProvider()],
         Install:["sidebar","#5778f2",()=>window.openInstall()]
     };

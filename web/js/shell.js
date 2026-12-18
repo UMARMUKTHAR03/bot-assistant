@@ -488,6 +488,7 @@
     attachmentMenu.replaceChildren();
     tool("Add photos & files", "Upload from computer", "plus", null, attachFiles);
     attachFiles.append(make("kbd",modifier + "+U"));
+    tool("Skydive", "Get help with your screen", "skydive", () => window.openSkydive());
     tool("Add Space files", "Browse and search your files", "space", pick);
     tool("Create image", "Visualize anything", "edit", null, createImage);
     tool("Add browser tabs", "Capture a tab or window", "sidebar", async () => {
@@ -811,6 +812,7 @@
             });
             actions.append(readBtn);
         }
+        actions.append(makeActionButton("#icon-envelope", "Draft email", () => window.emailDraft(text)));
         const user = visibleMessages[index-1];
         if (index === visibleMessages.length - 1 && user?.role === "user" && user.id) {
             actions.append(makeActionButton("#icon-regen","Regenerate", () => {

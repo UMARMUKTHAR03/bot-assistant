@@ -77,6 +77,9 @@ function transcriptLine({role, content, createdAt, sources = []}) {
     const li = document.createElement("li");
     li.className = role;
     li.textContent = content;
+    if (role === "user" && window.isReminder?.(content)) {
+        li.append(prefButton("Review reminder", () => window.scheduleDot(content), "dot-review"));
+    }
     for (const source of sources) {
         if (!isSafeUrl(source.url)) continue;
         const link = document.createElement("a");
@@ -267,6 +270,7 @@ function updateCallTime(call) {
 }
 
 function minimizeCall() {
+    window.stopCallVideo?.();
     activeCall.minimized = true;
     syncCallSurface();
     callRestore.focus();
@@ -743,6 +747,7 @@ async function completeCallRecording(call, automatic = false) {
                 timing.modelCompleteMs = event.modelCompleteMs ?? timing.modelCompleteMs;
                 showCallTiming(timing);
             }
+            if (event.viewing && current()) showCall(call,"Looking…");
             if (event.searching && current()) showCall(call,"Searching");
             if (event.sources) sources = event.sources;
             if (event.fragment && current()) {
@@ -881,6 +886,7 @@ function endCall(restoreFocus = true, record = true) {
         return;
     }
     call.phase = "Ending";
+    window.stopCallVideo?.();
     stopVoiceMonitor(call);
     caption.textContent = "";
     activeCall = null;
@@ -920,6 +926,7 @@ function endCall(restoreFocus = true, record = true) {
 }
 
 callOpen.addEventListener("click", async () => {
+    window.closeSkydive?.();
     if (!activeCall) {
         if (assistantPaused) {
             showTurnStatus("The assistant is paused. Choose Resume in Assistant actions.", true);

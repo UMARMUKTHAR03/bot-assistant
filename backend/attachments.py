@@ -1,6 +1,8 @@
 """Local, private attachment validation and text extraction."""
 
 import io
+from email import policy
+from email.parser import BytesParser
 import shutil
 import zipfile
 import json
@@ -28,7 +30,7 @@ MAX_TOTAL_ATTACHMENT_BYTES = 48 * 1024
 
 TEXT_EXTENSIONS = {
     ".py", ".js", ".ts", ".jsx", ".tsx", ".css", ".sql", ".go", ".rs", ".java", ".c", ".cpp", ".h", ".sh",
-    ".txt", ".md", ".markdown", ".csv", ".tsv", ".json", ".log", ".yaml", ".yml", ".xml", ".html", ".htm",
+    ".eml", ".txt", ".md", ".markdown", ".csv", ".tsv", ".json", ".log", ".yaml", ".yml", ".xml", ".html", ".htm",
 }
 DOC_EXTENSIONS = {".pdf", ".docx", ".xlsx", ".pptx"}
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif"}
@@ -230,7 +232,28 @@ def _transcribe_wav_file(wav_path, transcriber_adapter):
         raise AttachmentError(str(exc)) from exc
 
 
+def _email_text(name, raw):
+    if len(raw) > 2 * 1024 * 1024:
+        raise AttachmentError("Choose an email smaller than 2 MB.")
+    try:
+        mail = BytesParser(policy=policy.default).parsebytes(raw)
+        body = mail.get_body(preferencelist=("plain", "html"))
+        if body is None or body.get_filename() or body.is_attachment():
+            raise AttachmentError("Choose an email with a readable message body.")
+        content = body.get_content()
+        if body.get_content_type() == "text/html":
+            content = _extract_text_file(name, content.encode("utf-8"), ".html")
+        headers = "\n".join(f"{key}: {mail[key]}" for key in ("From","To","Date","Subject") if mail[key])
+        return _extract_text_file(name, (headers + "\n\n" + content).encode("utf-8"), ".txt")
+    except AttachmentError:
+        raise
+    except (ValueError, LookupError, TypeError, RecursionError, AttributeError) as exc:
+        raise AttachmentError("This email could not be read.") from exc
+
+
 def _extract_text_file(name, raw, suffix):
+    if suffix == ".eml":
+        return _email_text(name, raw)
     try:
         text = raw.decode("utf-8")
     except UnicodeDecodeError as exc:

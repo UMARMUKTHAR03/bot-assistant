@@ -4,7 +4,7 @@ Tests ran on Linux with Python 3.12.14 and Chromium. Browser checks used disposa
 
 | Check | Result |
 | --- | --- |
-| Python suite | 79 tests passed. Includes account isolation, history, temporary-chat privacy, Unicode search, locking, feedback, effort routing, files, browser restrictions, voice and scheduling. |
+| Python suite | 88 tests passed. Includes account isolation, history, temporary-chat privacy, Unicode search, locking, feedback, effort routing, files, browser restrictions, voice and scheduling. |
 | Personal models | Simulated OpenAI and Gemini responses verified model discovery, key isolation, disconnect, search citations, missing evidence, speech routing and a full browser connection flow. No paid API calls were made. |
 | Current information | Live public checks returned Chennai weather, a dated USD/INR reference rate, BBC news and Wikipedia results. Automated fixtures reject stale weather and mismatched currencies. |
 | Installed layout | Chromium checked the manifest, icons, service worker control and Dot entry at widths from 320 to 1440 pixels, including landscape and reduced motion. These checks do not install native binaries. |
@@ -14,12 +14,15 @@ Tests ran on Linux with Python 3.12.14 and Chromium. Browser checks used disposa
 | Chat and work | Registration, sign-in after logout, streaming, stopping a reply, PDF creation and download, rename persistence, task creation, classic tabs, the profile, browser controls and settings passed. |
 | Navigation | Long press, pin persistence, tool search, profile, response effort, saving a temporary conversation, vote changes, message-body search, keyboard shortcuts, desktop shortcuts and the usage view passed. |
 | Files | A text upload opened in Space and downloaded byte-for-byte unchanged. |
+| Skydive | Verified local navigation, image recognition, pin rendering, zoom, double Escape and synthetic camera release on stop, minimize and hang-up. Mock provider events covered OpenAI frame input, Gemini visual voice responses, image metadata removal and frame exclusion from SQLite. |
+| Dot | Reviewed and dismissed a proposed reminder, created a daily task, then checked recurrence in a downloaded calendar event. Downloaded a UTF-8 email draft, decoded its subject and checked its body. |
+| Desktop helper | Synthetic screenshots exercised Tesseract label recognition, scaling, invalid coordinates and stale-region rejection. No real desktop input was sent. |
 | Voice | Browser tests exercised real Whisper Tiny, SmolLM2 135M and eSpeak NG. A generated WAV supplied microphone input. Caption toggle, mute, restore, drag, listening, interruption by speaking, output playback, live and saved transcripts, text download, dictation and releasing the microphone on thread change passed. |
 | Render runtime | The [production-image job](https://github.com/UMARMUKTHAR03/bot-assistant/actions/workflows/verify.yml) builds and starts the Render image for each push. The local Render launcher also passed health and voice checks. The local Docker driver ran out of disk space while copying layers. |
 
 ## Continuous verification
 
-[GitHub Actions](https://github.com/UMARMUKTHAR03/bot-assistant/actions/workflows/verify.yml) runs the Python, JS and Compose checks and a separate production-image job. The latter builds the unmodified `Dockerfile.render`, starts it on loopback with disposable storage, then runs the navigation and voice checks against that container. It does not connect to a production account or deploy the site. See each run for the results at that commit.
+[GitHub Actions](https://github.com/UMARMUKTHAR03/bot-assistant/actions/workflows/verify.yml) runs the Python, JS and Compose checks and a separate production-image job. The latter builds the unmodified `Dockerfile.render`, starts it on loopback with disposable storage, then runs navigation, Skydive, Dot and voice checks against that container. It does not connect to a production account or deploy the site. See each run for the results at that commit.
 
 ## Reproduce locally
 
@@ -44,6 +47,7 @@ export QA_URL=http://127.0.0.1:3012/
 python -m scripts.smoke
 python -m scripts.navigation
 python -m scripts.flows
+python -m scripts.skydive_check
 python -m scripts.voice_check
 ```
 

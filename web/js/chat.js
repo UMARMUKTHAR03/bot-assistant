@@ -713,10 +713,11 @@ function interruptTextSends(clear = false) {
 
 function sendVoiceReply(message, voice, signal, current, onProgress) {
     return queueReply(async (generation) => {
+        if (!current() || activeCall?.id !== voice.session || signal.aborted) return;
         const response = await fetch("/api/chat", {
             method: "POST",
             headers: { ...window.providerHeaders(), "Content-Type": "application/json" },
-            body: JSON.stringify({ message, voice, threadId: activeCall?.threadId || activeThreadId }),
+            body: JSON.stringify({ message, voice, frame:window.callFrame?.(), threadId: activeCall?.threadId || activeThreadId }),
             signal,
         });
         if (!response.ok) {
@@ -1830,6 +1831,7 @@ form.addEventListener("submit", async (event) => {
         showTurnStatus("The assistant is paused. Choose Resume in Assistant actions.", true);
         return;
     }
+    if (activeThreadId === "dot" && !files.length && !activeReplyQuote && window.offerDotTask?.(rawMessage)) return;
     const generation = assistantGeneration;
     input.readOnly = true;
     readingFiles = true;

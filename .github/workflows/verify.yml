@@ -48,6 +48,8 @@ jobs:
           python -m playwright install --with-deps chromium
       - name: Check phone navigation, history and temporary chats
         run: python -m scripts.navigation
+      - name: Check Skydive, camera permissions, Dot tasks and exports
+        run: python -m scripts.skydive_check
       - name: Check calls, dictation, audio interruption and transcripts
         run: python -m scripts.voice_check
       - name: Show startup diagnostics on failure

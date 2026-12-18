@@ -19,7 +19,7 @@ These are Oxygen measurements from Chromium at default zoom with a fresh account
 
 | CSS viewport | Navigation | Empty composer | Other controls |
 | --- | --- | --- | --- |
-| 1440 × 900 | 279 px sidebar | 691 × 47 | Model 62 × 31, floating call panel 256 × 126 before captions |
+| 1440 × 900 | 279 px sidebar | 691 × 47 | Model 62 × 31, floating call panel up to 19rem wide before video |
 | 1024 × 768 | 256 px sidebar | 704 × 55 | Model 72 × 35 |
 | 768 × 1024 | 256 px sidebar | 451 × 55 | Collapse the rail for writing space |
 | 430 × 932 | 62 px tab bar | 398 × 51 | Menu and waveform 44 × 44 |
@@ -27,6 +27,12 @@ These are Oxygen measurements from Chromium at default zoom with a fresh account
 | 320 × 568 | 62 px tab bar | 288 × 51 | Call, captions and transcript 44 × 44 each |
 
 At 42rem and below the workspace uses phone controls. To enlarge the browser view, use Ctrl or ⌘ with +, − or 0, or pinch to zoom where supported. The app does not cap zoom. The composer follows the visual viewport when the keyboard opens. Use the OS reduced-motion preference or Settings → Appearance. In the focused workspace use Ctrl/⌘ + K to search, Shift + Ctrl/⌘ + S to toggle the sidebar, Shift + Ctrl/⌘ + O for a new chat and Ctrl/⌘ + U for files. OS and browser shortcuts can take priority.
+
+## Screen assistance
+
+[Skydive on Mac](https://help.openai.com/en/articles/20001745) is a permissioned desktop feature in the reference product. Oxygen provides [screen guidance](SKYDIVE.md) in its web and installed layouts. Use the sidebar shortcut or **Ctrl + Space** on desktop and **More → Skydive** on a phone. Browser support determines which screens and cameras can be shared. A screen capture in a mobile browser may require a screenshot first. **Enlarge** and **Actual size** help on narrow displays.
+
+The separate desktop helper uses the primary display. It does not register global shortcuts. The site cannot instruct the desktop helper to click. For calendar reminders, export an event on any platform with an iCalendar reader. An email draft can use the native contact picker when the browser exposes it. App-specific services such as Apple Watch pairing, iOS Home and system alarm access have no Oxygen equivalent.
 
 ## Sign-in, Dot and calls
 

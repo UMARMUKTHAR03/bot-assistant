@@ -7,6 +7,10 @@
         document.querySelector("#research-indicator").hidden = api ? api.search === "off" : !profile?.onlineResearch;
     };
     window.setPersonalProvider = value => {
+        if (window.personalProvider?.revision !== value?.revision) {
+            window.closeSkydive?.();
+            window.stopCallVideo?.();
+        }
         window.personalProvider = value || null;
         window.syncSearch();
     };

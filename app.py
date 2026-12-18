@@ -22,7 +22,7 @@ from time import perf_counter
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 from uuid import uuid4
 
-from backend import conversations, providers
+from backend import conversations, providers, screen_guide
 from backend.assistant_state import AssistantState, AssistantUnavailable, call_uuid, record_activity
 from backend.attachments import (
     IMAGE_EXTENSIONS, AttachmentError, MAX_ATTACHMENTS, MAX_TOTAL_ATTACHMENT_BYTES,
@@ -66,8 +66,8 @@ STATIC_ROUTES = {
 # Keep public URLs stable. Only serve these bundled scripts and styles.
 for folder, assets in {
     "js": ("account", "chat", "mic", "mic-capture", "call", "profile", "memory",
-           "space", "browser", "shell", "login", "runner", "mobile", "providers", "platform"),
-    "css": ("styles", "profile", "voice", "space", "browser", "shell", "login", "mobile", "platform"),
+           "space", "browser", "shell", "login", "runner", "mobile", "providers", "platform", "vision", "skydive", "dot"),
+    "css": ("styles", "profile", "voice", "space", "browser", "shell", "login", "mobile", "platform", "skydive"),
 }.items():
     for asset in assets:
         filename = f"{asset}.{folder}"
@@ -498,7 +498,7 @@ class Chat:
 
     def turn(self, content, attachments=(), *, voice=(None, None), progress=None, disconnected=None,
              request_id=None, generation=None, timing=None, reuse_attachments_from=None,
-             edit_message_id=None, thread_id="dot", resolved_thread=None, temporary_context=None, personalized=False, personal=None):
+             edit_message_id=None, thread_id="dot", resolved_thread=None, temporary_context=None, personalized=False, personal=None, visual_frame=None):
         attachments = list(attachments)
         is_draft = (thread_id == "__draft__")
         thread_id = "dot" if not thread_id else str(thread_id)[:64]
@@ -523,7 +523,8 @@ class Chat:
             ).fetchone()):
                 raise VoiceTurnCancelled
 
-        topic = None if (voice_session is None and detect_file_action(content)) else topic_for(content)
+        reminder = voice_session and re.match(r"^(?:hey (?:dot|oxygen)[, ]+)?(?:please )?remind me\b", content, re.I)
+        topic = None if reminder or visual_frame or (voice_session is None and detect_file_action(content)) else topic_for(content)
         # Personal web tools have their own, explicit per-session consent.
         personal_search = bool(personal and personal.search != "off" and
                                (topic or personal.search == "always"))
@@ -621,6 +622,17 @@ class Chat:
                 finally:
                     if timing is not None:
                         timing["model"] = (perf_counter() - model_started) * 1000
+            elif reminder:
+                answer = "Open the call transcript and choose Review reminder to confirm the time. Nothing is scheduled yet."
+            elif visual_frame:
+                if progress:
+                    progress({"viewing": True})
+                try:
+                    guide = screen_guide.inspect_frame(visual_frame, content, personal=personal, database=self.database,
+                                                       voice=True, context=context, cancelled=cancelled, instructions=instructions)
+                except ValueError as exc:
+                    raise AssistantUnavailable("Unable to read this frame. Stop sharing and try again.") from exc
+                answer = guide["answer"]
             elif (topic in ("weather", "currency") and articles and
                   articles[0].get("publisher") in ("Open-Meteo", "Frankfurter · ECB")):
                 answer = articles[0]["detail"]
@@ -993,6 +1005,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self._is_local():
             return
+        if self.path == "/api/skydive":
+            return screen_guide.handle(self)
         if self.path == "/api/provider":
             return self._provider_change()
         if self.path == "/api/workspace":
@@ -1058,7 +1072,7 @@ class Handler(BaseHTTPRequestHandler):
             size = int(self.headers.get("Content-Length", "0"))
         except ValueError:
             size = 0
-        if size > MAX_REQUEST_BYTES:
+        if size > MAX_REQUEST_BYTES + screen_guide.MAX_FRAME:
             self._json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": "The request is too large."})
             return
         try:
@@ -1067,6 +1081,10 @@ class Handler(BaseHTTPRequestHandler):
             payload = json.loads(self.rfile.read(size))
             if not isinstance(payload, dict) or not isinstance(payload.get("message"), str):
                 raise ValueError
+            if size > MAX_REQUEST_BYTES and not (
+                    "voice" in payload and isinstance(payload.get("frame"), str) and
+                    size - len(payload["frame"]) <= MAX_REQUEST_BYTES):
+                return self._json(413, {"error":"The request is too large."})
             message = payload["message"].strip()
             message.encode("utf-8")
         except (AttributeError, RecursionError, ValueError):
@@ -1095,7 +1113,10 @@ class Handler(BaseHTTPRequestHandler):
             self._json(HTTPStatus.BAD_REQUEST, {"error": f"Use at most {MAX_MESSAGE_LENGTH:,} characters."})
             return
         if voice[0] is not None:
-            self._voice_reply(message, voice, thread_id=thread_id)
+            frame = payload.get("frame")
+            if frame is not None and (not isinstance(frame,str) or not 64 <= len(frame) <= screen_guide.MAX_FRAME):
+                return self._json(400, {"error":"Invalid visual input."})
+            self._voice_reply(message, voice, thread_id=thread_id, frame=frame)
             return
 
         request_id = None
@@ -1210,7 +1231,7 @@ class Handler(BaseHTTPRequestHandler):
             self.log_message("Text send %s finished in %.0f ms (queue %.0f ms, model %.0f ms)", label,
                              (perf_counter() - started) * 1000, timing.get("queue", 0), timing.get("model", 0))
 
-    def _voice_reply(self, message, voice, *, thread_id="dot"):
+    def _voice_reply(self, message, voice, *, thread_id="dot", frame=None):
         def send(event):
             self.wfile.write((json.dumps(event) + "\n").encode("utf-8"))
 
@@ -1225,7 +1246,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 result = self.chat.turn(
                     message, voice=voice, progress=send, disconnected=self._client_disconnected, thread_id=thread_id,
-                    personal=self.personal
+                    personal=self.personal, visual_frame=frame
                 )
             except VoiceTurnCancelled:
                 return

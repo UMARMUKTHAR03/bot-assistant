@@ -1,0 +1,515 @@
+// Skydive can run only the reviewed, first-party actions below. Model output is display-only.
+(() => {
+    const { VisualSource, icon } = window.oxygenVisual;
+    const $ = (s) => document.querySelector(s);
+    const node = prefNode;
+    const button = (title, glyph, cb) => {
+        const b = prefButton("", cb);
+        b.title = title;
+        b.setAttribute("aria-label", title);
+        if (glyph.startsWith(":")) b.textContent = glyph.slice(1);
+        else b.append(icon(glyph));
+        return b;
+    };
+    const host = node("section");
+    host.id = "skydive";
+    host.setAttribute("aria-label", "Skydive");
+    host.hidden = true;
+    const header = node("header");
+    const brand = node("strong", "Skydive");
+    brand.prepend(icon("skydive"));
+    const minimize = button("Minimize Skydive", ":−", () => collapse(!host.classList.contains("mini")));
+    const stop = prefButton(
+        "Stop",
+        () => reset("Stopped. Screen, camera and microphone are off."),
+        "sky-stop",
+    );
+    header.append(
+        brand,
+        button("Skydive settings", "gear", settings),
+        stop,
+        minimize,
+        button("Close Skydive", "close", close),
+    );
+    const body = node("div", null, "sky-body");
+    const tabs = node("div", null, "sky-tabs");
+    const ask = prefButton("Show me", () => mode(false));
+    const act = prefButton("Do it", () => mode(true));
+    tabs.append(ask, act);
+    const choices = node("div", null, "sky-sources");
+    const upload = node("input");
+    upload.type = "file";
+    upload.hidden = true;
+    upload.accept = "image/png,image/jpeg,image/webp,video/mp4,video/webm,video/quicktime";
+    upload.onchange = () => {
+        const file = upload.files[0];
+        upload.value = "";
+        if (file) openMedia(file.type.startsWith("video/") ? "video" : "image", file);
+    };
+    const start = (title, glyph, cb) => {
+        const item = prefButton(title, cb);
+        item.prepend(icon(glyph));
+        choices.append(item);
+    };
+    if (navigator.mediaDevices?.getDisplayMedia) start("Screen", "sidebar", () => openMedia("screen"));
+    if (navigator.mediaDevices?.getUserMedia) start("Camera", "video", () => openMedia("camera"));
+    start("Image or video", "plus", () => upload.click());
+    const stage = node("div", null, "sky-stage");
+    const canvasWrap = node("div", null, "sky-frame");
+    const stageTools = node("div", null, "sky-media-controls");
+    const again = prefButton("Back to live preview", preview);
+    let zoom;
+    const expand = prefButton("Enlarge", () => {
+        const canvas = canvasWrap.querySelector("canvas");
+        if (!canvas) return;
+        zoom = prefDialog("Inspect frame");
+        zoom.classList.add("sky-zoom");
+        const picture = canvasWrap.cloneNode(true);
+        picture.querySelector("canvas").getContext("2d").drawImage(canvas, 0, 0);
+        const scroller = node("div", null, "sky-scroller");
+        scroller.append(picture);
+        const resize = prefButton("Actual size", () => {
+            resize.textContent = scroller.classList.toggle("full") ? "Fit to window" : "Actual size";
+        });
+        zoom.append(resize, scroller);
+    });
+    stageTools.append(
+        again,
+        expand,
+        prefButton("Clear picture", () => {
+            cancel();
+            source.stop();
+        }),
+    );
+    stage.append(canvasWrap, stageTools);
+    stage.hidden = true;
+    const examples = node("div", null, "sky-examples");
+    const result = node("div", null, "sky-result");
+    result.setAttribute("role", "status");
+    const prompt = node("form");
+    const field = node("input");
+    field.type = "text";
+    field.autocomplete = "off";
+    field.maxLength = 4000;
+    field.setAttribute("aria-label", "Ask Skydive");
+    const micButton = button("Speak to Skydive", "mic", voice);
+    const sendButton = button("Send to Skydive", ":↑", () => {});
+    sendButton.type = "submit";
+    prompt.append(field, micButton, sendButton);
+    const foot = node("small");
+    body.append(tabs, choices, upload, stage, examples, result, prompt, foot);
+    host.append(header, body);
+    document.body.append(host);
+
+    let perform = false,
+        active,
+        recording,
+        marked,
+        lastAction,
+        history = [],
+        readout,
+        escapeTime = 0;
+    const source = new VisualSource(() => {
+        if (source.mode) {
+            mode(false);
+            preview();
+        } else {
+            cancel();
+            stage.hidden = true;
+            canvasWrap.replaceChildren();
+            history = [];
+            result.replaceChildren();
+        }
+        tabs.hidden = choices.hidden = !!source.mode;
+        hints();
+    });
+    function clearMark() {
+        marked?.classList.remove("sky-point");
+        marked = null;
+    }
+    function cancel() {
+        zoom?.close();
+        zoom = null;
+        active?.abort();
+        readout?.abort();
+        active = readout = null;
+        clearMark();
+        if (recording) releaseMic(recording);
+        recording = null;
+        micButton.setAttribute("aria-pressed", "false");
+        sendButton.disabled = false;
+    }
+    function reset(status) {
+        cancel();
+        source.stop();
+        field.value = "";
+        lastAction = null;
+        result.textContent = status;
+    }
+    function close() {
+        reset("");
+        host.hidden = true;
+        $("#sky-open").setAttribute("aria-expanded", "false");
+    }
+    function collapse(mini) {
+        host.classList.toggle("mini", mini);
+        minimize.textContent = mini ? "+" : "−";
+        minimize.title = mini ? "Expand Skydive" : "Minimize Skydive";
+        minimize.setAttribute("aria-label", minimize.title);
+        if (mini) {
+            cancel();
+            source.stop();
+        } else field.focus();
+    }
+    function open() {
+        if (activeCall) {
+            showTurnStatus(
+                "Use the video control in your active call, or end the call to open Skydive.",
+                true,
+            );
+            return;
+        }
+        closeMobileSidebar();
+        closeSidebarPopovers();
+        prefMenu.hidden = true;
+        host.hidden = false;
+        $("#sky-open").setAttribute("aria-expanded", "true");
+        collapse(false);
+        if (!source.mode) mode(false);
+        hints();
+        field.focus();
+    }
+    function hints() {
+        const photo = Boolean(source.mode);
+        const provider = window.personalProvider;
+        examples.replaceChildren();
+        const prompts = photo
+            ? provider
+                ? ["Explain this screen", "What should I click next?"]
+                : ["Read this text", "Find Settings"]
+            : perform
+              ? ["Turn on dark mode", "Open projects", "New chat"]
+              : ["Find voice settings", "Show my tasks", "Where is memory?"];
+        for (const label of prompts)
+            examples.append(
+                prefButton(label, () => {
+                    field.value = label;
+                    field.focus();
+                }),
+            );
+        field.placeholder = photo
+            ? "Ask about this frame"
+            : perform
+              ? "What should I do in Oxygen?"
+              : "What would you like to find?";
+        foot.textContent = photo
+            ? "Send shares one frame with " +
+              (provider ? "Oxygen and " + provider.model : "Oxygen for text recognition") +
+              ". Avoid sensitive information."
+            : "Inside Oxygen, or choose a picture for guidance. Press Esc twice to stop.";
+    }
+    function mode(value) {
+        perform = value;
+        ask.setAttribute("aria-pressed", String(!perform));
+        act.setAttribute("aria-pressed", String(perform));
+        hints();
+    }
+    function preview() {
+        cancel();
+        stage.hidden = false;
+        canvasWrap.replaceChildren(source.image || source.video);
+        expand.hidden = again.hidden = true;
+        result.replaceChildren();
+    }
+    async function openMedia(kind, file) {
+        cancel();
+        try {
+            await source.open(kind, file);
+        } catch (e) {
+            result.textContent = e.message;
+        }
+    }
+    function settings() {
+        const d = prefDialog("Skydive settings");
+        const rules = node("textarea");
+        rules.maxLength = 500;
+        rules.rows = 3;
+        rules.placeholder = "For example, give one short step at a time.";
+        rules.value = window.prefs.skyRules;
+        d.append(
+            prefRow(
+                "Keyboard shortcut",
+                prefSelect("skyKey", [
+                    ["Space", "Ctrl + Space"],
+                    ["KeyJ", "Ctrl + Shift + J"],
+                    ["off", "Off"],
+                ]),
+            ),
+            prefRow("Read answers aloud", prefSwitch("skySpeech")),
+            node("p", "Custom instructions for image questions"),
+            rules,
+            prefButton("Save", async () => {
+                await savePreferences({ skyRules: rules.value });
+                d.close();
+            }),
+        );
+    }
+    function speak(text) {
+        if (!window.prefs.skySpeech || !text) return;
+        readout = new AbortController();
+        const signal = readout.signal;
+        (async () => {
+            for (const chunk of splitCallSentences(spokenText(text.slice(0, 900)))) {
+                if (signal.aborted) break;
+                await speakCallSentence(chunk, callVoice(chunk), signal, () => {});
+            }
+        })().catch(() => {
+            if (!signal.aborted) result.append(node("small", " Voice playback unavailable."));
+        });
+    }
+    function show(text) {
+        result.textContent = text;
+        speak(text);
+    }
+    async function voice() {
+        if (recording) {
+            const session = recording;
+            recording = null;
+            releaseMic(session);
+            micButton.setAttribute("aria-pressed", "false");
+            if (!session.frames) {
+                result.textContent = "No sound captured.";
+                return;
+            }
+            const controller = (active = new AbortController());
+            result.textContent = "Transcribing…";
+            try {
+                const data = await transcribeRecording(session, controller.signal);
+                if (active !== controller) return;
+                if (!data.text) {
+                    result.textContent = "I couldn't hear that. Try again.";
+                    return;
+                }
+                field.value = data.text;
+                if (perform || source.mode) {
+                    result.textContent = "Check the words and press send.";
+                    field.focus();
+                } else prompt.requestSubmit();
+            } catch (e) {
+                if (active === controller) result.textContent = e.message;
+            }
+            return;
+        }
+        if (capture || activeCall || !micConfig?.ready || !micSupported) {
+            result.textContent = "Microphone unavailable or already in use. Type a question instead.";
+            return;
+        }
+        if (!allowTranscription()) return;
+        cancel();
+        const session = (recording = { chunks: [], frames: 0 });
+        result.textContent = "Listening… Tap the microphone again to finish.";
+        micButton.setAttribute("aria-pressed", "true");
+        try {
+            await openMicrophone(
+                session,
+                () => recording === session,
+                (samples) => {
+                    session.chunks.push(samples);
+                    session.frames += samples.length;
+                    if (session.frames >= MIC_SAMPLE_RATE * 20) voice();
+                },
+                () => {
+                    if (recording === session) cancel();
+                },
+            );
+        } catch (e) {
+            if (recording === session) {
+                cancel();
+                result.textContent = "Allow microphone access to speak.";
+            }
+        }
+    }
+    // Commands come only from user text or reviewed dictation, never OCR or model output.
+    const actions = [
+        [
+            /\b(dark|light|black)\s*(?:mode|theme)?\b/i,
+            "Appearance → Theme",
+            "#settings-open",
+            (m) => savePreferences({ theme: m[1].toLowerCase(), foreground: "", background: "" }),
+        ],
+        [
+            /\b(voice|speaker|microphone|audio)\b/i,
+            "Settings → Voice",
+            "#settings-open",
+            () => showPreferences("voice"),
+        ],
+        [
+            /\b(model|api|gemini|openai)\b/i,
+            "Model & API",
+            "#composer-model-pill",
+            () => window.openProvider(),
+        ],
+        [
+            /\b(settings|preferences)\b/i,
+            "Settings → General",
+            "#settings-open",
+            () => showPreferences("general"),
+        ],
+        [
+            /\b(memory|memories)\b/i,
+            "More → Memory notes",
+            "#sidebar-more-btn",
+            () => $("#more-memory-btn").click(),
+        ],
+        [
+            /\b(tasks?|scheduled|reminders?)\b/i,
+            "More → Reminders & Tasks",
+            "#sidebar-more-btn",
+            () => $("#more-tasks-btn").click(),
+        ],
+        [/\b(projects?)\b/i, "Projects", "#projects-toggle-btn", () => window.openProjects()],
+        [/\b(plugins?|connectors?)\b/i, "Plugins", "#sidebar-plugins-btn", () => sidebarPluginsBtn.click()],
+        [/\b(files?|library|space)\b/i, "Space", "#sidebar-space-btn", () => sidebarSpaceBtn.click()],
+        [
+            /\b(search|history|find chats)\b/i,
+            "Search chats",
+            "#sidebar-search-btn",
+            () => window.searchChats(),
+        ],
+        [/\bnew chat\b/i, "New chat", "#new-chat-btn", () => newChatBtn.click()],
+        [/\bdot\b/i, "Dot", "#dot-mode-btn", () => $("#dot-mode-btn").click()],
+        [/\b(attach|upload)\b/i, "Add photos & files", "#attach-files", () => attachmentPicker.click()],
+    ];
+    async function local(question) {
+        const match = actions.find(([pattern]) => pattern.test(question));
+        if (match) lastAction = [match, question.match(match[0])];
+        else if (!/^(?:yes|go ahead|do (?:it|that)(?: for me)?)[.!]?$/i.test(question)) lastAction = null;
+        if (!lastAction) {
+            show(
+                "I can open Oxygen tools and change the theme. Choose Screen, Camera, or Image or video to ask about another app.",
+            );
+            return;
+        }
+        const [[, title, selector, run], args] = lastAction;
+        const apply = async () => {
+            cancel();
+            await run(args);
+            show(title + " · Done");
+            if (!document.querySelector("dialog[open]")) collapse(true);
+        };
+        if (perform || !match) return apply();
+        const target = $(selector);
+        const rect = target?.getBoundingClientRect();
+        if (rect?.width && rect.right > 0 && rect.left < innerWidth) {
+            marked = target;
+            marked.classList.add("sky-point");
+        }
+        show("Open " + title + ".");
+        result.append(
+            prefButton("Do it", () =>
+                apply().catch((e) => {
+                    result.textContent = e.message;
+                }),
+            ),
+        );
+    }
+    async function visual(question) {
+        const { frame, canvas } = source.snapshot();
+        if (source.mode === "video") source.video.pause();
+        canvasWrap.replaceChildren(canvas);
+        expand.hidden = false;
+        again.hidden = source.mode === "image";
+        again.textContent = source.mode === "video" ? "Choose another moment" : "Back to live preview";
+        result.textContent = "Reading the frame…";
+        const controller = (active = new AbortController());
+        const data = await request("/api/skydive", {
+            method: "POST",
+            headers: { ...window.providerHeaders(), "Content-Type": "application/json" },
+            body: JSON.stringify({ question, frame, history, instructions: window.prefs.skyRules }),
+            signal: controller.signal,
+        });
+        if (active !== controller) return;
+        history = [
+            ...history,
+            { role: "user", content: question },
+            { role: "assistant", content: data.answer },
+        ].slice(-4);
+        show(data.answer);
+        for (const [i, point] of data.points.entries()) {
+            const pin = node("b", String(i + 1), "sky-pin");
+            pin.title = point.label;
+            if (point.y < 15) pin.classList.add("below");
+            pin.style.left = point.x + "%";
+            pin.style.top = point.y + "%";
+            canvasWrap.append(pin);
+            result.append(node("small", i + 1 + " · " + point.label));
+        }
+    }
+    prompt.onsubmit = async (event) => {
+        event.preventDefault();
+        const question = field.value.trim();
+        if (!question) return;
+        cancel();
+        field.value = "";
+        try {
+            if (source.mode) await visual(question);
+            else await local(question);
+        } catch (e) {
+            if (e.name !== "AbortError") result.textContent = e.message;
+        }
+    };
+    let drag;
+    header.onpointerdown = (e) => {
+        if (e.target.closest("button")) return;
+        const r = host.getBoundingClientRect();
+        drag = [e.clientX - r.left, e.clientY - r.top];
+        header.setPointerCapture(e.pointerId);
+    };
+    header.onpointermove = (e) => {
+        if (!drag) return;
+        host.style.transform = "none";
+        host.style.left =
+            Math.max(6, Math.min(innerWidth - host.offsetWidth - 6, e.clientX - drag[0])) + "px";
+        host.style.top =
+            Math.max(6, Math.min(innerHeight - host.offsetHeight - 6, e.clientY - drag[1])) + "px";
+    };
+    header.onlostpointercapture = () => {
+        drag = null;
+    };
+    window.addEventListener("resize", () => {
+        host.removeAttribute("style");
+    });
+    window.addEventListener(
+        "keydown",
+        (e) => {
+            if (e.repeat || e.isComposing || $("dialog[open]")) return;
+            if (
+                e.ctrlKey &&
+                !e.altKey &&
+                e.code === window.prefs.skyKey &&
+                e.shiftKey === (e.code === "KeyJ")
+            ) {
+                e.preventDefault();
+                if (host.hidden) open();
+                else collapse(!host.classList.contains("mini"));
+            }
+            if (!host.hidden && e.key === "Escape") {
+                const now = Date.now();
+                if (now - escapeTime < 1000) {
+                    reset("Stopped.");
+                    escapeTime = 0;
+                } else escapeTime = now;
+            }
+        },
+        true,
+    );
+    window.addEventListener("pagehide", close);
+    window.addEventListener("prefchange", () => {
+        $("#sky-open").title =
+            "Skydive" + ({ Space: " · Ctrl+Space", KeyJ: " · Ctrl+Shift+J" }[window.prefs.skyKey] || "");
+    });
+    $("#sky-open").onclick = open;
+    window.openSkydive = open;
+    window.closeSkydive = close;
+    window.skydiveSettings = settings;
+})();

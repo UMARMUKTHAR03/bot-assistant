@@ -16,6 +16,7 @@
     <link rel="stylesheet" href="/shell.css">
     <link rel="stylesheet" href="/mobile.css">
     <link rel="stylesheet" href="/platform.css">
+    <link rel="stylesheet" href="/skydive.css">
     <link rel="apple-touch-icon" href="/icon-180.png">
     <script src="/account.js" defer></script>
     <script src="/chat.js" defer></script>
@@ -29,6 +30,9 @@
     <script src="/mobile.js" defer></script>
     <script src="/providers.js" defer></script>
     <script src="/platform.js" defer></script>
+    <script src="/vision.js" defer></script>
+    <script src="/skydive.js" defer></script>
+    <script src="/dot.js" defer></script>
 
 </head>
 <body>
@@ -40,6 +44,13 @@
     <stop offset=".7" stop-color="#6bacfc"/><stop offset=".91" stop-color="#757ce7"/><stop offset="1" stop-color="#e7b6fa"/>
   </radialGradient>
   <linearGradient id="dot-glint" x2="0" y2="1"><stop stop-color="#fff" stop-opacity=".9"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+        <symbol id="icon-skydive" viewBox="0 0 24 24">
+            <path d="M2.5 11.3a9.5 9.5 0 0 1 19 0q-2.5-2.1-5 0-4.5-2.1-9 0-2.5-2.1-5 0Z"/>
+            <path d="M7.5 11.3C7.5 6 10 2 12 2s4.5 4 4.5 9.3M3 11.2l9 10 9-10m-13 0 4 10 4-10"/>
+        </symbol>
+        <symbol id="icon-video" viewBox="0 0 24 24">
+            <rect x="2" y="6" width="14" height="12" rx="3"/><path d="m16 10 6-3v10l-6-3"/>
+        </symbol>
         <symbol id="icon-cloud" viewBox="0 0 82 82">
 
 <g id="mascot">
@@ -129,6 +140,8 @@
         <symbol id="icon-minimize" viewBox="0 0 24 24"><path d="M6 14v4h4m8-8V6h-4M6 18l4-4m4-4 4-4"/></symbol>
         <symbol id="icon-expand" viewBox="0 0 24 24"><path d="M15 4h5v5m-11 11H4v-5M20 4l-6 6M4 20l6-6"/></symbol>
         <symbol id="icon-settings" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+        <symbol id="icon-envelope" viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="m3.5 6.5 8.5 6 8.5-6"/></symbol>
+        <symbol id="icon-reminder" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
         <symbol id="icon-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
         <symbol id="icon-send" viewBox="0 0 24 24"><path d="M12 19V5m-6 6 6-6 6 6"/></symbol>
         <symbol id="icon-arrow-down" viewBox="0 0 24 24"><path d="M12 5v14m-6-6 6 6 6-6"/></symbol>
@@ -254,6 +267,7 @@
                     <div class="user-meta">
                         <strong>Oxygen</strong>
                     </div>
+                    <button id="sky-open" class="icon-btn" type="button" aria-label="Skydive" title="Skydive · Ctrl+Space"><svg class="ui-icon" aria-hidden="true"><use href="#icon-skydive"/></svg></button>
                     <button id="settings-open" class="icon-btn" type="button" aria-label="Settings and models" title="Settings & Models">
                         <svg class="ui-icon" aria-hidden="true"><use href="#icon-gear"/></svg>
                     </button>
@@ -342,6 +356,7 @@
                         <p>Start a conversation or tell me how you like to work.</p>
                         <div>
                             <button type="button" id="dot-talk"><svg class="ui-icon" aria-hidden="true"><use href="#icon-phone"/></svg>Start a call</button>
+                            <button type="button" id="dot-remind"><svg class="ui-icon" aria-hidden="true"><use href="#icon-reminder"/></svg>Schedule</button>
                             <button type="button" data-avatar-picker><svg class="ui-icon" aria-hidden="true"><use href="#icon-edit"/></svg>Customize</button>
                         </div>
                     </section>

@@ -228,7 +228,7 @@ class PersonalAdapter:
         self.conn, self.database, self.sources = conn, database, sources
         self.search, self.effort, self.auto = search, effort, auto
 
-    def reply(self, messages, *, instructions="", memory=(), articles=(), progress=None, cancelled=None, voice_call=False):
+    def reply(self, messages, *, instructions="", memory=(), articles=(), progress=None, cancelled=None, voice_call=False, frame=None):
         effort = self.effort
         if not voice_call:
             question = messages[-1]["content"]
@@ -237,7 +237,7 @@ class PersonalAdapter:
             if effort in ("medium", "high"):
                 instructions += ("\nVerify the important steps and explain the result." if effort == "medium" else
                                  "\nCheck assumptions and edge cases. Give a structured answer with concrete examples.")
-        images = vision_inputs(self.database, messages[-1].get("attachments", []))
+        images = [frame] if frame else vision_inputs(self.database, messages[-1].get("attachments", []))
         prompt, _, _, _ = prepare_prompt(messages, instructions=instructions, memory=memory,
                                           articles=articles, is_voice=voice_call)
         if self.search:

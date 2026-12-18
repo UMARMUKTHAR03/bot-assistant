@@ -212,3 +212,14 @@
  #full-settings-view .settings-nav button {width:auto;white-space:nowrap;min-width:max-content}
  #full-settings-back {position:sticky;left:0;z-index:2;background:var(--chat-backdrop)}
 }
+
+/* Task review and local mail drafts */
+.dot-form {width:min(92vw,29rem);padding:1.25rem;max-height:88dvh;overflow:auto}
+.dot-form label:not([hidden]) {display:grid;grid-template-columns:minmax(0,1fr);margin-block:.8rem;font-size:.87rem;gap:.3rem}
+.dot-form :is(select,textarea,input) {min-width:0;max-width:100%;font-size:1rem;line-height:1.45;padding:.6rem}
+.dot-form :is(p,[role=status]) {font-size:.87rem;color:var(--muted);line-height:1.45}
+.dot-form [role=status] {color:var(--ink);margin-bottom:.6rem}
+.dot-form button.primary {display:block;margin:.45rem 0 0 auto;background:var(--ink);color:var(--page);border-radius:2rem;padding:.7rem 1.3rem;min-height:44px}
+.dot-tools {display:flex;gap:.35rem;flex-wrap:wrap;margin-block:.8rem}
+#profile-tab-activity .dot-tools button,.dot-review {border:1px solid var(--line);border-radius:1.25rem;min-height:42px;width:auto;padding:.45rem .8rem;font-size:.86rem;color:inherit}
+.dot-review {display:block;margin-top:.5rem;background:transparent}

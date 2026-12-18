@@ -792,6 +792,7 @@ function renderSpaceFiles() {
             renderTasks(res.tasks);
         });
         actions.append(toggle,del);
+        if (t.enabled) actions.append(prefButton("Calendar",()=>window.downloadCalendar(t)));
         li.append(nameEl, metaEl, actions);
         return li;
     }));
@@ -1062,7 +1063,7 @@ const prefPost = (path, values) => request(path, {
     method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(values),
 });
 window.prefs = {
-    classicTabs:false, autoEffort:true, turnPause:"Natural", handsFree:false, suggestions:true, sendShortcut:"Enter", workspace:"Chat", theme:matchMedia("(max-width:42rem)").matches ? "light" : "black", accent:"Blue",
+    skyKey:"Space",skyRules:"",skySpeech:false,classicTabs:false, autoEffort:true, turnPause:"Natural", handsFree:false, suggestions:true, sendShortcut:"Enter", workspace:"Chat", theme:matchMedia("(max-width:42rem)").matches ? "light" : "black", accent:"Blue",
     language:"", voice:"", speechLanguage:"", dictation:true, liveTranscript:true, microphone:"", speaker:"",
     contrast:"System", background:"", foreground:"", typeface:"System", motion:true, memory:true, personality:"Default", communication:"Default", replyLanguage:"Auto detect", skills:[],
 };
@@ -1183,7 +1184,7 @@ prefAccountRow.tabIndex = 0;
 prefAccountRow.setAttribute("role","button");
 prefAccountRow.setAttribute("aria-label","Account menu");
 prefAccountRow.onclick = e => {
-    if (e.target.closest("#settings-open")) return;
+    if (e.target.closest("#settings-open,#sky-open")) return;
     accountIdentity();
     prefMenu.hidden = !prefMenu.hidden;
 };
@@ -1298,6 +1299,7 @@ async function renderFullSettings(cat = activeSettingsCat) {
             }
             row("AI provider",link(window.account ? "Model & API" : "Configure",window.openProvider),modelStatus.model);
             row("Oxygen app",link("Installation",window.openInstall),"Open Oxygen in its own window.");
+            row("Skydive",link("Customize",window.skydiveSettings),"Shortcut, spoken answers and custom instructions.");
             row("Assistant",link("Customize",()=>renderFullSettings("personalization")),assistantName);
         } else if (cat === "appearance") {
             page.append(prefNode("p","Choose the colors and fonts you see in the app.", "appearance-note"),prefNode("strong","Visual style"));
@@ -1680,6 +1682,7 @@ async function loadProfileTasks() {
             const action = prefButton(task.title,()=>{
                 const detail = prefDialog(task.title);
                 detail.append(prefNode("p",task.prompt),prefNode("p",task.enabled?"Next run · "+displayTime(task.nextRunAt):"Inactive"));
+                if (task.enabled) detail.append(prefButton("Add to calendar",()=>window.downloadCalendar(task)));
                 if (task.lastRunAt) detail.append(prefNode("p","Last run · "+displayTime(task.lastRunAt)));
                 detail.append(prefButton(task.enabled?"Pause":"Resume",async()=>{
                     await prefPost("/api/tasks",{action:"toggle",id:task.id,enabled:!task.enabled});

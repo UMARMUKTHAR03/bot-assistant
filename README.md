@@ -1,6 +1,6 @@
 # Oxygen · Bot Assistant
 
-[**Open Oxygen ↗**](https://bot-assistant-umarmukthar03.onrender.com/) · [Setup](#run-locally) · [Voice](#talk-to-dot) · [Deployment](docs/DEPLOYMENT.md) · [Test report](docs/TEST_REPORT.md)
+[**Open Oxygen ↗**](https://bot-assistant-umarmukthar03.onrender.com/) · [Setup](#run-locally) · [Skydive](docs/SKYDIVE.md) · [Voice](#talk-to-dot) · [Deployment](docs/DEPLOYMENT.md) · [Test report](docs/TEST_REPORT.md)
 
 Oxygen is an installable web app for conversations, voice calls, research and files. Ask Dot a question, follow its sources, or keep a conversation with the documents in your project. Use the host model or connect your own OpenAI or Gemini key.
 
@@ -10,6 +10,18 @@ Oxygen is an installable web app for conversations, voice calls, research and fi
 > The free Render demo can take time to wake up. Its temporary disk can lose accounts, chats, transcripts and files on a restart or deployment. Use a unique password and avoid sensitive material. For durable data, use a persistent volume and [backups](docs/DEPLOYMENT.md).
 
 ![Desktop home with history, suggestions and a single composer](docs/screens/desktop.webp)
+
+## Skydive and Dot
+
+Open **Skydive** beside your profile, in the composer **+** menu or in **More** on a phone. Press **Ctrl + Space** to open it from the keyboard. Try “Find voice settings”, then choose **Do it**. Share a screenshot, camera, screen or paused video frame to locate a visible label. Connect a vision model for scene analysis.
+
+![Skydive locating an email field on a sample screenshot](docs/screens/skydive.webp)
+
+- **Dot tasks** turn “Remind me to stretch in 15 minutes every day” into a [schedule you can review](docs/screens/review-task.webp). Schedule summaries and public research, check activity or export a calendar event.
+- **Email** accepts an uploaded `.eml` message for analysis. Choose **Draft email** under a reply to edit it and download a draft. You choose when to send from your email client.
+- **Desktop helper** can find a visible label locally and click it once after confirmation. It runs separately from the website.
+
+Read the [guide to setup, screen capture and data sharing](docs/SKYDIVE.md).
 
 ## Connect your model
 
@@ -43,7 +55,8 @@ Ask “What’s the weather in Chennai?” or “Convert 100 USD to INR”. With
 1. Open Oxygen on HTTPS or localhost. Choose the **waveform** to start a voice chat, or select **Dot → Call**. Give your browser microphone access.
 2. Speak when **Listening** appears. After a pause, Oxygen transcribes your speech, streams a reply and plays it aloud. **Settings → Voice** controls language, input and output devices, pause duration and optional interruption by speaking. Headphones help prevent feedback.
 3. Use **Mute** to release microphone input or **Interrupt** to stop a reply. Drag the desktop call card by its header, or minimize and restore it on a phone.
-4. Toggle **CC** for captions. Open **Call transcript** for live text and source links. **End Call** saves a call card in the conversation. Reopen it to read or download the transcript. Switching to another chat ends the call.
+4. The video button shares a camera or screen when supported. Each spoken question sends one frame to Oxygen and any connected vision provider. Avoid sensitive screens. **Stop sharing** returns to ordinary conversation and web research.
+5. Toggle **CC** for captions. Open **Call transcript** for live text and source links. **End Call** saves a call card in the conversation. Reopen it to read or download the transcript. Switching to another chat ends the call.
 
 If Dot mishears a name or place, check the transcript and repeat the question with a clear city name. For English on the free demo, select **Settings → Voice → Speech language → English** to enable an English vocabulary hint. Verify locations against the linked source.
 
@@ -83,7 +96,7 @@ The **microphone** beside the composer is for dictation. Confirm a recording to 
 | Personal APIs | Choose an available OpenAI or Gemini chat model per signed-in session. |
 | Operator-managed APIs | Configure an OpenAI-compatible endpoint or Gemini through the [model guide](docs/INFERENCE.md). Providers may charge for usage and receive request data. Keep keys out of Git. |
 
-Oxygen is an independent project. Small models can give inaccurate answers, mishear speech and struggle with long files. Calls use transcription, text generation and speech synthesis. The interface does not include ChatGPT subscriptions, native real-time audio, video calling or OpenAI cloud workspaces. See [capabilities and limits](docs/KNOWN_LIMITATIONS.md).
+Oxygen is an independent project. Small models can give inaccurate answers, mishear speech and struggle with long files. Calls use transcription, text generation and speech synthesis. The interface does not include ChatGPT subscriptions, continuous audio and video inference or OpenAI cloud workspaces. See [capabilities and limits](docs/KNOWN_LIMITATIONS.md).
 
 ## Run locally
 
@@ -144,6 +157,7 @@ Visit [localhost on port 8000](http://127.0.0.1:8000/). Account mode isolates us
 | [web/](web/) | HTML pages and icons, [JavaScript](web/js/) and [styles](web/css/) |
 | [tests/](tests/) | Python unit and integration tests |
 | [scripts/](scripts/) | Browser checks, backup, visual comparison and Windows utilities |
+| [desktop/](desktop/) | Optional offline desktop screen guide and confirmed mouse action |
 | [deploy/](deploy/) | Render launcher for the web process and its local inference server |
 | [docs/](docs/) | [Architecture](docs/ARCHITECTURE.md), [models](docs/INFERENCE.md), [connectors](docs/CONNECTORS.md), [reference audit](docs/reference/feature-matrix.md) and [deployment](docs/DEPLOYMENT.md) |
 

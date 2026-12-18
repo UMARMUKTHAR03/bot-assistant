@@ -142,7 +142,7 @@ class Accounts:
             return False
         h.session_id, h.owner = digest(token), uid
         h.personal = self.providers.get(h.session_id)
-        if path in ("/api/chat", "/api/tts", "/api/transcribe", "/api/transcribe/preview") and h.command == "POST":
+        if path in ("/api/skydive", "/api/chat", "/api/tts", "/api/transcribe", "/api/transcribe/preview") and h.command == "POST":
             if h.headers.get("X-Oxygen-Provider", "") != (h.personal.revision if h.personal else ""):
                 h._json(409, {"error": "API connection changed or expired. Refresh before sending."})
                 return False
