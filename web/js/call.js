@@ -192,7 +192,8 @@ downloadTranscript.addEventListener("click", () => {
     const text = lines.map(line => {
         const speaker = line.classList.contains("user") ? "You" : assistantName;
         const time = line.querySelector("time")?.dateTime;
-        return [speaker, time].filter(Boolean).join(" · ") + "\n" + line.firstChild.textContent;
+        const sources = Array.from(line.querySelectorAll("a"), link => link.textContent + " — " + link.href);
+        return [[speaker, time].filter(Boolean).join(" · "), line.firstChild.textContent, ...sources].join("\n");
     }).join("\n\n");
     if (!text) return;
     const link = document.createElement("a");

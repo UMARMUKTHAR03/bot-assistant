@@ -41,6 +41,13 @@ def check(browser, url):
     assert page.evaluate("activeSpeechAudio && !activeSpeechAudio.paused")
     page.wait_for_selector("#call-panel[data-phase=Listening]")
     page.tap("#call-mute")
+    page.tap("#live-transcript")
+    page.wait_for_selector("#transcript-messages li.assistant")
+    bar = page.locator("#call-bar").bounding_box()
+    download = page.locator("#transcript-download").bounding_box()
+    assert bar["y"] + bar["height"] <= download["y"], "Minimized call covers transcript controls"
+    page.tap("#transcript-close")
+    page.tap("#call-restore")
     page.set_viewport_size({"width": 1366, "height": 768})
     grip = page.locator("#call-panel .call-identity")
     grip.wait_for()

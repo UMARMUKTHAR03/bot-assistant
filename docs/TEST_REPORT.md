@@ -10,6 +10,7 @@ Tests ran on Linux with Python 3.12.14 and Chromium. Browser checks used disposa
 | Installed layout | Chromium checked the manifest, icons, service worker control and Dot entry at widths from 320 to 1440 pixels, including landscape and reduced motion. These checks do not install native binaries. |
 | JavaScript and Compose | Node syntax checks for all scripts and Docker Compose configuration validation passed. |
 | Desktop and phone layout | Chromium captured 1920×1080, 1440×900, 1366×768, 1280×720, 1024×768, 768×1024, 430×932, 390×844 and 375×812. No horizontal page overflow on the home screen. |
+| Other browser engines | Firefox 162 and WebKit 27.2 on Linux passed signup, the login toggle, Dot, opening the API panel, sending a calculation, resizing and returning to a new chat. WebKit used an iPhone viewport and user agent. |
 | Chat and work | Registration, sign-in after logout, streaming, stopping a reply, PDF creation and download, rename persistence, task creation, classic tabs, the profile, browser controls and settings passed. |
 | Navigation | Long press, pin persistence, tool search, profile, response effort, saving a temporary conversation, vote changes, message-body search, keyboard shortcuts, desktop shortcuts and the usage view passed. |
 | Files | A text upload opened in Space and downloaded byte-for-byte unchanged. |
@@ -47,6 +48,12 @@ python -m scripts.voice_check
 ```
 
 The smoke check also needs a functioning sandboxed Chromium install on the server. The free image omits this browser. Screenshots are written under `artifacts/implementation-screenshots/`, which Git ignores.
+
+## Speech and live sources
+
+A synthetic English microphone initially misheard weather questions about Paris and London. A short generic vocabulary hint improved those two questions on the tiny decoder with English selected. The end-to-end check then recognized the cities, fetched Open-Meteo, played synthesized answers and showed the linked source in each transcript. New York City also returned a sourced answer. The mobile transcript download was checked for a working source URL. The hint uses no chat content. Automatic language detection and other languages stay independent of the English hint.
+
+Recognition remains sensitive to pronunciation. In a separate offline speech comparison, the tiny model confused a city name and repeated a short question. The larger quantized model took more memory and repeated text with the same short audio context. The free server keeps the smaller model. For important details, review dictation before sending.
 
 ## Remaining validation
 

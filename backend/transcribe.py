@@ -243,10 +243,19 @@ def _worker():
             samples = np.frombuffer(wav.readframes(wav.getnframes()), dtype="<i2").astype(np.float32) / 32768
         # Avoid encoding 30 seconds of padding for a brief utterance.
         context = min(1500, max(320, int(len(samples) / SAMPLE_RATE * 50) + 128))
-        model = Model(sys.argv[2], language=language or "auto", no_context=True, n_threads=2,
+        # A short vocabulary hint helps the tiny English decoder distinguish current
+        # topics from similar-sounding words. Never include private conversation data.
+        options = {}
+        if language == "en" and "tiny" in os.path.basename(sys.argv[2]).casefold():
+            options["initial_prompt"] = (
+                "Questions about science, technology, business, health, travel, weather, sports and the latest news."
+            )
+        model = Model(sys.argv[2], language=language or "auto", no_context=True, n_threads=2, **options,
                       audio_ctx=context, print_progress=False, print_realtime=False,
                       no_timestamps=True, temperature_inc=0.0)
-        text = " ".join(segment.text for segment in model.transcribe(samples))
+        text = " ".join(segment.text for segment in model.transcribe(samples)).strip()
+        if options and text.casefold() == options["initial_prompt"].casefold():
+            text = ""
     sys.stdout.buffer.write(text.encode("utf-8"))
 
 

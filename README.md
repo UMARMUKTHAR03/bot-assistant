@@ -24,7 +24,7 @@ Model calls can send conversation context, selected memory, instructions and att
 
 Ask “What’s the weather in Chennai?” or “Convert 100 USD to INR”. Without a personal key, enable **Online research** first. The built-in tools can retrieve weather estimates, dated exchange rates, BBC headlines, Wikipedia summaries and scholarly results. For broader coverage, choose a search-capable API model or configure a search service. Check source links, timestamps and location before relying on an answer.
 
-[Dot welcome](docs/screens/dot.webp) · [API setup](docs/screens/api.webp) · [Sourced weather response](docs/screens/weather.webp) · [Sign-in and registration](docs/screens/registration.webp)
+[Dot welcome](docs/screens/dot.webp) · [API setup](docs/screens/api.webp) · [Sourced weather response](docs/screens/weather.webp) · [Voice transcript with source](docs/screens/call-sources.webp) · [Sign-in and registration](docs/screens/registration.webp)
 
 ## Get around
 
@@ -44,6 +44,8 @@ Ask “What’s the weather in Chennai?” or “Convert 100 USD to INR”. With
 2. Speak when **Listening** appears. After a pause, Oxygen transcribes your speech, streams a reply and plays it aloud. **Settings → Voice** controls language, input and output devices, pause duration and optional interruption by speaking. Headphones help prevent feedback.
 3. Use **Mute** to release microphone input or **Interrupt** to stop a reply. Drag the desktop call card by its header, or minimize and restore it on a phone.
 4. Toggle **CC** for captions. Open **Call transcript** for live text and source links. **End Call** saves a call card in the conversation. Reopen it to read or download the transcript. Switching to another chat ends the call.
+
+If Dot mishears a name or place, check the transcript and repeat the question with a clear city name. For English on the free demo, select **Settings → Voice → Speech language → English** to enable an English vocabulary hint. Verify locations against the linked source.
 
 The **microphone** beside the composer is for dictation. Confirm a recording to insert text, check the words, then send it. Calls require a saved chat because they keep a transcript.
 

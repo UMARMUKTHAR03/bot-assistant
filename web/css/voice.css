@@ -108,3 +108,21 @@
 @media(min-width:42.01rem) {
   body.call-active #side-rail #call-panel[style*="left:"] {right:auto}
 }
+
+/* Match the transcript inset to the minimized bar, including the camera cutout. */
+@media(max-width:42rem) {
+  body.call-active.call-minimized {--call-bar-height:calc(3.75rem + env(safe-area-inset-top))}
+  body.call-active.call-minimized #call-bar {
+    height:var(--call-bar-height);min-height:0;align-self:start;padding-top:calc(.45rem + env(safe-area-inset-top));
+  }
+  body.call-active.call-minimized .chat {grid-template-rows:var(--call-bar-height) minmax(0,1fr) auto}
+  body.call-active.call-minimized .chat-header {top:var(--call-bar-height)}
+  body.call-active.call-minimized #side-rail:has(> :not([hidden])) {inset:var(--call-bar-height) 0 0}
+  #call-restore .cloud-avatar {height:2.2rem;flex:none}
+  #call-restore,#call-restore > span,#call-restore strong {min-width:0}
+  #call-restore strong {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #call-bar .bar-action,#transcript-pane .icon-btn {width:44px;height:44px}
+  #bar-output {position:absolute;top:100%;left:.6rem;right:.6rem;background:var(--call-card);padding:1rem;border-radius:1rem}
+  #transcript-expand {display:none}
+  #transcript-pane {padding-bottom:max(.85rem,env(safe-area-inset-bottom))}
+}
