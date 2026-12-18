@@ -19,10 +19,10 @@ from pathlib import Path
 from select import select
 from threading import Event, Lock, Thread
 from time import perf_counter
-from urllib.parse import parse_qs, quote, unquote
+from urllib.parse import parse_qs, quote, unquote, urlsplit
 from uuid import uuid4
 
-from backend import conversations
+from backend import conversations, providers
 from backend.assistant_state import AssistantState, AssistantUnavailable, call_uuid, record_activity
 from backend.attachments import (
     IMAGE_EXTENSIONS, AttachmentError, MAX_ATTACHMENTS, MAX_TOTAL_ATTACHMENT_BYTES,
@@ -58,14 +58,16 @@ MAX_ATTACHMENT_BYTES = MAX_TOTAL_ATTACHMENT_BYTES
 logger = logging.getLogger(__name__)
 STATIC_ROUTES = {
     "/": ("index.html", "text/html; charset=utf-8"),
+    "/sw.js": ("js/sw.js", "text/javascript; charset=utf-8"),
+    **{f"/icon-{size}.png": (f"icons/icon-{size}.png", "image/png") for size in (180,192,512)},
     "/favicon.ico": ("dot.svg", "image/svg+xml"),
     "/runner.html": ("runner.html", "text/html; charset=utf-8"),
 }
 # Keep public URLs stable. Only serve these bundled scripts and styles.
 for folder, assets in {
     "js": ("account", "chat", "mic", "mic-capture", "call", "profile", "memory",
-           "space", "browser", "shell", "login", "runner", "mobile"),
-    "css": ("styles", "profile", "voice", "space", "browser", "shell", "login", "mobile"),
+           "space", "browser", "shell", "login", "runner", "mobile", "providers", "platform"),
+    "css": ("styles", "profile", "voice", "space", "browser", "shell", "login", "mobile", "platform"),
 }.items():
     for asset in assets:
         filename = f"{asset}.{folder}"
@@ -413,7 +415,7 @@ class Chat:
                     return msg["content"].strip()
         return ""
 
-    def _run_file_action(self, action, content, attachments, context, instructions, memory, progress, cancelled):
+    def _run_file_action(self, action, content, attachments, context, instructions, memory, progress, cancelled, adapter):
         if action == "image_to_pdf":
             with self.state.lock, closing(sqlite3.connect(self.database)) as connection:
                 blob = self._find_blob_for_kind(connection, attachments, context, IMAGE_EXTENSIONS)
@@ -444,7 +446,7 @@ class Chat:
                 user_msg = {"role": "user", "content": content}
                 if attachments:
                     user_msg["attachments"] = attachments
-                spoken = self.adapter.reply([*context, user_msg], instructions=instructions, memory=memory, cancelled=cancelled)
+                spoken = adapter.reply([*context, user_msg], instructions=instructions, memory=memory, cancelled=cancelled)
             fmt = "mp3" if re.search(r"\bmp3\b", content, re.I) else "wav"
             try:
                 out_name, mime, data = build_audio_from_text(spoken, fmt=fmt)
@@ -479,7 +481,7 @@ class Chat:
                 user_msg = {"role": "user", "content": draft_prompt}
                 if attachments:
                     user_msg["attachments"] = attachments
-                doc_text = self.adapter.reply([*context, user_msg], instructions=instructions, memory=memory, cancelled=cancelled)
+                doc_text = adapter.reply([*context, user_msg], instructions=instructions, memory=memory, cancelled=cancelled)
             try:
                 if action not in {"create_pdf", "create_docx"}:
                     from backend.files_gen import build_document
@@ -496,7 +498,7 @@ class Chat:
 
     def turn(self, content, attachments=(), *, voice=(None, None), progress=None, disconnected=None,
              request_id=None, generation=None, timing=None, reuse_attachments_from=None,
-             edit_message_id=None, thread_id="dot", resolved_thread=None, temporary_context=None, personalized=False):
+             edit_message_id=None, thread_id="dot", resolved_thread=None, temporary_context=None, personalized=False, personal=None):
         attachments = list(attachments)
         is_draft = (thread_id == "__draft__")
         thread_id = "dot" if not thread_id else str(thread_id)[:64]
@@ -506,6 +508,8 @@ class Chat:
         cfg = self.state.get_config()
 
         def lookup_sources(topic_name):
+            if progress:
+                progress({"searching": True})
             if cfg.get("search_provider", "builtin") != "builtin" and cfg.get("search_api_key"):
                 return find_sources(topic_name, content, config=cfg)
             return find_sources(topic_name, content)
@@ -520,12 +524,17 @@ class Chat:
                 raise VoiceTurnCancelled
 
         topic = None if (voice_session is None and detect_file_action(content)) else topic_for(content)
+        # Personal web tools have their own, explicit per-session consent.
+        personal_search = bool(personal and personal.search != "off" and
+                               (topic or personal.search == "always"))
+        if personal_search:
+            topic = None
         voice_research = None
         if voice_session is not None and topic:
             # A public feed read can outlast an ended call. Do not hold up the next turn.
             with self.state.lock, closing(sqlite3.connect(self.database)) as connection:
                 check_voice(connection)
-                enabled = self.state.online_research(connection)
+                enabled = self.state.online_research(connection) and not personal
             voice_research = enabled, lookup_sources(topic) if enabled else []
 
         queued_at = perf_counter()
@@ -577,7 +586,7 @@ class Chat:
                         instructions, memory = "", []
                 else:
                     memory = self.state.relevant_memories(connection, content) if prefs.get("memory", True) else []
-                research_enabled = self.state.online_research(connection)
+                research_enabled = self.state.online_research(connection) and not personal
             try:
                 browser_source = self.browser.evidence(content) if voice_session is None and thread_id != "__temp__" else None
             except (ValueError, OSError) as exc:
@@ -592,6 +601,11 @@ class Chat:
                 {key: value for key, value in article.items() if key != "detail"} for article in articles
             ]
             file_action = detect_file_action(content) if voice_session is None and not browser_source else None
+            adapter = self.adapter
+            if personal:
+                adapter = providers.PersonalAdapter(personal, self.database, sources,
+                                                     personal_search and not browser_source, cfg.get("reasoning"),
+                                                     prefs.get("autoEffort", True))
             generated_blobs = []
             if file_action is not None and thread_id == "__temp__":
                 raise AssistantUnavailable("Use a saved chat to generate files.")
@@ -599,7 +613,7 @@ class Chat:
                 model_started = perf_counter()
                 try:
                     answer, generated_blobs = self._run_file_action(
-                        file_action, content, attachments, context, instructions, memory, progress, cancelled
+                        file_action, content, attachments, context, instructions, memory, progress, cancelled, adapter
                     )
                     if progress is not None and answer:
                         progress({"modelFirstMs": round((perf_counter() - model_started) * 1000), "fragment": answer})
@@ -607,8 +621,19 @@ class Chat:
                 finally:
                     if timing is not None:
                         timing["model"] = (perf_counter() - model_started) * 1000
+            elif (topic in ("weather", "currency") and articles and
+                  articles[0].get("publisher") in ("Open-Meteo", "Frankfurter · ECB")):
+                answer = articles[0]["detail"]
+            elif (articles and topic and not browser_source and not personal
+                  and os.getenv("BOT_HOSTED") == "1" and os.getenv("BOT_PROVIDER") == "embedded"):
+                # Quote the evidence directly on the tiny CPU model, which can invent numbers.
+                excerpts = articles[:1 if voice_session else 3]
+                answer = "\n\n".join(f"{item['title']}. {item['detail']}" if voice_session else
+                                      f"{item['title']} [{i}]\n{item['detail']}"
+                                      for i, item in enumerate(excerpts, 1))
             elif topic and not articles:
-                answer = research_unavailable(content, enabled=research_enabled)
+                answer = ("Web search is off for this model. Choose Auto or Always in API settings to check live sources."
+                          if personal else research_unavailable(content, enabled=research_enabled))
             else:
                 options = {}
                 if memory:
@@ -621,7 +646,7 @@ class Chat:
                     options["cancelled"] = cancelled
                 model_started = perf_counter()
                 try:
-                    answer = self.adapter.reply([*context, user], instructions=instructions, **options)
+                    answer = adapter.reply([*context, user], instructions=instructions, **options)
                 finally:
                     if timing is not None:
                         timing["model"] = (perf_counter() - model_started) * 1000
@@ -777,6 +802,29 @@ class Handler(BaseHTTPRequestHandler):
         self.transcription = transcriber
         super().__init__(*args, **kwargs)
 
+    personal = None
+
+    def _model_status(self):
+        if self.personal:
+            return self.personal.status(self.chat.state.get_config().get("reasoning", "fast"))
+        return self.chat.adapter.status()
+
+    def _provider_change(self):
+        accounts = getattr(self.server, "accounts", None)
+        if not accounts:
+            return self._json(400, {"error": "Use local model settings in single-user mode."})
+        origin = urlsplit(self.headers.get("Origin", ""))
+        if origin.scheme != "https" and origin.hostname not in ("localhost", "127.0.0.1", "::1"):
+            return self._json(403, {"error": "API connections require HTTPS or localhost."})
+        if not accounts.allow("provider:" + self.owner, 15):
+            return self._json(429, {"error": "Wait a minute before changing connections again."})
+        try:
+            result = accounts.providers.change(self.session_id, self.owner, self._read_json_body(4096))
+        except (ValueError, ModelError, RecursionError) as exc:
+            message = str(exc) if isinstance(exc, ModelError) or type(exc) is ValueError else "Invalid connection request."
+            return self._json(400, {"error": message})
+        return self._json(200, result)
+
     def do_HEAD(self):
         if self.path.partition("?")[0] not in ("/", "/api/health"):
             return self.send_error(405)
@@ -799,7 +847,9 @@ class Handler(BaseHTTPRequestHandler):
             manifest = {
                 "name": "Oxygen — Dot",
                 "short_name": "Oxygen",
-                "icons": [{"src": "/favicon.ico", "type": "image/svg+xml", "sizes": "any"}],
+                "id": "/", "scope": "/",
+                "icons": [{"src": f"/icon-{s}.png", "type": "image/png", "sizes": f"{s}x{s}"} for s in (192,512)],
+                "shortcuts": [{"name":"New chat", "url":"/?view=new"}, {"name":"Dot", "url":"/?thread=dot"}],
                 "start_url": "/",
                 "display": "standalone",
                 "background_color": "#000000",
@@ -807,10 +857,11 @@ class Handler(BaseHTTPRequestHandler):
             }
             self._send(HTTPStatus.OK, json.dumps(manifest).encode("utf-8"), "application/manifest+json; charset=utf-8")
         elif path_only == "/api/status":
-            self._json(HTTPStatus.OK, self.chat.adapter.status())
+            self._json(HTTPStatus.OK, self._model_status())
         elif path_only == "/api/mic":
             self._json(HTTPStatus.OK, {
                 **self.transcription.adapter.status(), "maxSeconds": MAX_SECONDS,
+                **({"cloud": True, "ready": True, "message": "OpenAI transcription"} if self.personal and self.personal.speech else {}),
                 "previewSeconds": PREVIEW_SECONDS, "previewTimeout": PREVIEW_TIMEOUT,
             })
         elif path_only == "/api/conversations":
@@ -858,7 +909,7 @@ class Handler(BaseHTTPRequestHandler):
                         browser_active=self.chat.browser.status()["active"],
                         tts_caps=tts,
                     ),
-                    "modelStatus": self.chat.adapter.status(),
+                    "modelStatus": self._model_status(),
                 })
             except sqlite3.Error as exc:
                 self._database_error(exc)
@@ -942,6 +993,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self._is_local():
             return
+        if self.path == "/api/provider":
+            return self._provider_change()
         if self.path == "/api/workspace":
             from backend.workspace_api import handle
             return handle(self)
@@ -1105,7 +1158,7 @@ class Handler(BaseHTTPRequestHandler):
                         timing=timing, progress=send, disconnected=self._client_disconnected,
                         reuse_attachments_from=reuse_from, edit_message_id=edit_message_id,
                         thread_id=thread_id, resolved_thread=resolved_thread, temporary_context=self.temp_history,
-                        personalized=personalized,
+                        personalized=personalized, personal=self.personal,
                     )
                 except ReplyCancelled:
                     if not self._client_disconnected():
@@ -1134,7 +1187,7 @@ class Handler(BaseHTTPRequestHandler):
                                           timing=timing, disconnected=self._client_disconnected,
                                           reuse_attachments_from=reuse_from, edit_message_id=edit_message_id,
                                           thread_id=thread_id, resolved_thread=resolved_thread, temporary_context=self.temp_history,
-                                          personalized=personalized)
+                                          personalized=personalized, personal=self.personal)
             except ReplyCancelled:
                 if not self._client_disconnected():
                     self._json(HTTPStatus.CONFLICT, {"error": "This send was interrupted. Retry when ready."})
@@ -1171,7 +1224,8 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             try:
                 result = self.chat.turn(
-                    message, voice=voice, progress=send, disconnected=self._client_disconnected, thread_id=thread_id
+                    message, voice=voice, progress=send, disconnected=self._client_disconnected, thread_id=thread_id,
+                    personal=self.personal
                 )
             except VoiceTurnCancelled:
                 return
@@ -1319,7 +1373,8 @@ class Handler(BaseHTTPRequestHandler):
         except AssistantUnavailable as exc:
             self._send_transcription(HTTPStatus.CONFLICT, {"error": str(exc)})
             return
-        if not self.transcription.adapter.status()["ready"]:
+        cloud = self.personal and self.personal.speech
+        if not cloud and not self.transcription.adapter.status()["ready"]:
             self._json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "Local microphone transcription is not configured."})
             return
         if self.headers.get_content_type() != "audio/wav":
@@ -1351,9 +1406,13 @@ class Handler(BaseHTTPRequestHandler):
                 payload = {"outcome": "no-signal", "audio": signal}
             else:
                 cancelled = lambda: generation != self.chat.state.generation or self._client_disconnected()
-                text = self.transcription.transcribe(
-                    audio, cancelled, preview=preview, language=self.headers.get("X-Speech-Language", "")
-                )
+                language = self.headers.get("X-Speech-Language", "")
+                if cloud:
+                    if preview:
+                        return self._send_transcription(200, {"outcome":"preview-unavailable"})
+                    text = providers.transcribe(self.personal, audio, language)
+                else:
+                    text = self.transcription.transcribe(audio, cancelled, preview=preview, language=language)
                 payload = {
                     "outcome": "transcript" if text else "no-speech", "text": text, "audio": signal,
                 }
@@ -1460,7 +1519,7 @@ class Handler(BaseHTTPRequestHandler):
                     browser_active=self.chat.browser.status()["active"],
                     tts_caps=tts,
                 ),
-                "modelStatus": self.chat.adapter.status(),
+                "modelStatus": self._model_status(),
             })
         except (ValueError, RecursionError) as exc:
             self._json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
@@ -1542,12 +1601,14 @@ class Handler(BaseHTTPRequestHandler):
             data = self._read_json_body(8192)
             text = data.get("text", "")
             cfg = self.chat.state.get_config()
+            if self.personal and self.personal.speech:
+                cfg = {"tts_mode":"openai", "openai_api_key":self.personal.key, "tts_voice":self.personal.speech}
             mime, audio_bytes, engine = synthesize_speech(text, config=cfg)
         except (ValueError, FileGenerationError) as exc:
             status = HTTPStatus.UNPROCESSABLE_ENTITY if isinstance(exc, FileGenerationBlocked) else HTTPStatus.BAD_REQUEST
             self._json(status, {"error": str(exc)})
         except Exception as exc:
-            self._json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
+            self._json(HTTPStatus.BAD_GATEWAY, {"error": "Unable to reach the speech service."})
         else:
             self.send_response(HTTPStatus.OK)
             self.send_header("Content-Type", mime)

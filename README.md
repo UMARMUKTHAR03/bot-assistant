@@ -2,12 +2,29 @@
 
 [**Open Oxygen ↗**](https://bot-assistant-umarmukthar03.onrender.com/) · [Setup](#run-locally) · [Voice](#talk-to-dot) · [Deployment](docs/DEPLOYMENT.md) · [Test report](docs/TEST_REPORT.md)
 
-Oxygen is a personal assistant for writing, research, files and voice conversations. Start with a question or upload a document. Keep related chats in a project, set a reminder, or speak with Dot from the same workspace. The responsive web app works in a desktop or phone browser.
+Oxygen is an installable web app for conversations, voice calls, research and files. Ask Dot a question, follow its sources, or keep a conversation with the documents in your project. Use the host model or connect your own OpenAI or Gemini key.
+
+[![Verify assistant](https://github.com/UMARMUKTHAR03/bot-assistant/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/UMARMUKTHAR03/bot-assistant/actions/workflows/verify.yml) · [Model & API](#connect-your-model) · [Install on phone or desktop](docs/PLATFORMS.md)
 
 > [!IMPORTANT]
 > The free Render demo can take time to wake up. Its temporary disk can lose accounts, chats, transcripts and files on a restart or deployment. Use a unique password and avoid sensitive material. For durable data, use a persistent volume and [backups](docs/DEPLOYMENT.md).
 
 ![Desktop home with history, suggestions and a single composer](docs/screens/desktop.webp)
+
+## Connect your model
+
+1. Sign in to Oxygen with an Oxygen account. Open **Settings → General → Model & API**. You can also use **More → Model & API** on a phone or the model menu in the composer.
+2. Select **OpenAI** or **Google Gemini**. Paste a restricted API key in the password field and choose **Get models**. Choose a model returned for the key. Availability depends on the provider and project.
+3. Choose **Auto** for detected current questions, **Always** for web research on each model reply, or **Off**. OpenAI users can opt into paid transcription and an AI-generated voice. Select **Connect**. Check the model name in the composer before sending.
+4. **Disconnect** restores the host model. The server holds a connected key in memory for this login for up to six hours after connecting or updating it. Logout and server restarts remove it. Use a trusted host, set provider limits and keep keys out of messages and Git.
+
+Model calls can send conversation context, selected memory, instructions and attachments to the provider. Charges for API models, web tools and speech are separate from consumer subscriptions. See [provider data handling](docs/INFERENCE.md).
+
+### Check current information
+
+Ask “What’s the weather in Chennai?” or “Convert 100 USD to INR”. Without a personal key, enable **Online research** first. The built-in tools can retrieve weather estimates, dated exchange rates, BBC headlines, Wikipedia summaries and scholarly results. For broader coverage, choose a search-capable API model or configure a search service. Check source links, timestamps and location before relying on an answer.
+
+[Dot welcome](docs/screens/dot.webp) · [API setup](docs/screens/api.webp) · [Sourced weather response](docs/screens/weather.webp) · [Sign-in and registration](docs/screens/registration.webp)
 
 ## Get around
 
@@ -26,7 +43,7 @@ Oxygen is a personal assistant for writing, research, files and voice conversati
 1. Open Oxygen on HTTPS or localhost. Choose the **waveform** to start a voice chat, or select **Dot → Call**. Give your browser microphone access.
 2. Speak when **Listening** appears. After a pause, Oxygen transcribes your speech, streams a reply and plays it aloud. **Settings → Voice** controls language, input and output devices, pause duration and optional interruption by speaking. Headphones help prevent feedback.
 3. Use **Mute** to release microphone input or **Interrupt** to stop a reply. Drag the desktop call card by its header, or minimize and restore it on a phone.
-4. Open **Call transcript** for live text. **End Call** saves a call card in the conversation. Reopen it to read or download the transcript. Switching to another chat ends the call.
+4. Toggle **CC** for captions. Open **Call transcript** for live text and source links. **End Call** saves a call card in the conversation. Reopen it to read or download the transcript. Switching to another chat ends the call.
 
 The **microphone** beside the composer is for dictation. Confirm a recording to insert text, check the words, then send it. Calls require a saved chat because they keep a transcript.
 
@@ -61,6 +78,7 @@ The **microphone** beside the composer is for dictation. Confirm a recording to 
 | --- | --- |
 | [Free demo](https://bot-assistant-umarmukthar03.onrender.com/) | SmolLM2 135M, Whisper Tiny and eSpeak NG. Short context, one inference slot and temporary storage. |
 | Local or Docker Compose | Ollama with Qwen, Whisper Base and local speech output. SQLite is kept on disk. Optional vision weights enable image understanding. |
+| Personal APIs | Choose an available OpenAI or Gemini chat model per signed-in session. |
 | Operator-managed APIs | Configure an OpenAI-compatible endpoint or Gemini through the [model guide](docs/INFERENCE.md). Providers may charge for usage and receive request data. Keep keys out of Git. |
 
 Oxygen is an independent project. Small models can give inaccurate answers, mishear speech and struggle with long files. Calls use transcription, text generation and speech synthesis. The interface does not include ChatGPT subscriptions, native real-time audio, video calling or OpenAI cloud workspaces. See [capabilities and limits](docs/KNOWN_LIMITATIONS.md).
@@ -70,7 +88,7 @@ Oxygen is an independent project. Small models can give inaccurate answers, mish
 Clone the repository and open its root directory.
 
 ```sh
-git clone https://github.com/UMARMUKTHAR03/bot-assistant.git
+git clone --branch main https://github.com/UMARMUKTHAR03/bot-assistant.git
 cd bot-assistant
 ```
 
@@ -123,7 +141,8 @@ Visit [localhost on port 8000](http://127.0.0.1:8000/). Account mode isolates us
 | [backend/](backend/) | Accounts, conversations, storage, model adapters, speech, scheduling and files |
 | [web/](web/) | HTML pages and icons, [JavaScript](web/js/) and [styles](web/css/) |
 | [tests/](tests/) | Python unit and integration tests |
-| [scripts/](scripts/) | Browser checks, visual comparison and Windows utilities |
+| [scripts/](scripts/) | Browser checks, backup, visual comparison and Windows utilities |
+| [deploy/](deploy/) | Render launcher for the web process and its local inference server |
 | [docs/](docs/) | [Architecture](docs/ARCHITECTURE.md), [models](docs/INFERENCE.md), [connectors](docs/CONNECTORS.md), [reference audit](docs/reference/feature-matrix.md) and [deployment](docs/DEPLOYMENT.md) |
 
 ## Verify a change

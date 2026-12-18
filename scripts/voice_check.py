@@ -30,6 +30,10 @@ def check(browser, url):
     assert page.locator("#thread-header-title").text_content() == "Voice chat"
     page.tap("#call-mute")
     assert page.evaluate("activeCall.muted && !activeCall.device")
+    page.tap("#call-cc")
+    assert page.get_attribute("#call-cc","aria-pressed") == "false"
+    page.tap("#call-cc")
+    assert page.get_attribute("#call-cc","aria-pressed") == "true"
     page.tap("#call-minimize")
     page.tap("#call-restore")
     page.tap("#call-mute")

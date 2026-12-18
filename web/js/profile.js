@@ -104,7 +104,7 @@ function applyProfile(data, recordCall = true) {
     lastActive.textContent = data.lastActive ? "Last active " + displayTime(data.lastActive) : "";
     lastActive.hidden = Boolean(activeCall) || !data.lastActive;
     pauseAction.textContent = data.paused ? "Resume" : "Pause";
-    document.querySelector("#research-indicator").hidden = !data.onlineResearch;
+    window.syncSearch?.();
     document.querySelector("#activity-empty").hidden = data.activity.length > 0;
     activityList.replaceChildren(...data.activity.map(({label, at}) => {
         const item = document.createElement("li");
@@ -1281,7 +1281,7 @@ async function renderFullSettings(cat = activeSettingsCat) {
         await window.prefsReady;
         if (cat === "general") {
             row("App language",prefSelect("language",[["","Auto detect"],["en","English"],["ta","தமிழ்"]]),"Main navigation and settings categories");
-            row("Send message",prefSelect("sendShortcut",["Enter","Ctrl + Enter"]),"Choose which shortcut submits your message.");
+            row("Send message",prefSelect("sendShortcut",[["Enter","Enter"],["Ctrl + Enter", /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘ + Enter" : "Ctrl + Enter"]]),"Choose which shortcut submits your message.");
             row("Suggestions",prefSwitch("suggestions"),"Show starter prompts on the home screen.");
             row("Separate Chat and Work tabs",prefSwitch("classicTabs"),"Show the two workspaces on the new chat screen.");
             row("Automatic effort",prefSwitch("autoEffort"),"Use more detail for complex requests on Instant.");
@@ -1296,7 +1296,8 @@ async function renderFullSettings(cat = activeSettingsCat) {
                 selector.value = config.reasoning;
                 row("Available reasoning levels",selector);
             }
-            row("AI provider",window.account ? modelStatus.provider : link("Configure",openSettingsDialog),modelStatus.model);
+            row("AI provider",link(window.account ? "Model & API" : "Configure",window.openProvider),modelStatus.model);
+            row("Oxygen app",link("Installation",window.openInstall),"Open Oxygen in its own window.");
             row("Assistant",link("Customize",()=>renderFullSettings("personalization")),assistantName);
         } else if (cat === "appearance") {
             page.append(prefNode("p","Choose the colors and fonts you see in the app.", "appearance-note"),prefNode("strong","Visual style"));
@@ -1360,10 +1361,11 @@ async function renderFullSettings(cat = activeSettingsCat) {
         } else if (cat === "keyboard") {
             row("Send message",window.prefs.sendShortcut);
             row("New line","Shift + Enter");
-            row("Search","Ctrl + K");
-            row("Toggle sidebar","Ctrl + Shift + S");
-            row("New chat","Ctrl + Shift + O");
-            row("Attach files","Ctrl + U");
+            const modifier = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl";
+            row("Search",modifier + " + K");
+            row("Toggle sidebar",modifier + " + Shift + S");
+            row("New chat",modifier + " + Shift + O");
+            row("Attach files",modifier + " + U");
             row("Close","Escape");
         } else if (cat === "storage" || cat === "files") {
             if (cat === "storage") {

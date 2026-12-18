@@ -1,12 +1,14 @@
-"""Read-only news, cricket, and encyclopedia research from fixed public sources."""
+"""Read-only research and current data from fixed public sources."""
 
 import html
 import json
+import math
 import os
 from concurrent.futures import ThreadPoolExecutor
 import re
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal, InvalidOperation
 from email.utils import parsedate_to_datetime
 from http.client import HTTPSConnection, HTTPException
 from urllib.parse import quote, urlsplit, urlunsplit
@@ -81,6 +83,18 @@ def terms(text, ignored=COMMON):
     }
 
 
+CODES = "USD|EUR|GBP|INR|JPY|CNY|CAD|AUD|NZD|CHF|SEK|NOK|SGD|HKD|BRL|ZAR|MXN|KRW|TRY|IDR|THB|PHP|MYR"
+CURRENCY = re.compile(
+    r"(?<![\w.,])(?:(\d{1,10}(?:\.\d{1,4})?)\s*)?"
+    rf"({CODES})(?:\s+(?:to|in|into)\s+|\s*/\s*)({CODES})\b", re.I)
+WEATHER = re.compile(r"\b(?:weather|forecast|temperature (?:in|at|for)|how (?:hot|cold) is it)\b|வானிலை", re.I)
+TIME_SENSITIVE = re.compile(
+    r"\b(?:exchange rate|stock price|share price|prices? (?:of|for|in)|live scores?|election results?|"
+    r"who (?:won|leads)|when is the next|what(?:'s| is) new (?:in|with)|is .{1,40} down right now)\b|"
+    r"இன்றைய விலை|நிலவரம்", re.I)
+FRESH_INTENT = re.compile(r"\b(?:latest|current|recent|today.s|this week.s)\s+(?!flow|affairs quiz|through|in a circuit)\w+",re.I)
+
+
 def topic_for(message):
     text = message.casefold()
     if DEEP_SEARCH.search(text):
@@ -89,6 +103,12 @@ def topic_for(message):
         return "cricket"
     if NEWS.search(text) and FRESH.search(text):
         return "news"
+    if CURRENCY.search(text):
+        return "currency"
+    if WEATHER.search(text) and not re.search(r"\b(?:what is weather|define weather|how does weather)\b",text):
+        return "weather"
+    if TIME_SENSITIVE.search(text) or FRESH_INTENT.search(text):
+        return "live"
     if SEARCH_INTENT.search(text) or CURRENT_FACT.search(text):
         return "search"
     return None
@@ -389,12 +409,86 @@ def deep_sources(message, config):
     return rows[:5]
 
 
+def currency_rate(message):
+    """Only send two currency codes. Keep amounts and arithmetic on this server."""
+    match = CURRENCY.search(message)
+    if not match or re.search(r"\b(?:yesterday|tomorrow|week|months?|years?|in 20\d\d|history|historical|forecast)\b",
+                              message, re.I):
+        return []
+    if match.start() and re.search(r"[\d.,-]\s*$", message[:match.start()]):
+        return []
+    amount, base, target = match.groups()
+    base, target = base.upper(), target.upper()
+    url = f"https://api.frankfurter.dev/v2/rate/{base}/{target}?providers=ECB"
+    try:
+        data = json.loads(_public_read(url), parse_float=Decimal)
+        rate = Decimal(str(data["rate"]))
+        day = datetime.strptime(data["date"], "%Y-%m-%d").date()
+        age = (datetime.now(timezone.utc).date() - day).days
+        if (data["base"] != base or data["quote"] != target or not 0 <= age <= 5 or
+                not rate.is_finite() or not 0 < rate < 1_000_000):
+            return []
+        converted = Decimal(amount or "1") * rate
+        detail = (f"{amount or '1'} {base} ≈ {converted:,.4f} {target} at the ECB reference rate "
+                  f"for {day:%d %b %Y}. Banks may charge a different rate.")
+        return [{"publisher":"Frankfurter · ECB","title":f"{base}/{target} reference rate","url":url,
+                 "published":data["date"],"detail":detail}]
+    except (KeyError, TypeError, InvalidOperation, ValueError, OverflowError):
+        return []
+
+
+def current_weather(message):
+    """Use explicit place names only. Do not infer a location from the visitor IP."""
+    cleaned = re.sub(r"\b(?:today|now|right now|currently|please|right)\b", "", message, flags=re.I).strip(" .!?")
+    if re.search(r"\b(?:tomorrow|yesterday|week|forecast|next|last|tonight|hourly)\b", cleaned, re.I):
+        return []
+    location = re.search(r"(?:\b(?:in|at|for)\s+)([\w .'-]{2,60})$", cleaned, re.I)
+    if not location:
+        location = re.fullmatch(r"([\w .'-]{2,60})\s+(?:weather|வானிலை)", cleaned, re.I)
+    if not location:
+        return []
+    city = location[1].strip()
+    if len(city.split()) > 5 or not any(c.isalpha() for c in city) or any(c.isdigit() for c in city):
+        return []
+    try:
+        found = json.loads(_public_read("https://geocoding-api.open-meteo.com/v1/search?count=1&name=" + quote(city)))
+        place = found["results"][0]
+        lat, lon = float(place["latitude"]), float(place["longitude"])
+        if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+            return []
+        url = (f"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}"
+               "&current=temperature_2m,apparent_temperature,wind_speed_10m,relative_humidity_2m&timeformat=unixtime")
+        current = json.loads(_public_read(url))["current"]
+        stamp = datetime.fromtimestamp(current["time"], timezone.utc)
+        if abs(datetime.now(timezone.utc) - stamp) > timedelta(minutes=90):
+            return []
+        temp, feels, wind, humidity = (float(current[key]) for key in
+            ("temperature_2m","apparent_temperature","wind_speed_10m","relative_humidity_2m"))
+        if not (all(math.isfinite(x) for x in (temp, feels, wind, humidity)) and 0 <= humidity <= 100
+                and -110 <= temp <= 70 and -150 <= feels <= 130 and 0 <= wind <= 500):
+            return []
+        name = ", ".join(dict.fromkeys(filter(None, [place["name"], place.get("admin1"), place.get("country")])))
+        detail = (f"In {name}, it’s {temp:g}°C and feels like {feels:g}°C. "
+                  f"Humidity is {humidity:g}% with winds at {wind:g} km/h. "
+                  f"Open-Meteo estimate for {stamp:%H:%M} UTC.")
+        return [{"publisher":"Open-Meteo","title":"Current weather · " + name,"url":url,
+                 "published":stamp.isoformat(),"detail":detail}]
+    except (KeyError, IndexError, TypeError, ValueError, OSError, OverflowError, AttributeError):
+        return []
+
+
 def find_sources(topic, message, config=None):
     if topic == "deep":
         return deep_sources(message, config)
+    if topic in ("weather", "currency"):
+        direct = current_weather(message) if topic == "weather" else currency_rate(message)
+        if direct:
+            return direct
     configured = search_configured_web(message, config)
     if configured:
         return configured
+    if topic in ("live","weather","currency"):
+        return []
     if topic == "search":
         return search_wikipedia(message)
     articles = parse_feed(fetch_feed(topic))

@@ -4,14 +4,17 @@ Tests ran on Linux with Python 3.12.14 and Chromium. Browser checks used disposa
 
 | Check | Result |
 | --- | --- |
-| Python suite | 68 tests passed. Includes account isolation, history, temporary-chat privacy, Unicode search, locking, feedback, effort routing, files, browser restrictions, voice and scheduling. |
+| Python suite | 79 tests passed. Includes account isolation, history, temporary-chat privacy, Unicode search, locking, feedback, effort routing, files, browser restrictions, voice and scheduling. |
+| Personal models | Simulated OpenAI and Gemini responses verified model discovery, key isolation, disconnect, search citations, missing evidence, speech routing and a full browser connection flow. No paid API calls were made. |
+| Current information | Live public checks returned Chennai weather, a dated USD/INR reference rate, BBC news and Wikipedia results. Automated fixtures reject stale weather and mismatched currencies. |
+| Installed layout | Chromium checked the manifest, icons, service worker control and Dot entry at widths from 320 to 1440 pixels, including landscape and reduced motion. These checks do not install native binaries. |
 | JavaScript and Compose | Node syntax checks for all scripts and Docker Compose configuration validation passed. |
 | Desktop and phone layout | Chromium captured 1920×1080, 1440×900, 1366×768, 1280×720, 1024×768, 768×1024, 430×932, 390×844 and 375×812. No horizontal page overflow on the home screen. |
 | Chat and work | Registration, sign-in after logout, streaming, stopping a reply, PDF creation and download, rename persistence, task creation, classic tabs, the profile, browser controls and settings passed. |
 | Navigation | Long press, pin persistence, tool search, profile, response effort, saving a temporary conversation, vote changes, message-body search, keyboard shortcuts, desktop shortcuts and the usage view passed. |
 | Files | A text upload opened in Space and downloaded byte-for-byte unchanged. |
-| Voice | Browser tests exercised real Whisper Tiny, SmolLM2 135M and eSpeak NG. A generated WAV supplied microphone input. Mute, restore, drag, listening, interruption by speaking, output playback, live and saved transcripts, text download, dictation and releasing the microphone on thread change passed. |
-| Render runtime | [GitHub Actions](https://github.com/UMARMUKTHAR03/bot-assistant/actions/runs/50240453257) built and started the unmodified Render image and passed the navigation and voice checks. The local Render launcher also passed health and voice checks. The local Docker driver ran out of disk space while copying layers. |
+| Voice | Browser tests exercised real Whisper Tiny, SmolLM2 135M and eSpeak NG. A generated WAV supplied microphone input. Caption toggle, mute, restore, drag, listening, interruption by speaking, output playback, live and saved transcripts, text download, dictation and releasing the microphone on thread change passed. |
+| Render runtime | The [production-image job](https://github.com/UMARMUKTHAR03/bot-assistant/actions/workflows/verify.yml) builds and starts the Render image for each push. The local Render launcher also passed health and voice checks. The local Docker driver ran out of disk space while copying layers. |
 
 ## Continuous verification
 

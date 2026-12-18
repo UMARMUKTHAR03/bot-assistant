@@ -34,12 +34,12 @@ A platform needs a persistent volume at /data and a private inference service or
 
 ## Backup
 
-Stop writes before copying the registry, workspaces and project repositories as one set. On a direct installation run `python backup.py data backups` and save any .key files separately and securely. Use the project root as source for legacy databases. The backup utility uses the SQLite backup API and integrity checks. For Compose run the following from the project folder.
+Stop writes before copying the registry, workspaces and project repositories as one set. On a direct installation run `python scripts/backup.py data backups` and save any .key files separately and securely. Use the project root as source for legacy databases. The backup utility uses the SQLite backup API and integrity checks. For Compose run the following from the project folder.
 
 ```sh
 mkdir -p backups
 docker compose stop assistant
-docker compose run --rm --no-deps -u 0 -v "$PWD/backups:/backups" assistant python backup.py /data /backups
+docker compose run --rm --no-deps -u 0 -v "$PWD/backups:/backups" assistant python scripts/backup.py /data /backups
 docker compose start assistant
 ```
 

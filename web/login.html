@@ -1,21 +1,24 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="/favicon.ico">
     <title>Oxygen · Sign in</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<meta name="color-scheme" content="light dark">
 <link rel="stylesheet" href="/login.css">
 <script defer src="/login.js"></script>
 </head>
 <body>
 <header>Oxygen</header>
 <main>
-<img src="/favicon.ico" width="72" height="72" alt="Dot">
+<img src="/favicon.ico" width="62" height="62" alt="Dot">
 <h1>Create your account</h1>
 <p id="tag">Your own workspace for chats, files, and Dot.</p>
 <form>
 <label id="person">Name<input name="name" autocomplete="name" maxlength="50" required></label>
-<label>Email<input type="email" name="email" autocomplete="email" maxlength="254" required></label>
+<label>Email<input type="email" name="email" autocapitalize="none" spellcheck="false" autocomplete="email" maxlength="254" required></label>
 <label class="password">Password<input type="password" name="password" placeholder="At least 10 characters" minlength="10" maxlength="256" autocomplete="new-password" required></label>
 <div role="alert"></div>
 <button type="submit">Create account</button>

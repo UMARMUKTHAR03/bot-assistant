@@ -5,3 +5,7 @@
 !web/**
 !backend/
 !backend/*.py
+!deploy/
+!deploy/render_start.py
+!scripts/
+!scripts/backup.py

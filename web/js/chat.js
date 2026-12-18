@@ -290,7 +290,7 @@ async function sendChatMessage(turn) {
             const dispatchMs = Math.round(performance.now() - startedAt);
             const response = await fetch("/api/chat", {
                 method: "POST",
-                headers: { "Content-Type": "application/json" },
+                headers: { ...window.providerHeaders(), "Content-Type": "application/json" },
                 body: JSON.stringify(payload),
                 signal,
             });
@@ -323,9 +323,9 @@ async function sendChatMessage(turn) {
                         if (event.error) {
                             throw new Error(event.error);
                         }
-                        if (event.effort && event.effort !== "fast") {
+                        if (event.searching || event.effort && event.effort !== "fast") {
                             const status = document.querySelector('[data-pending-turn="' + turn.id + '"] .turn-status');
-                            if (status) status.textContent = event.effort === "thinking" ? "Thinking…" : "Working · " + event.effort;
+                            if (status) status.textContent = event.searching ? "Checking sources…" : event.effort === "thinking" ? "Thinking…" : "Working · " + event.effort;
                         }
                         if (typeof event.fragment === "string") {
                             turn.streamingText += event.fragment;
@@ -715,7 +715,7 @@ function sendVoiceReply(message, voice, signal, current, onProgress) {
     return queueReply(async (generation) => {
         const response = await fetch("/api/chat", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: { ...window.providerHeaders(), "Content-Type": "application/json" },
             body: JSON.stringify({ message, voice, threadId: activeCall?.threadId || activeThreadId }),
             signal,
         });
@@ -740,6 +740,7 @@ function sendVoiceReply(message, voice, signal, current, onProgress) {
                     }
                     if (typeof event.reply === "string") {
                         reply = event.reply;
+                        onProgress({sources:event.sources || []});
                     } else {
                         onProgress(event);
                     }
@@ -752,7 +753,7 @@ function sendVoiceReply(message, voice, signal, current, onProgress) {
             return;
         }
         if (!reply) {
-            throw new Error("The local model did not finish the voice reply.");
+            throw new Error("The model did not finish the voice reply.");
         }
         void refreshProfile();
         return reply;
@@ -1167,9 +1168,9 @@ function messageElement(message, index) {
             link.target = "_blank";
             link.rel = "noopener noreferrer";
             const time = document.createElement("time");
-            time.dateTime = source.published;
-            time.textContent = (source.publisher || "") + (Number.isFinite(Date.parse(source.published))
-                ? " · " + new Intl.DateTimeFormat(undefined, {dateStyle: "medium"}).format(new Date(source.published)) : "");
+            time.dateTime = source.published || source.retrieved || "";
+            time.textContent = (source.publisher || "") + (Number.isFinite(Date.parse(time.dateTime))
+                ? (source.published && source.dateType !== "retrieved" ? " · " : " · checked ") + new Intl.DateTimeFormat(undefined, {dateStyle: "medium"}).format(new Date(time.dateTime)) : "");
             row.append(link, time);
             list.append(row);
         }
@@ -1416,7 +1417,9 @@ function showHistory(messages) {
             }
         }
     }
-    empty.hidden = items.length > 0 || isEmptyOxygenHome;
+    const dotIntro = document.querySelector("#dot-intro");
+    dotIntro.hidden = items.length > 0 || activeThreadId !== "dot";
+    empty.hidden = items.length > 0 || isEmptyOxygenHome || !dotIntro.hidden;
     window.syncShell?.();
     conversation.scrollTop = conversation.scrollHeight;
     syncScrollBottom();
@@ -2260,8 +2263,10 @@ async function start() {
     const statusRequest = request("/api/status");
     const [status] = await Promise.allSettled([statusRequest, loadConversations()]);
     await window.prefsReady;
+    if (status.status === "fulfilled") window.setPersonalProvider?.(status.value.personal);
     const requested = new URLSearchParams(location.search).get("thread");
-    const target = threadListData.find(c => c.id === requested)?.id;
+    const target = new URLSearchParams(location.search).get("view") === "new" ? "__draft__"
+        : requested === "dot" ? "dot" : threadListData.find(c => c.id === requested)?.id;
     if (!threadEpoch) {
         await switchThread(target || (window.prefs?.workspace === "Dot" ? "dot" : "__draft__"));
         if (!target && window.prefs?.workspace === "Work") document.querySelector('[data-work-mode="work"]').click();

@@ -1,5 +1,6 @@
 // Workspace chrome, saved drafts, and keyboard navigation.
 (() => {
+    const modifier = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl";
     const $ = selector => document.querySelector(selector);
     const make = (tag, text, cls) => {
         const node = document.createElement(tag);
@@ -49,7 +50,7 @@
     function labelRail() {
         const collapsed = document.body.classList.contains("sidebar-collapsed") && !mobileCall.matches;
         const title = collapsed ? "Expand sidebar" : "Close sidebar";
-        sidebarCloseBtn.title = title + "  Ctrl+Shift+S";
+        sidebarCloseBtn.title = title + "  " + modifier + "+Shift+S";
         sidebarCloseBtn.setAttribute("aria-label",title);
         sidebarCloseBtn.setAttribute("aria-expanded",String(!collapsed));
         for (const action of document.querySelectorAll(".sidebar-nav .sidebar-item")) {
@@ -324,7 +325,7 @@
         render();
         dialog.showModal();
     }
-    sidebarSearchBtn.title = "Search  Ctrl+K";
+    sidebarSearchBtn.title = "Search  " + modifier + "+K";
     sidebarSearchBtn.addEventListener("click", e => {
         e.stopImmediatePropagation();
         if (!sidebarSearchWrap.hidden) {
@@ -476,7 +477,7 @@
     const prefix = value => setInput(value + input.value);
     const research = deep => {
         prefix(deep ? "Deep research: " : "Search online: ");
-        if (!profile?.onlineResearch) openResearchSettings();
+        if (window.personalProvider ? window.personalProvider.search === "off" : !profile?.onlineResearch) openResearchSettings();
     };
     function tool(name, hint, symbol, cb, existing) {
         const item = existing || button("", () => {setAttachmentMenu(false); return cb();});
@@ -486,7 +487,7 @@
     const createImage = $("#menu-create-image");
     attachmentMenu.replaceChildren();
     tool("Add photos & files", "Upload from computer", "plus", null, attachFiles);
-    attachFiles.append(make("kbd","Ctrl+U"));
+    attachFiles.append(make("kbd",modifier + "+U"));
     tool("Add Space files", "Browse and search your files", "space", pick);
     tool("Create image", "Visualize anything", "edit", null, createImage);
     tool("Add browser tabs", "Capture a tab or window", "sidebar", async () => {
@@ -526,12 +527,12 @@
     const pill = $("#composer-model-pill");
     const label = $("#composer-model-label");
     label.textContent = "Instant";
-    const showModel = ({config = {}, modelStatus = {}}) => {
+    const showModel = window.refreshModel = ({config = {}, modelStatus = {}}) => {
         const id = modelStatus.model || config[config.provider + "_model"];
         const effort = {fast:"Instant",medium:"Medium",high:"High",thinking:"Thinking"}[modelStatus.reasoning || config.reasoning] || "Instant";
-        label.dataset.effort = effort;
+        label.dataset.effort = modelStatus.personal ? id : effort;
         label.dataset.id = id || "";
-        label.textContent = document.body.classList.contains("work-home") && id ? id : effort;
+        label.textContent = document.body.classList.contains("work-home") && id ? id : label.dataset.effort;
         pill.title = [modelStatus.provider || config.provider, id || modelStatus.message].filter(Boolean).join(" · ") || "Select AI model";
     };
     const configure = async data => {
@@ -583,7 +584,7 @@
             if (!list.children.length) list.append(make("small",status.message || "Only one configured model."));
             models.replaceChildren(title,pickModel,list,slider,details);
         } catch (error) {models.replaceChildren(make("small",error.message));}
-        models.append(button("Model & API settings", () => {models.hidden = true; window.account ? showPreferences("general") : openSettingsDialog();}));
+        models.append(button("Model & API settings", () => {models.hidden = true; window.openProvider();}));
     };
     pill.addEventListener("click", openModels);
     $("#settings-dialog").addEventListener("close", async () => {

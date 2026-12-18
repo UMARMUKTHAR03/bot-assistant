@@ -9,6 +9,7 @@ import re
 import secrets
 import sqlite3
 import threading
+from backend.providers import SessionConnections
 import time
 from urllib.parse import urlsplit
 
@@ -30,6 +31,7 @@ class Accounts:
         self.db = folder / "accounts.sqlite3"
         self.factory = factory
         self.workspaces = {}
+        self.providers = SessionConnections()
         self.lock = threading.Lock()
         self.buckets = defaultdict(deque)
         self.limit = int(os.getenv("BOT_ACCOUNT_LIMIT", "50"))
@@ -80,7 +82,8 @@ class Accounts:
                 or origin and origin not in allowed or h.command == "POST" and not origin):
             h._json(403, {"error": "Open the assistant from its own site."})
             return False
-        if path in ("/login.css", "/login.js", "/favicon.ico"):
+        if path in ("/login.css", "/login.js", "/favicon.ico", "/manifest.webmanifest", "/sw.js",
+                    "/icon-180.png", "/icon-192.png", "/icon-512.png"):
             return True
         jar = SimpleCookie()
         try:
@@ -127,6 +130,7 @@ class Accounts:
                     except (KeyError, ValueError, RecursionError):
                         return h._json(400, {"error": "Use a different password of 10–256 characters."})
                 db.execute("DELETE FROM sessions WHERE owner=? AND digest<>?", (uid,digest(token)))
+            self.providers.revoke(digest(token), others_for=uid)
             h._json(200, {"ok":True})
             return False
         if path == "/account.js":
@@ -136,6 +140,12 @@ class Accounts:
         if h.command == "POST" and not self.allow(uid, 100):
             h._json(429, {"error": "Too many requests. Try again in a minute."})
             return False
+        h.session_id, h.owner = digest(token), uid
+        h.personal = self.providers.get(h.session_id)
+        if path in ("/api/chat", "/api/tts", "/api/transcribe", "/api/transcribe/preview") and h.command == "POST":
+            if h.headers.get("X-Oxygen-Provider", "") != (h.personal.revision if h.personal else ""):
+                h._json(409, {"error": "API connection changed or expired. Refresh before sending."})
+                return False
         h.chat = self.workspace(uid)
         return True
 
@@ -144,6 +154,7 @@ class Accounts:
         flags = "; HttpOnly; SameSite=Lax; Path=/" + secure
         if path == "/auth/logout":
             db.execute("DELETE FROM sessions WHERE digest=?", (digest(token),))
+            self.providers.revoke(digest(token))
             h.session_cookie = "bot_session=; Max-Age=0" + flags
             h._json(200, {"ok": True})
             return
@@ -184,6 +195,7 @@ class Accounts:
             if not row or not secrets.compare_digest(candidate, row[2]):
                 return h._json(401, {"error": "Incorrect email or password."})
             uid = row[0]
+        self.providers.revoke(digest(token))
         new_token = secrets.token_urlsafe(32)
         db.execute("DELETE FROM sessions WHERE expires<=? OR digest=?", (now, digest(token)))
         db.execute("INSERT INTO sessions VALUES(?,?,?)", (digest(new_token), uid, now + TTL))

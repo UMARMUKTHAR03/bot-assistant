@@ -471,9 +471,10 @@ class AssistantState:
                 "SELECT duration, recap, interrupted FROM call_ends WHERE session = ?", (sid,)
             ).fetchone()
             turns = [
-                {"id": mid, "role": role, "content": content, "createdAt": stamp}
-                for mid, role, content, stamp in connection.execute(
-                    "SELECT id, role, content, created_at FROM messages WHERE voice_session = ? ORDER BY id", (sid,)
+                {"id": mid, "role": role, "content": content, "createdAt": stamp,
+                 **({"sources":json.loads(sources)} if sources and sources != "[]" else {})}
+                for mid, role, content, stamp, sources in connection.execute(
+                    "SELECT id, role, content, created_at, sources FROM messages WHERE voice_session = ? ORDER BY id", (sid,)
                 )
             ]
             if row and row[2]:

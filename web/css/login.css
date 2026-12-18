@@ -1,26 +1,50 @@
-*{box-sizing:border-box}body{margin:0;color:#f7f7f8;background:#000;font:15px system-ui,sans-serif;display:grid;place-items:center;min-height:100svh;padding:72px 24px;color-scheme:dark}
-header{font-weight:600;font-size:21px;letter-spacing:-.6px;position:absolute;top:22px;left:26px}
-main{width:min(100%,370px);text-align:center}
-h1{font-size:30px;letter-spacing:-1px;font-weight:550;margin:18px 0 6px}p,footer{color:#aaa;margin:0 0 32px;font-size:14px}
-label{text-align:left;display:block;font-size:14px;margin-bottom:17px}
-input,button{font:inherit;color:inherit}
-input{display:block;width:100%;padding:14px 16px;margin-top:7px;border:1px solid #373737;border-radius:14px;background:#151515;font-size:16px}
-input:focus{outline:1px solid #ccc}
-button{border:none;background:none;cursor:pointer;font-weight:500}
-button[type=submit]{width:100%;padding:14px;border-radius:30px;background:white;color:black;margin-top:5px}
-button:hover{opacity:.85}button:disabled{opacity:.6}
-footer{margin:24px 0 0}footer button{color:#fff;padding:3px}
-[role=alert]{color:#ffaca1;text-align:left;font-size:14px;margin:12px 0}
-[hidden]{display:none}
-#reveal {margin-top:.8rem;padding:.55rem;color:#b2b2b2;font-size:.85rem}
-#tag {line-height:1.5;text-wrap:pretty}
-footer {margin-top:1rem}
-@media(max-width:42rem) {
-  body {background:white;color:#19191a;color-scheme:light}
-  footer,p,#reveal {color:#626265}
-  footer button {color:#0076b7}
-  input {border-color:#d3d3d5;background:white}
-  input:focus {outline-color:#111}
-  button[type=submit] {background:#111;color:white}
-  [role=alert] {color:#ae2525}
+:root {
+    color-scheme: light dark;
+    --bg:light-dark(#fff,#0e0e0f);
+    --ink:light-dark(#161617,#fafafa);
+    --secondary:light-dark(#626265,#b0b0b2);
+    --line:light-dark(#d8d8da,#454547);
+    font: 100% -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
+    color:var(--ink);
+    background:var(--bg);
+}
+* {box-sizing:border-box}
+body {
+    margin:0; min-height:100svh; display:grid; place-items:center;
+    padding:calc(4.5rem + env(safe-area-inset-top)) max(1.45rem,env(safe-area-inset-right)) calc(2rem + env(safe-area-inset-bottom)) max(1.45rem,env(safe-area-inset-left));
+}
+header {
+    position:absolute; top:calc(1.35rem + env(safe-area-inset-top)); left:max(1.6rem,env(safe-area-inset-left));
+    font-size:1.32rem; letter-spacing:-.045em; font-weight:620;
+}
+main {width:min(100%,23rem);text-align:center}
+main img {filter:drop-shadow(0 6px 10px #6673bf30)}
+h1 {font-size:clamp(1.6rem,5vw,2rem);font-weight:560;letter-spacing:-.045em;margin:.85rem 0 .5rem}
+p,footer {color:var(--secondary);font-size:.895rem;line-height:1.45;margin:0 auto 1.8rem;text-wrap:pretty}
+form {display:grid;grid-template-columns:minmax(0,1fr);gap:1.2rem}
+label {text-align:left;display:block;font-size:.85rem;font-weight:500;padding-inline:.25rem}
+input,button {font:inherit;color:inherit}
+input {
+    border:1px solid var(--line);border-radius:1.1rem;background:transparent;
+    display:block;width:calc(100% + .5rem);padding:.96rem 1.05rem;margin:.45rem -.25rem 0;
+    font-size:1rem;font-weight:400;
+}
+input:focus-visible,button:focus-visible {outline:2px solid var(--ink);outline-offset:2px}
+button {border:none;background:transparent;cursor:pointer;font-weight:550;min-height:44px}
+button[type=submit] {border-radius:3rem;background:var(--ink);color:var(--bg);padding:1rem;font-size:.975rem}
+button:hover {opacity:.83}
+button:disabled {opacity:.55}
+.password,#reveal {grid-area:3/1}
+.password input {padding-right:3.4rem}
+#reveal {z-index:1;align-self:end;justify-self:end;margin:.25rem .5rem;width:44px;display:grid;place-items:center;color:var(--secondary);border-radius:2rem}
+#reveal[aria-pressed=false] .slash,[hidden],[role=alert]:empty {display:none}
+form:has(#person[hidden]) :is(.password,#reveal) {grid-area:2/1}
+footer {margin:1rem auto 0}
+footer button {color:var(--ink);padding:0 .25rem;text-decoration:underline;text-underline-offset:.18rem}
+[role=alert] {font-size:.875rem;color:light-dark(#b12720,#ffaba3);text-align:left}
+@media(max-height:740px) {
+    body {padding-block:4rem 1rem}
+    main img {width:46px;height:46px}
+    p {margin-bottom:1.05rem}
+    form {gap:.86rem}
 }

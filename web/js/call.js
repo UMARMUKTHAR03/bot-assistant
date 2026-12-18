@@ -38,7 +38,19 @@ liveTranscriptButton.title = "Call transcript";
 liveTranscriptButton.setAttribute("aria-label", "Call transcript");
 liveTranscriptButton.setAttribute("aria-controls", "transcript-pane");
 liveTranscriptButton.innerHTML = '<svg viewBox="0 0 24 24" class="ui-icon" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="4"/><path d="M7 9h10M7 14h6"/></svg>';
-callPanel.querySelector(".call-identity").append(liveTranscriptButton);
+const captionToggle = document.createElement("button");
+captionToggle.type = "button";
+captionToggle.id = "call-cc";
+captionToggle.textContent = "CC";
+captionToggle.title = "Live captions";
+captionToggle.setAttribute("aria-label", "Live captions");
+captionToggle.setAttribute("aria-controls", "call-caption");
+captionToggle.onclick = () => {
+    if (!activeCall) return;
+    activeCall.captions = !(activeCall.captions ?? (window.prefs.liveTranscript !== false));
+    renderLiveTranscript(activeCall);
+};
+callPanel.querySelector(".call-identity").append(captionToggle,liveTranscriptButton);
 const interruptButton = document.createElement("button");
 interruptButton.type = "button";
 interruptButton.textContent = "Interrupt";
@@ -61,10 +73,16 @@ liveTranscriptButton.addEventListener("click", () => {
     }
 });
 
-function transcriptLine({role, content, createdAt}) {
+function transcriptLine({role, content, createdAt, sources = []}) {
     const li = document.createElement("li");
     li.className = role;
     li.textContent = content;
+    for (const source of sources) {
+        if (!isSafeUrl(source.url)) continue;
+        const link = document.createElement("a");
+        Object.assign(link, {textContent:source.title, href:source.url, target:"_blank", rel:"noopener noreferrer"});
+        li.append(link);
+    }
     if (createdAt) {
         const time = document.createElement("time");
         time.dateTime = createdAt;
@@ -77,7 +95,9 @@ function transcriptLine({role, content, createdAt}) {
 function renderLiveTranscript(call) {
     const preview = call.preview || call.pendingSpeech?.assistant;
     if (activeCall === call) {
-        caption.textContent = window.prefs?.liveTranscript === false ? "" :
+        const enabled = call.captions ?? (window.prefs.liveTranscript !== false);
+        captionToggle.setAttribute("aria-pressed", String(enabled));
+        caption.textContent = !enabled ? "" :
             (preview || call.lines.at(-1)?.content || "").slice(-360);
         caption.scrollTop = caption.scrollHeight;
     }
@@ -98,8 +118,8 @@ function renderLiveTranscript(call) {
     if (follow) list.scrollTop = list.scrollHeight;
 }
 
-function recordSpeech(call, role, content) {
-    call.lines.push({role, content, createdAt: new Date().toISOString()});
+function recordSpeech(call, role, content, sources = []) {
+    call.lines.push({role, content, sources, createdAt: new Date().toISOString()});
     renderLiveTranscript(call);
 }
 
@@ -254,6 +274,7 @@ function minimizeCall() {
 function showCall(call, phase, detail = "") {
     callPanel.style.setProperty("--level", "0");
     call.phase = phase;
+    renderLiveTranscript(call);
     syncVoiceMonitor(call);
     callPanel.dataset.phase = phase;
     callStatus.textContent = phase;
@@ -262,7 +283,7 @@ function showCall(call, phase, detail = "") {
     const ring = document.querySelector("#profile-avatar");
     if (ring) {
         ring.classList.toggle("is-listening", phase === "Listening");
-        ring.classList.toggle("is-thinking", phase === "Thinking" || phase === "Transcribing");
+        ring.classList.toggle("is-thinking", phase === "Thinking" || phase === "Transcribing" || phase === "Searching");
         ring.classList.toggle("is-speaking", phase === "Speaking");
     }
     syncMute(call);
@@ -444,7 +465,7 @@ function callSamples(call, recording, samples) {
 
 function showCallTiming(timing) {
     callTiming.textContent = [
-        ["End-of-speech wait", timing.silenceMs], [micConfig.test ? "Test transcription" : "Whisper", timing.whisperMs],
+        ["End-of-speech wait", timing.silenceMs], [micConfig.test ? "Test transcription" : micConfig.cloud ? "OpenAI" : "Whisper", timing.whisperMs],
         ["Model first output", timing.modelFirstMs], ["Model complete", timing.modelCompleteMs],
         ["Browser playback start after detection", timing.playbackMs],
     ].filter(([, ms]) => ms != null).map(([label, ms]) => `${label} ${ms} ms`).join(" · ");
@@ -538,7 +559,7 @@ function splitCallSentences(text) {
 async function fetchServerTtsBlob(text, signal) {
     const response = await fetch("/api/tts", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { ...window.providerHeaders(), "Content-Type": "application/json" },
         body: JSON.stringify({ text }),
         signal,
     });
@@ -600,12 +621,19 @@ async function speakViaServerTts(text, signal, onStart, prefetchedPromise = null
     return await playTtsBlob(blob, signal, onStart);
 }
 
+function spokenText(text) {
+    return text.replace(/\[([^\]]+)\]\(https?:\/\/[^)]+\)/gi, "$1")
+        .replace(/https?:\/\/\S+|\[\d+\]|[*#`]+/gi, "").trim();
+}
+
 async function speakCallSentence(text, voice, signal, onStart, prefetchedPromise = null) {
+    text = spokenText(text);
+    if (!text) return "";
     if (signal.aborted) {
         return "";
     }
     try {
-        if (!voice || !window.prefs?.voice || voice.voiceURI !== window.prefs.voice) {
+        if (window.personalProvider?.speech || !voice || !window.prefs?.voice || voice.voiceURI !== window.prefs.voice) {
             const notice = await speakViaServerTts(text, signal, onStart, prefetchedPromise);
             if (!notice || !voice || signal.aborted) return notice;
         }
@@ -704,6 +732,7 @@ async function completeCallRecording(call, automatic = false) {
             }
         });
         let generating = true;
+        let sources = [];
         let prefix = "";
         let first = "";
         let earlyPlayback;
@@ -713,6 +742,8 @@ async function completeCallRecording(call, automatic = false) {
                 timing.modelCompleteMs = event.modelCompleteMs ?? timing.modelCompleteMs;
                 showCallTiming(timing);
             }
+            if (event.searching && current()) showCall(call,"Searching");
+            if (event.sources) sources = event.sources;
             if (event.fragment && current()) {
                 call.preview = ((call.preview || "") + event.fragment).slice(-5000);
                 renderLiveTranscript(call);
@@ -738,7 +769,7 @@ async function completeCallRecording(call, automatic = false) {
         }
         call.pendingSpeech = null;
         call.preview = "";
-        recordSpeech(call, "assistant", reply);
+        recordSpeech(call, "assistant", reply, sources);
         call.completedVoiceTurns.push(voice.turn);
         let notice = await earlyPlayback;
         if (!current()) {
@@ -747,8 +778,8 @@ async function completeCallRecording(call, automatic = false) {
         if (!notice) {
             const remaining = reply.startsWith(first) ? reply.slice(first.length).trim() : (first ? "" : reply);
             if (remaining) {
-                const chunks = splitCallSentences(remaining);
-                const prefetch = !window.prefs?.voice;
+                const chunks = splitCallSentences(spokenText(remaining)).filter(Boolean);
+                const prefetch = window.personalProvider?.speech || !window.prefs?.voice;
                 let nextBlobPromise = prefetch && chunks.length > 1 ? fetchServerTtsBlob(chunks[0], work.abort.signal).catch(() => null) : null;
                 for (let i = 0; i < chunks.length && current(); i++) {
                     const currentPromise = nextBlobPromise;

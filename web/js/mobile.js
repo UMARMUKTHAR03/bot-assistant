@@ -51,7 +51,9 @@
         Slides:["slides","#f05948",()=>openSpaceView("Slides")],
         Sheets:["space","#19ad6b",()=>openSpaceView("Sheets")],
         Voice:["voice","#427ee5",()=>showPreferences("voice")],
-        Search:["search","#8b65e1",()=>window.searchChats()]
+        Search:["search","#8b65e1",()=>window.searchChats()],
+        "Model & API":["gear","#14a885",()=>window.openProvider()],
+        Install:["sidebar","#5778f2",()=>window.openInstall()]
     };
     const nav = node("nav","phone-tabs");
     nav.setAttribute("aria-label","Main tabs");

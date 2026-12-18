@@ -5,6 +5,8 @@ Python serves static HTML, JavaScript and CSS and handles JSON, audio, files and
 * `backend/accounts.py` stores salted scrypt hashes and SHA-256 session digests. Random session cookies last seven days and carry HttpOnly and SameSite=Lax. HTTPS origins also receive Secure. Hosted POST requests require a matching Origin. Password rotation revokes other sessions. The registry maps account IDs to separate databases, project directories, schedulers and Chromium sessions.
 * `app.py` and `backend/assistant_state.py` migrate existing tables on startup. Per-user turn locks serialize generation. Saved request IDs support retry. Temporary context comes from the tab. Voice turns have a session and turn ID. A cancelled response can leave a transcript fragment without creating a completed exchange. Separate local Fernet keys protect configured provider secrets. Chat and file contents remain ordinary SQLite data.
 * `backend/scheduler.py` runs one worker per workspace. Times are UTC and displayed locally. Due work remains eligible until a transaction saves the outcome and advances the schedule. Failed jobs retry after one and two minutes. Pausing or deleting a task suppresses pending publication. Retries can repeat provider calls after a process crash. Run only one server per data directory.
+* `backend/providers.py` holds expiring personal keys by signed-in session. A revision header guards model, microphone and speech requests. Only the current request receives the chosen provider adapter. Search streams withhold the answer until source metadata arrives.
+* `web/js/platform.js` handles install prompts and platform hints. `web/js/sw.js` provides the offline notice for failed navigation and leaves authenticated responses uncached.
 * `backend/research.py` retrieves source material. `backend/model.py` routes inference. `backend/browser_agent.py` uses a dedicated Chromium thread with hosted restrictions. `backend/transcribe.py` runs isolated Whisper workers. `backend/tts_engine.py` chooses speech output.
 * `backend/workspace_api.py` manages Space metadata and coding operations. Only a limited set of Git commands can run. Browser JavaScript tests execute in a disposable worker in a sandboxed frame. This is a personal workspace, unsuitable for arbitrary untrusted repositories.
 
@@ -23,6 +25,7 @@ flowchart LR
   State --> DB[("Per-user SQLite and files")]
   State --> Jobs["Scheduler"]
   State --> Router["model.py"]
+  Server -->|Optional session key| Personal["OpenAI or Gemini"]
   Router -->|loopback| CPU["llama.cpp · SmolLM2"]
   UI -->|16 kHz WAV| Edge
   Server --> STT["Whisper Tiny worker"]

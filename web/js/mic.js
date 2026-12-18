@@ -23,6 +23,7 @@ const voiceClips = [];
 
 function voiceHeaders() {
     return {
+        ...window.providerHeaders(),
         "Content-Type": "audio/wav",
         "X-Speech-Language": (window.prefs?.speechLanguage || "").split("-")[0],
     };
@@ -420,7 +421,7 @@ async function startMic() {
         phase: "starting",
         abort: new AbortController(),
         baseDraft: input.value,
-        liveEnabled: window.prefs?.liveTranscript !== false,
+        liveEnabled: !micConfig.cloud && window.prefs?.liveTranscript !== false,
         chunkIndex: 0,
         livePreview: "",
         previewPending: false,

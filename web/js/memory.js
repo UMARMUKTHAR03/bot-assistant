@@ -125,6 +125,7 @@ function openResearchSettings() {
     if (typeof closeMobileSidebar === "function") {
         closeMobileSidebar();
     }
+    if (window.personalProvider) return window.openProvider();
     showResearchStatus();
     researchDialog.showModal();
 }
