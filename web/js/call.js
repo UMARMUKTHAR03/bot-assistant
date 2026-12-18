@@ -86,6 +86,12 @@ function renderLiveTranscript(call) {
     const follow = list.scrollHeight - list.scrollTop - list.clientHeight < 56;
     list.replaceChildren(...call.lines.map(transcriptLine));
     downloadTranscript.hidden = !call.lines.length;
+    if (!call.lines.length && !preview) {
+        const hint = document.createElement("li");
+        hint.className = "profile-meta";
+        hint.textContent = "Your words and the replies will appear here as you talk.";
+        list.append(hint);
+    }
     if (preview) {
         list.append(transcriptLine({role:"assistant",content:preview}));
     }
@@ -826,6 +832,9 @@ async function saveEndedCall(call, duration) {
         });
         if (generation === assistantGeneration && call.threadId === activeThreadId) {
             setCallCards(data.calls);
+            if (transcriptOpen && transcriptSession === call.id && !activeCall) {
+                await openCallTranscript(call.id);
+            }
         }
     } catch {
         if (generation === assistantGeneration) {
@@ -912,12 +921,13 @@ callOpen.addEventListener("click", async () => {
             if (callOpen.dataset.connecting) return;
             callOpen.dataset.connecting = "true";
             try {
-                const {created} = await prefPost("/api/conversations", {
+                const {created, conversations} = await prefPost("/api/conversations", {
                     action:"create", title:"Voice chat", space:window.draftProject || "General",
                 });
                 if (activeThreadId !== "__draft__" || activeCall) return;
+                // Resolve the same title in the header and sidebar on the first render.
+                threadListData = conversations;
                 await switchThread(created.id);
-                await loadConversations();
                 if (activeCall || activeThreadId !== created.id || input.disabled) return;
             } catch (error) {
                 showTurnStatus(error.message,true);

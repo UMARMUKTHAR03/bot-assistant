@@ -27,6 +27,7 @@ def check(browser, url):
     page.tap("#phone-voice")
     page.wait_for_selector("#call-panel[data-phase=Listening]")
     assert page.evaluate("activeThreadId === activeCall.threadId && activeThreadId !== 'dot'")
+    assert page.locator("#thread-header-title").text_content() == "Voice chat"
     page.tap("#call-mute")
     assert page.evaluate("activeCall.muted && !activeCall.device")
     page.tap("#call-minimize")
@@ -72,6 +73,12 @@ def check(browser, url):
     page.click("#new-chat-btn")
     page.evaluate("Object.assign(window.prefs, {handsFree:true,turnPause:'Short'})")
     page.click("#voice-shortcut")
+    page.wait_for_selector("#call-panel[data-phase=Listening]")
+    assert page.locator("#thread-header-title").text_content() == "Voice chat"
+    page.click("#live-transcript")
+    page.wait_for_selector("#transcript-messages li.profile-meta")
+    assert page.locator("#transcript-download").is_hidden()
+    page.click("#transcript-close")
     page.wait_for_selector("#call-panel[data-phase=Speaking]", timeout=60000)
     assert page.evaluate("!!activeCall?.monitor")
     page.wait_for_selector("#call-panel[data-phase=Listening]", timeout=5000)

@@ -11,7 +11,7 @@ Tests ran on Linux with Python 3.12.14 and Chromium. Browser checks used disposa
 | Navigation | Long press, pin persistence, tool search, profile, response effort, saving a temporary conversation, vote changes, message-body search, keyboard shortcuts, desktop shortcuts and the usage view passed. |
 | Files | A text upload opened in Space and downloaded byte-for-byte unchanged. |
 | Voice | Browser tests exercised real Whisper Tiny, SmolLM2 135M and eSpeak NG. A generated WAV supplied microphone input. Mute, restore, drag, listening, interruption by speaking, output playback, live and saved transcripts, text download, dictation and releasing the microphone on thread change passed. |
-| Render runtime | The local Render launcher passed its health check and voice test. A verification image built with the same installation steps combined into one layer and a temporary build certificate bundle. This workspace ran out of space copying layers for the exact Dockerfile build and container startup. |
+| Render runtime | [GitHub Actions](https://github.com/UMARMUKTHAR03/bot-assistant/actions/runs/50240453257) built and started the unmodified Render image and passed the navigation and voice checks. The local Render launcher also passed health and voice checks. The local Docker driver ran out of disk space while copying layers. |
 
 ## Continuous verification
 
