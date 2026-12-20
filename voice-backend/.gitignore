@@ -1,0 +1,9 @@
+.venv/
+.env*
+*.wav
+*.key
+*.pem
+*.log
+__pycache__/
+model.bin
+*.safetensors
