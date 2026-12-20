@@ -367,6 +367,11 @@ dialog p { color:var(--muted);margin:8px 0 18px }
 .plugin-reference-overview .catalog-scope .panel-note {font-size:12px;line-height:20px;margin:0;max-width:none}
 .plugin-page.plugin-reference-overview .catalog-scope .back-link {min-height:20px;margin:0 0 0 auto;padding:0;font-size:12px;white-space:nowrap}
 .plugin-reference-overview .catalog-scope .back-link svg {width:14px;height:14px}
+.catalog-overview-actions {display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap}
+.plugin-page.plugin-reference-overview .catalog-overview-actions .back-link {margin-inline:0}
+@media(max-width:767px) {
+  .plugin-page.plugin-reference-overview .catalog-overview-actions .back-link {min-height:44px}
+}
 .plugin-reference-overview #reference-results > .directory-section:first-child {margin-top:12px}
 .plugin-reference-overview .directory-section h2 {font-size:14px;line-height:20px;font-weight:500}
 .plugin-reference-overview .directory-section-heading {margin-bottom:16px}
@@ -377,7 +382,19 @@ dialog p { color:var(--muted);margin:8px 0 18px }
 .plugin-page .reference-directory-search input:focus {border-color:#5a87d9;outline:0}
 .plugin-page .reference-directory-search .directory-search-action {position:absolute;inset-inline-end:1px;top:1px}
 .plugin-page .reference-directory-search .directory-clear-action {inset-inline-end:33px}
-.plugin-page .reference-directory-search:has(.directory-clear-action) input {padding-inline-end:66px}
+.plugin-page .reference-directory-search:has(.directory-clear-action:not([hidden])) {width:198px}
+.plugin-page .reference-directory-search:has(.directory-clear-action:not([hidden])) input {padding-inline-end:66px}
+.reference-directory-entry {min-width:0;display:flex;align-items:center;gap:4px}
+.reference-directory-entry .directory-card {flex:1;text-decoration:none}
+.reference-entry-connect {flex:none;min-height:44px;display:inline-flex;align-items:center}
+@media(max-width:767px) {
+  .plugin-page .reference-directory-search,
+  .plugin-page .reference-directory-search:has(.directory-clear-action:not([hidden])) {width:100%;height:46px}
+  .plugin-page .reference-directory-search input {height:46px;min-height:46px;padding-inline-end:46px}
+  .plugin-page .reference-directory-search .directory-search-action {width:44px;height:44px}
+  .plugin-page .reference-directory-search .directory-clear-action {inset-inline-end:45px}
+  .plugin-page .reference-directory-search:has(.directory-clear-action:not([hidden])) input {padding-inline-end:91px}
+}
 @media(max-width:767px) {
   .plugin-page.plugin-reference-overview {padding-top:16px}
   .plugin-page.plugin-reference-overview .catalog-scope {align-items:center;flex-wrap:wrap}
@@ -511,3 +528,6 @@ body:has(#demo-account-actions > a[href="#login"]):has(#chat:not([hidden]):not(.
  #chat:not(.has-messages) .starter{color:var(--fg);font-size:14px}
  #chat:not(.has-messages) .starter svg {display:none}
 }
+
+/* Longer saved category link labels wrap without clipping on narrow phones. */
+.plugin-page .directory-see-more {white-space:normal;overflow-wrap:anywhere;height:auto;line-height:1.35;padding-block:8px}

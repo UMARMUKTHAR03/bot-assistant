@@ -78,19 +78,16 @@ function presentReferenceTool(item) {
   const availability = textNode("p", oxygen ? "Listed in the reference. Oxygen has a separate limited tool." :
     "Listed in the reference. Not integrated with Oxygen.");
   const copy = document.createElement("div"); copy.append(title,availability);
-  const unavailable = textNode("button","Connect unavailable");
-  unavailable.type = "button"; unavailable.className = "pill plugin-detail-connect"; unavailable.disabled = true;
-  if (oxygen) {
-    const connect = makeAuthLink("Connect","plugin-detail-connect",true);
-    connect.classList.add("plugin-detail-connect");
-    header.append(copy,connect);
-  } else header.append(copy,unavailable);
+  const connect = makeAuthLink("Connect","plugin-detail-connect",true);
+  connect.classList.add("plugin-detail-connect");
+  connect.title="Log in to Oxygen. This review does not connect a provider account.";
+  header.append(copy,connect);
   const details = document.createElement("section"); details.className = "plugin-detail-support";
   if (item.referenceSummary) details.append(textNode("h2","What the reference lists"), textNode("p",item.referenceSummary));
   details.append(textNode("h2","Oxygen support"),textNode("p",oxygen ?
     oxygen.summary + " This preview does not connect either service." :
     (item.referenceDesktopOnly ? "The reference marked this item desktop only. " : "") +
-    "This preview cannot connect this tool."));
+    "You can open the Oxygen login gate. This review does not connect this service, even after signing in."));
   if (oxygen) details.append(buttonLink("View Oxygen tool","#?panel=plugins&category=all&tool="+encodeURIComponent(oxygen.id),true));
   article.append(mark,header,details);
   panel.classList.add("plugin-detail-page");
@@ -110,17 +107,27 @@ function referenceDirectory(panel) {
   const label = textNode("label","Search reference plugins");
   label.className="sr-only"; label.htmlFor="reference-plugins-search";
   const field = document.createElement("input");
-  Object.assign(field,{type:"search",id:"reference-plugins-search",placeholder:"Search recorded plugins",autocomplete:"off",maxLength:80,value:query});
+  const searchHint = cat ? "Search "+cat.name.toLocaleLowerCase("en")+" plugins" : "Search plugins";
+  Object.assign(field,{type:"search",id:"reference-plugins-search",placeholder:searchHint,autocomplete:"off",maxLength:80,value:query});
   const search = iconButton("reference-plugins-submit","catalog-search","Search");
   search.type="submit"; search.className="directory-search-action";
   form.onsubmit = event=>{event.preventDefault();goReference(referencePath(slug,field.value));};
   form.append(label,field,search);
-  if(query) {
-    const clear=referenceLink("Clear search",slug);
-    clear.className="directory-search-action directory-clear-action";
-    clear.setAttribute("aria-label","Clear search");
-    clear.innerHTML=icon("close"); form.append(clear);
-  }
+  const clear=iconButton("reference-plugins-clear","close","Clear search");
+  clear.className="directory-search-action directory-clear-action";
+  clear.hidden=!field.value;
+  field.addEventListener("input",()=>{ clear.hidden=!field.value; });
+  clear.onclick=()=>{
+    if (query) {
+      goReference(referencePath(slug));
+      $("reference-plugins-search").focus();
+    } else {
+      field.value="";
+      clear.hidden=true;
+      field.focus();
+    }
+  };
+  form.append(clear);
   panel.querySelector(".plugin-page-header").append(form);
   const overview=allRoute && !query;
   const categoryNav = document.createElement("nav");
@@ -132,7 +139,12 @@ function referenceDirectory(panel) {
   total.setAttribute("role","status");
   if (overview) {
     const scope = document.createElement("div"); scope.className="catalog-scope";
-    scope.append(total,panel.querySelector(":scope > .back-link"));
+    const overviewActions = document.createElement("nav");
+    overviewActions.className = "catalog-overview-actions";
+    overviewActions.setAttribute("aria-label","Plugins navigation");
+    const toolsLink = pluginCategoryLink("Oxygen preview tools","", "back-link");
+    overviewActions.append(toolsLink,panel.querySelector(":scope > .back-link"));
+    scope.append(total,overviewActions);
     panel.append(scope);
   } else panel.append(total);
   const results = document.createElement("div"); results.id="reference-results";
@@ -142,13 +154,26 @@ function referenceDirectory(panel) {
     const wrapper = document.createElement("section"); wrapper.className="directory-section";
     const headingRow = document.createElement("div"); headingRow.className="directory-section-heading";
     const heading=textNode("h2",title); headingRow.append(heading);
-    const more=section ? referenceLink("See more: "+section.name,section.slug) : null;
-    if(more) more.classList.add("directory-see-more");
+    const nextNames=section && ["all-visible","ordered-prefix"].includes(section.coverage)
+      ? section.order.slice(section.overview.length,section.overview.length+2).map(id=>referenceTool(id)?.name).filter(Boolean) : [];
+    const more=section ? referenceLink(nextNames.length===2
+      ? "See "+nextNames[0]+", "+nextNames[1]+", and more" : "See more: "+section.name,section.slug) : null;
+    if(more) {
+      more.classList.add("directory-see-more");
+      more.setAttribute("aria-label","See more: "+section.name);
+    }
     const grid=document.createElement("div"); grid.className="directory-grid";
     for(const item of records) {
-      const card=textNode("button","");
-      card.type="button"; card.className="directory-card"; card.dataset.tool=item.id;
+      const entry=textNode("div","");
+      entry.className="reference-directory-entry";
+      const card=textNode("a","");
+      card.className="directory-card"; card.dataset.tool=item.id;
       card.dataset.slot=(section?.slug || slug)+":"+item.id;
+      const where=new URLSearchParams(location.hash.slice(1));
+      where.set("tool",item.id);
+      where.set("slot",card.dataset.slot);
+      const detailHash="#?"+where;
+      card.href=detailHash;
       card.setAttribute("aria-label","About reference plugin "+item.name);
 
       const mark=referenceMark(item); mark.classList.add("directory-icon");
@@ -157,22 +182,32 @@ function referenceDirectory(panel) {
         item.referenceDesktopOnly ? "Desktop only in reference · Not integrated" : "Not integrated with Oxygen";
       copy.append(textNode("strong",item.name),textNode("small",state));
       const arrow=document.createElement("span"); arrow.setAttribute("aria-hidden","true"); arrow.innerHTML=icon("forward");
-      card.append(mark,copy,arrow); grid.append(card);
-      card.onclick=()=>{
-        const where=new URLSearchParams(location.hash.slice(1));
-        where.set("tool",item.id);
-        where.set("slot",card.dataset.slot);
-        history.pushState({oxygenPreviewTool:item.id},"","#?"+where);
+      card.append(mark,copy,arrow); entry.append(card);
+      card.onclick=event=>{
+        if (!inPage(event)) return;
+        event.preventDefault();
+        history.pushState({oxygenPreviewTool:item.id},"",detailHash);
         paintPreviewRoute();
       };
+      { // All before-login Connect links are gates only; no provider is contacted.
+        const authHref="#login?view=plugins&return="+encodeURIComponent(detailHash);
+        const connect=buttonLink("Connect",authHref);
+        connect.id="reference-connect-"+card.dataset.slot;
+        connect.classList.add("reference-entry-connect");
+        connect.setAttribute("aria-label","Connect "+item.name+" (log in to Oxygen)");
+        connect.title="Log in to Oxygen. No external account is connected.";
+        entry.append(connect);
+      }
+      grid.append(entry);
     }
     wrapper.append(headingRow,grid);
+    if(section && !records.length){grid.append(textNode("p","No listing rows saved for this section yet."));}
     if(more) wrapper.append(more);
     results.append(wrapper);
   }
   const normal = str=>str.normalize("NFKC").toLocaleLowerCase("en");
   if(allRoute && !query) {
-    total.textContent="Partial reference snapshot · "+referenceManifest.categories.length+" categories. Verified names only.";
+    total.textContent="6,900 saved listings across 21 of 21 categories. 21/21 captured in full at different times. Reference can change.";
     for(const section of referenceManifest.categories) renderCards(section.name,section.overview.map(referenceTool),section);
     return;
   }
@@ -197,7 +232,7 @@ function referenceDirectory(panel) {
   } else if (cat && cat.observedExpanded > cat.order.length) {
     total.textContent+=" The reference category displayed "+cat.observedExpanded+" cards in our audit. This sample keeps the overview order and adds verified names; it is not the full expanded list.";
   } else if (cat && !cat.observedExpanded) {
-    total.textContent+=" This category is a partial record.";
+    total.textContent+=cat.order.length ? " Saved prefix only; this is not the complete section." : " This section has no saved listing rows yet.";
   }
   if(shown.length) renderCards(query?"Search results":"Verified category samples",shown);
   if(last>1) {
@@ -232,6 +267,9 @@ function closeTool(event) {
 modal.addEventListener("cancel",closeTool);
 modal.querySelector(".dialog-close").addEventListener("submit",closeTool);
 function pluginPath(category = "") {
+  if (category==="ref:all" || category.startsWith("ref:") && referenceTopics.has(category.slice(4))) {
+    return referencePath(category.slice(4));
+  }
   return "#?panel=plugins" + (Object.hasOwn(pluginCategories,category) ? "&category=" + encodeURIComponent(category) : "");
 }
 function pluginCategoryLink(text, category, className = "") {

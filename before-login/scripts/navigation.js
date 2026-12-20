@@ -12,7 +12,7 @@ function showPanel(key, focus=true) {
   const reference = category.startsWith("ref:");
   const topic=reference?referenceTopics.get(category.slice(4)):null;
   const panel = reference ? {
-    title:topic?.name || "Reference catalog",
+    title:topic?.name || "Plugins",
     intro:"A partial record of what the signed-out reference showed. Listing a tool here does not make it available in Oxygen."
   } : category ? pluginCategories[category] : Object.hasOwn(panels,key) ? panels[key] : null;
   cancelDictation();
@@ -33,14 +33,15 @@ function showPanel(key, focus=true) {
   document.title = panel ? `${uiText(panel.title)} · ${oxygenLocale()==="en"?"Oxygen Preview":uiText("Oxygen preview")}` : (oxygenLocale()==="en"?"Oxygen Preview":uiText("Oxygen preview"));
   if (!panel) return;
   const back = document.createElement("a");
-  back.href = topic ? referencePath("all") : category ? pluginPath() : "#home";
+  const backToCatalog = reference && (topic || referenceRoute().query);
+  back.href = backToCatalog ? referencePath("all") : category && !reference ? pluginPath() : "#home";
   back.className = "back-link"; back.innerHTML = icon("back");
-  back.append(" "+uiText(category ? "Back to Plugins" : "Back to chat"));
+  back.append(" "+uiText(backToCatalog || (category && !reference) ? "Back to Plugins" : "Back to chat"));
   back.onclick = event => {
     if (!inPage(event)) return;
     event.preventDefault();
-    if (reference && topic) goReference(referencePath("all"));
-    else if (category) navigate("plugins");
+    if (backToCatalog) goReference(referencePath("all"));
+    else if (category && !reference) navigate("plugins");
     else { navigate(""); prompt.focus(); }
   };
   const title = document.createElement("h1"); title.id = "panel-title"; title.tabIndex = -1; title.textContent = uiText(panel.title);
@@ -72,9 +73,13 @@ function navigate(key, category = "") {
   if (mobile.matches && document.body.classList.contains("mobile-open")) setSidebar(false, false);
   showPanel(key);
 }
-document.querySelectorAll("a[data-panel]").forEach(link => link.addEventListener("click",event => {
-  if (inPage(event)) { event.preventDefault(); navigate(link.dataset.panel); }
-}));
+function followPanelLink(link, event) {
+  if (!inPage(event)) return;
+  event.preventDefault();
+  const params = new URLSearchParams(link.hash.slice(1));
+  navigate(link.dataset.panel,params.get("category") || "");
+}
+document.querySelectorAll("a[data-panel]").forEach(link => link.addEventListener("click",event => followPanelLink(link,event)));
 function currentPanel() { return new URLSearchParams(location.hash.slice(1)).get("panel") || ""; }
 function currentPluginCategory() {
   const value = new URLSearchParams(location.hash.slice(1)).get("category");

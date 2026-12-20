@@ -139,7 +139,7 @@ for (const original of document.querySelectorAll("#sidebar nav > .nav-item")) {
   shortcut.append(glyph);
   shortcut.addEventListener("click",event => {
     if (original.id === "new-chat") return newChat();
-    if (original.dataset.panel && inPage(event)) { event.preventDefault(); navigate(original.dataset.panel); }
+    if (original.dataset.panel) followPanelLink(shortcut,event);
   });
   railShortcuts.append(shortcut);
 }
