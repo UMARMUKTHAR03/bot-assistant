@@ -36,9 +36,26 @@ function referenceTool(id) {
   return referenceById.get(id);
 }
 function referenceMark(item) {
-  const authorized = referenceTools.get(item.oxygen);
-  return authorized ? window.oxygenDirectoryMark(authorized,"guest-catalog") :
-    window.oxygenDirectoryMark({id:item.id,icon:"info"},"guest-catalog");
+  const generic=()=>window.oxygenDirectoryMark({id:item.id,icon:"info"},"guest-catalog");
+  const asset=oxygenPluginLogos.get(item.id);
+  if (!asset) {const mark=generic();mark.dataset.logoStatus="placeholder";return mark;}
+  const mark=document.createElement("span");
+  mark.className="provider-mark provider-mark-official";
+  mark.setAttribute("aria-hidden","true");
+  mark.dataset.provider=item.oxygen || item.id;
+  mark.dataset.logoStatus="loading";
+  const img=document.createElement("img");
+  img.alt="";
+  img.addEventListener("load",()=>{mark.dataset.logoStatus=asset.status;},{once:true});
+  img.addEventListener("error",()=>{
+    const fallback=generic();
+    mark.replaceChildren(...fallback.childNodes);
+    mark.classList.remove("provider-mark-official");
+    mark.dataset.logoStatus="missing-file";
+  },{once:true});
+  mark.append(img);
+  img.src=asset.path;
+  return mark;
 }
 function presentReferenceTool(item) {
   const panel = $("panel");
