@@ -21,6 +21,8 @@ CHUNK_BYTES = 10240
 MAX_BYTES = RATE * 2 * 15
 MIN_BYTES = RATE // 2
 INTERVAL = RATE * 2 * 2
+CANCEL_TTL = 60
+MAX_CANCELED = 64
 LANG = {"auto", "en", "ta", "te", "hi", "ar", "fr", "es", "ja", "zh"}
 MODEL_IDS = {"large-v3": "Systran/faster-whisper-large-v3",
              "large-v3-turbo": "dropbox-dash/faster-whisper-large-v3-turbo"}
@@ -74,6 +76,7 @@ class Mic:
         self.slot = None
         self.job = None
         self.closed = False
+        self.canceled = {}
         self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="whisper")
         self.stopped = threading.Event()
         threading.Thread(target=self._reap, daemon=True).start()
@@ -81,13 +84,20 @@ class Mic:
     def _reap(self):
         while not self.stopped.wait(2):
             with self.lock:
-                if self.slot and time.monotonic() - self.slot.touched > 60:
-                    self.slot.pcm.clear()
-                    self.slot = None
+                self._expire_locked(time.monotonic())
+
+    def _expire_locked(self, now):
+        if self.slot and now - self.slot.touched > 60:
+            self.slot.pcm.clear()
+            self.slot = None
+        for ident, until in tuple(self.canceled.items()):
+            if until <= now:
+                del self.canceled[ident]
 
     def close(self):
         with self.lock:
             self.closed = True
+            self.canceled.clear()
             if self.slot:
                 self.slot.pcm.clear()
             self.slot = None
@@ -126,18 +136,22 @@ class Mic:
     def act(self, verb, ident, language, data):
         now = time.monotonic()
         with self.lock:
+            self._expire_locked(now)
             s = self.slot
-            if s and now - s.touched > 60:
-                s.pcm.clear()
-                self.slot = s = None
             if verb == "start":
                 if data or language not in LANG:
                     return 400, {"error": "Invalid recording setup."}
+                if ident in self.canceled:
+                    return 409, {"error": "This recording was canceled. Start a new recording."}
                 if s:
                     return 409, {"error": "Finish or cancel the current recording first."}
                 self.slot = Recording(ident, language, now)
                 return 200, {"recording": True}
             if verb == "cancel":
+                self.canceled.pop(ident, None)
+                self.canceled[ident] = now + CANCEL_TTL
+                if len(self.canceled) > MAX_CANCELED:
+                    del self.canceled[next(iter(self.canceled))]
                 if s and s.ident == ident:
                     s.pcm.clear()
                     self.slot = None

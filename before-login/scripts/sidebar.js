@@ -99,7 +99,7 @@ document.addEventListener("focusin", event => {
 document.addEventListener("pointerdown", event => {
   if (event.target instanceof Node && !sidebarOwnsFocus(event.target)) sidebarHadFocus = false;
 }, true);
-setSidebar(!mobile.matches,false);
+setSidebar(false,false);
 mobile.addEventListener("change", () => {
   document.body.classList.remove("mobile-open");
   const focused = document.activeElement;

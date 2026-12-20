@@ -165,7 +165,11 @@
         const resumed=ctx.resume().then(()=>true,()=>false);
         const media=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1},video:false});
         if (active !== s) { media.getTracks().forEach(t => t.stop()); return; }
-        s.media = media; media.getAudioTracks().forEach(t => { t.enabled = false; });
+        s.media = media;
+        media.getAudioTracks().forEach(t => {
+          t.enabled = false;
+          t.addEventListener('ended', () => close(s, 'Microphone access ended. Your draft is unchanged.'), {once:true});
+        });
         if (!(await resumed)) throw Error("The browser could not start audio capture.");
         if(active!==s)return;
         await ctx.audioWorklet.addModule(worklet.href); if (active !== s) return;
@@ -203,5 +207,11 @@
   }
   // The static page has its own demo onclick. Intercept only on the opt-in service.
   mic.addEventListener("click", e => { e.preventDefault(); e.stopImmediatePropagation(); open(); }, true);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && active && (['starting','recording'].includes(active.phase) ||
+        (active.phase === 'stopping' && active.media))) {
+      close(active, 'Dictation canceled when the page was hidden. Your draft is unchanged.');
+    }
+  });
   window.addEventListener("pagehide", () => { if (active) close(active, ""); });
 })();

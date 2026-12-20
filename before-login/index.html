@@ -10,17 +10,17 @@
 <link rel="icon" href="./assets/oxygen-mark.svg">
 <link rel="stylesheet" href="./styles/oxygen.css">
 </head>
-<body>
+<body class="sidebar-closed">
 <a class="skip" href="#prompt" id="skip-preview"><span data-oxygen-text="Skip to chat">Skip to chat</span></a>
 <div class="layout" id="demo-layout">
   <div class="sidebar-frame">
-    <div class="collapsed-rail" id="collapsed-rail" hidden>
+    <div class="collapsed-rail" id="collapsed-rail">
       <button type="button" class="icon-button rail-toggle" id="rail-open" aria-controls="sidebar" aria-expanded="false" aria-label="Open sidebar" title="Open sidebar">
         <img src="./assets/oxygen-mark.svg" alt="" width="24" height="24"><svg class="rail-expand-glyph" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M9 5v14"/></svg>
       </button>
       <nav id="rail-shortcuts" aria-label="Oxygen shortcuts"></nav>
     </div>
-  <aside class="sidebar" id="sidebar" aria-label="Sidebar">
+  <aside class="sidebar" id="sidebar" aria-label="Sidebar" inert>
     <header class="sidebar-head">
       <a class="brand" href="#home" aria-label="Oxygen home"><img src="./assets/oxygen-mark.svg" alt="" width="24" height="24"> Oxygen</a>
       <a class="icon-button round" id="iphone-sidebar-search" href="#login?view=chat-search" aria-haspopup="dialog" aria-label="Search chats" title="Search chats">
@@ -53,7 +53,7 @@
   <div class="content">
     <header class="topbar">
       <div class="top-start">
-        <button class="icon-button" type="button" data-icon="panel" id="open-sidebar" aria-controls="sidebar" aria-expanded="true" aria-label="Open sidebar" title="Open sidebar"></button>
+        <button class="icon-button" type="button" data-icon="panel" id="open-sidebar" aria-controls="sidebar" aria-expanded="false" aria-label="Open sidebar" title="Open sidebar"></button>
         <a class="brand compact-brand" href="#home" aria-label="Oxygen home"><img src="./assets/oxygen-mark.svg" alt="" width="23" height="23"> Oxygen</a>
       </div>
       <span class="preview-badge"><span data-oxygen-text="Preview · Demo data">Preview · Demo data</span></span><div class="account-actions" id="demo-account-actions"><a class="pill primary" href="#login"><span data-oxygen-text="Log in">Log in</span></a><a class="pill" href="#signup"><span data-oxygen-text="Sign up for free">Sign up for free</span></a></div>
@@ -101,14 +101,14 @@
             </div>
           </form>
           <p role="status" id="status" class="status" hidden></p>
-          <button class="pill" id="retry-sample" type="button" hidden data-oxygen-text="Retry sample reply">Retry sample reply</button>
+          <button class="pill" id="retry-sample" type="button" hidden>Retry response</button>
           <button class="pill starter" id="starter" type="button"><i data-icon="sparkle"></i><span data-oxygen-text="What can you do?">What can you do?</span></button>
         </section>
       </section>
       <section class="panel" id="panel" aria-labelledby="panel-title" hidden></section>
     </main>
     <footer class="footer" aria-label="Oxygen information">
-      <span id="landing-disclosure"><span data-oxygen-text="Preview replies are simulated. No account or live data is used.">Preview replies are simulated. No account or live data is used.</span></span>
+      <span id="landing-disclosure"><span>Live AI chat needs a connected local model. No messages are sent.</span></span>
       <span id="conversation-disclosure" data-oxygen-text="Oxygen can make mistakes. These replies are simulated.">Oxygen can make mistakes. These replies are simulated.</span>
       <span class="legal-links"><a href="#?panel=terms" data-panel="terms"><span data-oxygen-text="Terms">Terms</span></a><a href="#?panel=privacy" data-panel="privacy"><span data-oxygen-text="Privacy">Privacy</span></a><a href="#?panel=data-use" data-panel="data-use"><span data-oxygen-text="Learn more about preview data">Learn more about preview data</span></a></span>
     </footer>
@@ -182,5 +182,6 @@
 <script src="./scripts/demo-auth.js"></script>
 <script src="./scripts/reply-actions.js"></script>
 <script src="./scripts/whisper-mic.js" defer></script>
+<script src="./scripts/oxygen-text-chat.js" defer></script>
 </body>
 </html>

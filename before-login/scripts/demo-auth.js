@@ -133,7 +133,7 @@ function paintPreviewRoute(focus=true) {
       : "Choose a demo method. No account is created or service connected.");
     selectAuthMethod("");
     document.title = title;
-    if (focus || demoAuth.open) $("demo-auth-title").focus();
+    if (focus || demoAuth.open) $(mobile.matches ? "demo-auth-title" : "demo-auth-close").focus({preventScroll:true});
   } else {
     if (demoAuth.open) demoAuth.close();
     lastGuestHash = location.hash || "#home";
@@ -163,7 +163,7 @@ function paintPreviewRoute(focus=true) {
           const topSignup = demoAccountActions.querySelector('a[href="#signup"]');
           if (topSignup?.getClientRects().length) target = topSignup;
         }
-        if (!target?.getClientRects().length && origin.closest?.("#sidebar")) target = $("open-sidebar");
+        if ((!target?.getClientRects().length || target.closest("[inert]")) && origin.closest?.("#sidebar")) target = $(mobile.matches ? "open-sidebar" : "rail-open");
         if (target?.getClientRects().length) target.focus({preventScroll:true});
       });
     }

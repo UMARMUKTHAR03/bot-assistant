@@ -39,7 +39,7 @@ const icon = (name) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColo
 document.querySelectorAll("[data-icon]").forEach(node => node.innerHTML = icon(node.dataset.icon));
 const prompt = $("prompt"), modal = $("info"), mobile = matchMedia("(max-width:767px)");
 const messages = $("messages"), chat = $("chat");
-let desktopOpen = true, search = false, photo = null, request = null, recognition = null, historyTurns = [];
+let desktopOpen = false, search = false, photo = null, request = null, recognition = null, historyTurns = [];
 let imageDraft = "", imagePhoto = null;
 const pluginQueries = new Map();
 const pluginCategories = Object.freeze({

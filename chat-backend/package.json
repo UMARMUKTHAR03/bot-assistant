@@ -1,0 +1,1 @@
+{"name":"oxygen-guest-cpu","version":"0.1.0","private":true,"type":"module","dependencies":{"node-llama-cpp":"3.22.4"}}

@@ -19,7 +19,7 @@ function setSearch(on, moveFocus = true) {
   prompt.placeholder = uiText(on ? "Search the web" : "Ask anything");
   setMenu(false);
   controls();
-  if (!request) say(on ? "Web search is simulated in this preview. No browsing is performed." : "");
+  if (!request) say(on ? "Web search is not connected. No lookup will be made." : "");
   if (moveFocus) prompt.focus();
 }
 $("search-mode").onclick = () => setSearch(!search);
@@ -99,79 +99,23 @@ function addMessage(role, text, sources=[]) {
   updateScrollLatest();
   return article;
 }
-function context(message) {
-  const tail = historyTurns.slice(-4);
-  const bytes = (value) => new TextEncoder().encode(value).length;
-  const budget = Math.min(2000, 5000 - bytes(message));
-  while (tail.length && tail.reduce((total, item) => total + bytes(item.content),0) > budget) tail.splice(0,2);
-  return tail;
-}
 let retryTurn = null;
 
-function interruptSample(notice) {
-  if (!request) return;
-  const turn = request;
-  clearTimeout(turn.timer);
-  request = null;
-  turn.article.removeAttribute("aria-busy");
-  const note = textNode("p",uiText(notice));
-  note.className = "sample-result status";
-  turn.article.append(note);
+function displaySample(turn) {
+  // Fail closed even if the optional same-origin chat adapter failed to load.
+  const notice = turn.search ? "Web search is not connected. No lookup was made."
+    : "Local Qwen3.5 4B is not connected. No AI reply was generated.";
+  const heading = turn.article.querySelector("b");
+  if (heading) {
+    const mark = heading.querySelector("img");
+    heading.replaceChildren();
+    if (mark) heading.append(mark);
+    heading.append("Oxygen");
+  }
+  turn.article.querySelector(".message-text").textContent = notice;
   retryTurn = turn;
   $("retry-sample").hidden = false;
-  const wasOnStop = document.activeElement === $("stop");
-  controls();
-  say(notice);
-  if (wasOnStop) $("retry-sample").focus({preventScroll:true});
-}
-
-function displaySample(turn) {
-  request = turn;
-  retryTurn = null;
-  $("retry-sample").hidden = true;
-  turn.article.setAttribute("aria-busy","true");
-  turn.article.querySelector(".sample-result")?.remove();
-  const body = turn.article.querySelector(".message-text");
-  body.textContent = "";
-  controls();
-  say("Showing a local sample reply…");
-  try {
-    const reply = uiText(demoReply(turn.message,context(turn.message),turn.search));
-    if (!reply || !reply.trim()) throw new Error("Empty sample");
-    const words = reply.match(/\S+\s*/gu) || [];
-    const allAtOnce = demoAccount || matchMedia("(prefers-reduced-motion: reduce)").matches;
-    let offset = 0;
-    function showWords() {
-      if (request !== turn) return;
-      const follow = nearConversationEnd();
-      const end = allAtOnce ? words.length : Math.min(offset + 2, words.length);
-      body.append(document.createTextNode(words.slice(offset,end).join("")));
-      offset = end;
-      if (offset === words.length) {
-        turn.article.append(previewReplyActions(reply));
-        turn.article.removeAttribute("aria-busy");
-        historyTurns = [...historyTurns.slice(-2),{role:"user",content:turn.message},{role:"assistant",content:reply}];
-        request = null;
-        const wasOnStop = document.activeElement === $("stop");
-        controls();
-        if (turn.focusFirstReply && follow && document.activeElement === prompt && !prompt.value) {
-          const heading = turn.article.querySelector("b");
-          if (heading) {
-            heading.setAttribute("tabindex","-1");
-            heading.focus({preventScroll:true});
-          }
-        } else if (wasOnStop) prompt.focus({preventScroll:true});
-        say("");
-      } else {
-        turn.timer = setTimeout(showWords,140);
-      }
-      if (follow) messages.scrollTop = messages.scrollHeight;
-      updateScrollLatest();
-    }
-    showWords();
-  } catch {
-    interruptSample("Could not display the sample reply.");
-  }
+  controls(); say(notice);
 }
 
 function sendMessage(message) {
@@ -193,7 +137,6 @@ $("retry-sample").onclick = () => {
   prompt.focus();
 };
 $("composer").onsubmit = (event) => { event.preventDefault(); sendMessage(prompt.value.trim()); };
-$("stop").onclick = () => interruptSample("Sample reply stopped.");
 $("starter").onclick = () => sendMessage(uiText("What can you do?"));
 function clearGuestChat() {
   clearTimeout(request?.timer);
@@ -224,16 +167,8 @@ function cancelDictation(message = "") {
   active.button.setAttribute("aria-pressed","false");
   if (message) { active.announce(message); active.field.focus(); }
 }
-function startDictation(field,button,announce,refresh) {
-  presentDialog({glyph:"mic",title:"Dictation is disabled in this preview",
-    text:"This offline demo never requests microphone permission. Add sample text to see how a transcription would appear before sending.",requiresAccount:false});
-  const sample = document.createElement("button");
-  sample.className = "pill";
-  sample.textContent = "Insert sample transcript";
-  sample.onclick = () => {
-    field.value = (field.value.trimEnd() + " Hello Oxygen").trim().slice(0,field.maxLength);
-    modal.close(); refresh(); field.focus();
-  };
-  $("dialog-actions").prepend(sample);
+function startDictation(_field,button,announce) {
+  button.setAttribute('aria-pressed','false');
+  announce('The Whisper microphone backend is not connected. You can still type.');
 }
 $("dictate").onclick = () => startDictation(prompt,$("dictate"),say,controls);
