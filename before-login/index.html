@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="description" content="Clickable Oxygen preview. No real accounts, credentials or network.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'none'; media-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Oxygen Preview</title>
+<link rel="icon" href="./assets/oxygen-mark.svg">
+<link rel="stylesheet" href="./styles/oxygen.css">
+</head>
+<body>
+<a class="skip" href="#prompt" id="skip-preview"><span data-oxygen-text="Skip to chat">Skip to chat</span></a>
+<div class="layout" id="demo-layout">
+  <div class="sidebar-frame">
+    <div class="collapsed-rail" id="collapsed-rail" hidden>
+      <button type="button" class="icon-button rail-toggle" id="rail-open" aria-controls="sidebar" aria-expanded="false" aria-label="Open sidebar" title="Open sidebar">
+        <img src="./assets/oxygen-mark.svg" alt="" width="24" height="24"><svg class="rail-expand-glyph" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M9 5v14"/></svg>
+      </button>
+      <nav id="rail-shortcuts" aria-label="Oxygen shortcuts"></nav>
+    </div>
+  <aside class="sidebar" id="sidebar" aria-label="Sidebar">
+    <header class="sidebar-head">
+      <a class="brand" href="#home" aria-label="Oxygen home"><img src="./assets/oxygen-mark.svg" alt="" width="24" height="24"> Oxygen</a>
+      <a class="icon-button round" id="iphone-sidebar-search" href="#login?view=chat-search" aria-haspopup="dialog" aria-label="Search chats" title="Search chats">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 5 5"/></svg>
+      </a>
+      <button class="icon-button" type="button" data-icon="panel" id="close-sidebar" aria-label="Close sidebar" title="Close sidebar"></button>
+    </header>
+    <nav aria-label="Oxygen">
+      <button type="button" class="nav-item" id="new-chat"><i data-icon="sidebar-edit"></i><span data-oxygen-text="New chat">New chat</span></button>
+      <a class="nav-item" href="#?panel=images" data-panel="images"><i data-icon="sidebar-image"></i><span data-oxygen-text="Images">Images</span></a>
+      <a class="nav-item" href="#?panel=plugins" data-panel="plugins"><i data-icon="sidebar-plugin"></i><span data-oxygen-text="Plugins">Plugins</span></a>
+      <a class="nav-item" href="#?panel=plans" data-panel="plans"><i data-icon="sidebar-card"></i><span data-oxygen-text="See plans and pricing">See plans and pricing</span></a>
+      <a class="nav-item" href="#?panel=help" data-panel="help"><i data-icon="sidebar-help"></i><span data-oxygen-text="Help">Help</span></a>
+      <button type="button" class="nav-item" data-sidebar-research aria-haspopup="dialog" aria-controls="sidebar-research-popover" aria-expanded="false"><i data-icon="sidebar-research"></i><span data-oxygen-text="Deep research">Deep research</span></button>
+      <a class="nav-item" href="#?panel=settings" data-panel="settings"><i data-icon="sidebar-settings"></i><span data-oxygen-text="Settings">Settings</span></a>
+    </nav>
+    <section class="sidebar-account" id="demo-sidebar-account" aria-label="Oxygen account">
+      <h2><span data-oxygen-text="Make Oxygen yours">Make Oxygen yours</span></h2>
+      <p><span data-oxygen-text="Try a sample workspace without creating an account.">Try a sample workspace without creating an account.</span></p>
+      <a class="pill" href="#login"><span data-oxygen-text="Log in">Log in</span></a>
+      <a class="pill" id="mobile-home-signup" href="#signup"><span data-oxygen-text="Sign up for free">Sign up for free</span></a>
+    </section>
+    <nav id="iphone-drawer-dock" aria-label="Chat and settings">
+      <button type="button" class="pill primary" id="iphone-drawer-chat" aria-label="New chat"><i data-icon="sidebar-edit"></i><span data-oxygen-text="Chat">Chat</span></button>
+      <a href="#?panel=settings" class="icon-button round" id="iphone-drawer-settings" data-panel="settings" aria-label="Settings"><i data-icon="sidebar-settings"></i></a>
+    </nav>
+  </aside>
+  </div>
+  <button id="dismiss-sidebar" type="button" class="backdrop" aria-label="Dismiss sidebar" hidden></button>
+  <div class="content">
+    <header class="topbar">
+      <div class="top-start">
+        <button class="icon-button" type="button" data-icon="panel" id="open-sidebar" aria-controls="sidebar" aria-expanded="true" aria-label="Open sidebar" title="Open sidebar"></button>
+        <a class="brand compact-brand" href="#home" aria-label="Oxygen home"><img src="./assets/oxygen-mark.svg" alt="" width="23" height="23"> Oxygen</a>
+      </div>
+      <span class="preview-badge"><span data-oxygen-text="Preview · Demo data">Preview · Demo data</span></span><div class="account-actions" id="demo-account-actions"><a class="pill primary" href="#login"><span data-oxygen-text="Log in">Log in</span></a><a class="pill" href="#signup"><span data-oxygen-text="Sign up for free">Sign up for free</span></a></div>
+    </header>
+    <main class="stage" id="stage">
+      <section class="chat" id="chat" aria-label="Guest chat">
+        <div class="messages" id="messages" tabindex="-1" role="log" aria-label="Conversation" aria-live="polite" aria-relevant="additions text" hidden></div>
+        <section class="entry" id="entry">
+          <button type="button" id="scroll-latest" class="icon-button" aria-label="Scroll to bottom of conversation" title="Scroll to bottom of conversation" aria-controls="messages" hidden>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14m-5-5 5 5 5-5"/></svg>
+          </button>
+          <h1 id="welcome"><span data-oxygen-text="Where should we begin?">Where should we begin?</span></h1>
+          <form class="composer" id="composer" aria-label="Ask Oxygen">
+            <div class="attachment" id="attachment" hidden>
+              <button class="photo-button" type="button" id="view-photo" aria-label="View selected photo" title="View selected photo">
+                <img id="photo-preview" width="38" height="38" alt="">
+              </button>
+              <span id="photo-name"></span>
+              <button type="button" class="icon-button" id="remove-photo" data-icon="close" aria-label="Remove photo"></button>
+            </div>
+            <label class="sr-only" for="prompt"><span data-oxygen-text="Message Oxygen">Message Oxygen</span></label>
+            <textarea id="prompt" name="message" dir="auto" rows="1" maxlength="1000" placeholder="Ask anything" autocomplete="off"></textarea>
+            <div class="composer-actions">
+              <div class="tools">
+                <div class="tools-root">
+                  <button class="icon-button tool-button" type="button" id="more" data-icon="add" aria-expanded="false" aria-controls="tools-menu" aria-label="Add files and more" title="Add files and more"></button>
+                  <div class="tools-menu" id="tools-menu" hidden>
+                    <button type="button" class="nav-item" id="attach"><i data-icon="photo"></i><span data-oxygen-text="Add photos">Add photos</span></button>
+                    <button type="button" class="nav-item" id="search-mode" role="checkbox" aria-checked="false"><i data-icon="globe"></i><span data-oxygen-text="Web search">Web search</span><span class="web-search-indicator" aria-hidden="true"></span></button>
+                    <h3 class="guest-tools-label"><span data-oxygen-text="Log in to use…">Log in to use…</span></h3>
+                    <button type="button" class="nav-item" data-dialog="create"><i data-icon="create"></i><span data-oxygen-text="Create image">Create image</span></button>
+                    <button type="button" class="nav-item" data-dialog="research"><i data-icon="research"></i><span data-oxygen-text="Deep research">Deep research</span></button>
+                    <button type="button" class="nav-item" data-dialog="files"><i data-icon="clip"></i><span data-oxygen-text="Add files">Add files</span></button>
+                  </div>
+                </div>
+                <button class="chip" type="button" id="search-chip" hidden aria-label="Turn off web search"><i data-icon="globe"></i><span data-oxygen-text="Web search">Web search</span><i data-icon="close"></i></button>
+                <input type="file" accept="image/*" id="photo-input" hidden>
+              </div>
+              <div class="tools">
+                <button class="icon-button" type="button" data-icon="mic" id="dictate" aria-label="Start dictation" aria-pressed="false" title="Start dictation"></button>
+                <button class="icon-button round primary" type="button" data-icon="voice" data-dialog="voice" id="voice" aria-label="Start Voice" title="Start Voice"></button>
+                <button class="icon-button round primary" type="submit" data-icon="arrow" id="send" aria-label="Send message" title="Send message" hidden></button>
+                <button class="icon-button round primary" type="button" data-icon="stop" id="stop" aria-label="Stop sample reply" title="Stop sample reply" hidden></button>
+              </div>
+            </div>
+          </form>
+          <p role="status" id="status" class="status" hidden></p>
+          <button class="pill" id="retry-sample" type="button" hidden data-oxygen-text="Retry sample reply">Retry sample reply</button>
+          <button class="pill starter" id="starter" type="button"><i data-icon="sparkle"></i><span data-oxygen-text="What can you do?">What can you do?</span></button>
+        </section>
+      </section>
+      <section class="panel" id="panel" aria-labelledby="panel-title" hidden></section>
+    </main>
+    <footer class="footer" aria-label="Oxygen information">
+      <span id="landing-disclosure"><span data-oxygen-text="Preview replies are simulated. No account or live data is used.">Preview replies are simulated. No account or live data is used.</span></span>
+      <span id="conversation-disclosure" data-oxygen-text="Oxygen can make mistakes. These replies are simulated.">Oxygen can make mistakes. These replies are simulated.</span>
+      <span class="legal-links"><a href="#?panel=terms" data-panel="terms"><span data-oxygen-text="Terms">Terms</span></a><a href="#?panel=privacy" data-panel="privacy"><span data-oxygen-text="Privacy">Privacy</span></a><a href="#?panel=data-use" data-panel="data-use"><span data-oxygen-text="Learn more about preview data">Learn more about preview data</span></a></span>
+    </footer>
+  </div>
+</div>
+<dialog id="demo-auth" class="demo-auth" aria-labelledby="demo-auth-title" aria-describedby="demo-auth-copy">
+  <div class="demo-auth-close-rail"><button type="button" id="demo-auth-close" class="icon-button" data-icon="close" aria-label="Close login preview"></button></div>
+  <section class="demo-auth-card">
+    <span class="preview-badge demo-auth-badge"><span data-oxygen-text="Oxygen preview · Demo only">Oxygen preview · Demo only</span></span>
+    <h1 id="demo-auth-title" tabindex="-1"></h1>
+    <p id="demo-auth-copy"><span data-oxygen-text="Try the sign-in flow without entering real account details.">Try the sign-in flow without entering real account details.</span></p>
+    <div id="demo-auth-choice" class="demo-auth-choice">
+      <div class="demo-methods" aria-label="Sample sign-in methods">
+        <button type="button" class="demo-method" data-demo-method="Google"><i data-icon="globe"></i><span><span data-oxygen-text="Continue with Google">Continue with Google</span></span></button>
+        <button type="button" class="demo-method" data-demo-method="Apple"><i data-icon="device"></i><span><span data-oxygen-text="Continue with Apple">Continue with Apple</span></span></button>
+        <button type="button" class="demo-method" data-demo-method="phone"><i data-icon="phone"></i><span><span data-oxygen-text="Continue with phone">Continue with phone</span></span></button>
+        <button type="button" class="demo-method" data-demo-method="qr"><i data-icon="qr"></i><span><span data-oxygen-text="Continue with QR code">Continue with QR code</span></span></button>
+      </div>
+      <div class="demo-auth-divider"><span data-oxygen-text="OR">OR</span></div>
+      <form id="demo-email-form" aria-describedby="demo-auth-copy" novalidate>
+        <label for="demo-address" class="sr-only"><span data-oxygen-text="Email address">Email address</span></label>
+        <input id="demo-address" type="email" placeholder="Email address (demo only)" readonly autocomplete="off" tabindex="-1">
+        <button type="submit" class="pill primary" aria-label="Continue with demo email"><span data-oxygen-text="Continue">Continue</span></button>
+      </form>
+    </div>
+    <section id="demo-auth-step" class="demo-auth-step" aria-labelledby="demo-step-title" hidden>
+      <h2 id="demo-step-title" tabindex="-1"></h2>
+      <p id="demo-step-copy"></p>
+      <button id="demo-auth-enter" type="button" class="pill primary"><span data-oxygen-text="Continue with demo account">Continue with demo account</span></button>
+      <button id="demo-method-back" type="button" class="demo-quiet"><span data-oxygen-text="Choose a different method">Choose a different method</span></button>
+    </section>
+    <div class="demo-auth-footer"><a href="#home" id="demo-return"><span data-oxygen-text="Back">Back</span></a></div>
+  </section>
+</dialog>
+<section id="sidebar-research-popover" class="research-popover" role="dialog" aria-labelledby="sidebar-research-title" aria-describedby="sidebar-research-copy" hidden>
+  <h2 id="sidebar-research-title"><span data-oxygen-text="Turn questions into research">Turn questions into research</span></h2>
+  <p id="sidebar-research-copy"><span data-oxygen-text="Try the demo sign-in flow. This preview does not browse, compare sources or save research reports.">Try the demo sign-in flow. This preview does not browse, compare sources or save research reports.</span></p>
+  <div class="research-popover-actions"><a class="pill primary" href="#login"><span data-oxygen-text="Log in">Log in</span></a><a class="pill" href="#signup"><span data-oxygen-text="Sign up for free">Sign up for free</span></a></div>
+</section>
+<dialog id="info" aria-labelledby="dialog-title">
+  <form method="dialog" class="dialog-close"><button class="icon-button" data-icon="close" aria-label="Close dialog"></button></form>
+  <div id="dialog-icon" class="dialog-icon" aria-hidden="true"></div>
+  <h2 id="dialog-title"></h2><p id="dialog-description"></p>
+  <img id="dialog-photo" class="dialog-photo" alt="" hidden>
+  <div id="dialog-actions" class="dialog-actions"></div>
+</dialog>
+<dialog id="reply-share" aria-labelledby="reply-share-title" aria-describedby="reply-share-help">
+  <form class="dialog-close" method="dialog"><button type="submit" class="icon-button" data-icon="close" aria-label="Close reply text"></button></form>
+  <h2 id="reply-share-title">Share reply</h2>
+  <p id="reply-share-help">Only this reply is included. This offline preview does not publish a chat or create a public link.</p>
+  <label for="reply-share-text">Reply text</label>
+  <textarea id="reply-share-text" dir="auto" readonly rows="5" spellcheck="false"></textarea>
+  <div class="dialog-actions">
+    <button type="button" id="reply-share-copy" class="pill primary">Copy text</button>
+    <button type="button" id="reply-share-download" class="pill">Download text</button>
+  </div>
+  <p id="reply-share-status" role="status" class="reply-share-status"></p>
+</dialog>
+<script src="./scripts/connector-marks.js"></script>
+<script src="./scripts/core.js"></script>
+<script src="./scripts/sidebar.js"></script>
+<script src="./scripts/dialogs.js"></script>
+<script src="./scripts/composer.js"></script>
+<script src="./data/ui-text.js"></script>
+<script src="./scripts/settings.js"></script>
+<script src="./scripts/images.js"></script>
+<script src="./data/plugin-catalog.js"></script>
+<script src="./scripts/plugins.js"></script>
+<script src="./scripts/navigation.js"></script>
+<script src="./scripts/demo-auth.js"></script>
+<script src="./scripts/reply-actions.js"></script>
+</body>
+</html>
