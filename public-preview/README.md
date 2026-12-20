@@ -19,3 +19,10 @@ Existing private launcher, owner credential, expiry and backend files are unchan
 not copied to the static site. Before replacing an older preview, verify the new static HTTP
 200 and page title and confirm private API/workspace URLs are 404. A deploy acceptance is not
 proof the new URL works; verify the actual deployed service first.
+
+## Optional live public capabilities
+
+The rules above describe the default design-only build. Passwordless public Chat and
+dictation require an explicitly approved, separate bounded backend and opt-in build flags.
+See [public API release notes](../public-text-backend/README.md) for exact deployment
+settings, data disclosures, cutoffs, and rollback. The public page keeps the same URL.

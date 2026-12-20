@@ -1,0 +1,23 @@
+/* A full-width Mic row stays inside the composer on the Home grid and in a thread. */
+#composer #public-mic[hidden], #public-mic [hidden]{display:none!important}
+#composer #public-mic {grid-column:1/-1;min-width:0;overflow-wrap:anywhere;margin:.2rem .3rem}
+#chat #composer.public-mic-busy {display:block!important}
+#chat #composer.public-mic-busy .composer-actions{display:none!important}
+#public-mic-consent p,#public-mic-status{font-size:.875rem;margin:.25rem 0}
+#public-mic-status:empty{display:none}
+.public-mic-decisions{display:flex;flex-wrap:wrap;gap:.5rem}
+#public-mic-controls{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:.45rem;align-items:center}
+#public-mic button{min-width:44px;min-height:44px}
+#public-mic-cancel{font-size:1.4rem}
+#public-mic-stop span{display:block;width:13px;height:13px;background:currentColor;border-radius:2px}
+#public-mic-wave{width:100%}
+#public-mic-wave span{display:flex;justify-content:center;align-items:center;gap:4px}
+#public-mic-wave[aria-pressed="true"]{background:var(--panel);outline:1px solid var(--line)}
+#public-mic-wave i{width:4px;height:14px;background:currentColor;border-radius:999px;transform:scaleY(.35)}
+#public-mic[data-phase="recording"] #public-mic-wave i{animation:public-mic-bars .8s ease-in-out infinite alternate}
+#public-mic-wave i:nth-child(2n){animation-delay:-.3s!important}
+#public-mic[data-phase="capped"] #public-mic-wave,#public-mic[data-phase="transcribing"] #public-mic-wave{visibility:hidden}
+#public-mic-result label{display:block;font-size:.85rem}
+#public-mic-transcript{margin:.3rem 0 .5rem;border:1px solid var(--line);border-radius:12px;max-width:100%;overflow-wrap:anywhere}
+@keyframes public-mic-bars {from{transform:scaleY(.35)}to{transform:scaleY(1.1)}}
+@media(prefers-reduced-motion:reduce){#public-mic-wave i{animation:none!important}}
