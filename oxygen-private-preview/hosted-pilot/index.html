@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Oxygen · Owner-only samples</title>
+<style>
+body { font: 1rem system-ui, sans-serif; margin: 2rem auto; max-width: 42rem; padding: 0 1rem; }
+section { margin-block: 2rem; } button { margin: .4rem .4rem .4rem 0; }
+pre { white-space: pre-wrap; } label { display:block; }
+</style>
+</head>
+<body>
+<main>
+<h1>Oxygen · Owner-only backend samples</h1>
+<p>This is a private test page, not the public Oxygen app. It does not turn on your microphone unless you start recording.</p>
+<label><input type="checkbox" id="allow" autocomplete="off"> Allow sending a selected public test sample to Groq.</label>
+<section>
+<h2>Chat · Qwen 3.8 27B</h2>
+<label for="chat-sample">Fixed prompt</label><select id="chat-sample"></select>
+<p id="prompt-sample" dir="auto"></p>
+<button id="test-chat" type="button" disabled>Run chat sample</button>
+<div id="typed-section" hidden>
+<h3>Type a test message</h3>
+<p id="typed-note">No history is sent. Only enter a public test question, not passwords or personal information. Your text will be sent to Groq.</p>
+<label for="typed-message">Test message</label>
+<textarea id="typed-message" rows="3" cols="30" maxlength="500" dir="auto" autocomplete="off" spellcheck="false" aria-describedby="typed-note"></textarea>
+<label><input type="checkbox" id="allow-typed" autocomplete="off"> Allow sending this message to Groq.</label>
+<button id="test-typed" type="button" disabled>Send test message</button>
+</div>
+<button id="stop-chat" type="button" disabled>Stop</button>
+<pre id="chat-result" dir="auto"></pre>
+</section>
+<section>
+<h2>Whisper Large-v3 · public clip</h2>
+<p>Runs one final transcription on the pinned CC0 Tamil clip. It will not turn on your microphone.</p>
+<button id="test-speech" type="button" disabled>Run public clip</button>
+<pre id="speech-result" dir="auto"></pre>
+</section>
+<p id="status" role="status"></p>
+<section id="live-mic-section" hidden>
+<h2>Microphone · one short test</h2>
+<p>Record up to five seconds. Until you separately choose Send recording, the recording stays in this tab. After you send it, Groq will receive the audio and return one final transcript. Say a public test phrase, not personal information.</p>
+<label for="mic-language">Spoken language</label><select id="mic-language"></select>
+<button id="mic-start" type="button">Start recording</button>
+<button id="mic-stop" type="button" disabled>Stop</button>
+<button id="mic-discard" type="button" disabled>Discard recording</button>
+<button id="mic-send" type="button" disabled>Send recording to Groq</button>
+<p id="mic-status" role="status"></p>
+<p id="mic-result" dir="auto"></p>
+<button id="mic-copy-draft" type="button" disabled>Add transcript to test message</button>
+</section>
+</main>
+<script src="/mic-preview.js" defer></script>
+<script src="/pilot.js" defer></script>
+</body>
+</html>
