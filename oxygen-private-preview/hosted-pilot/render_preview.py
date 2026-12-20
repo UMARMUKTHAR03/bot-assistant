@@ -5,6 +5,8 @@ from http.server import ThreadingHTTPServer
 import os
 import re
 import secrets
+import sys
+from pathlib import Path
 import time
 
 from serve_samples import (DIR, Chat, GroqAdapter, PilotBudget, SampleHandler,
@@ -69,12 +71,27 @@ def configure(server, host, env, now=None, provider_factory=GroqAdapter, speech_
     server.expires=expires if enabled else None
     server.typed_chat=server.oxygen_ui=server.interim_mic=enabled
     server.public_sample=None
-    server.budget=PilotBudget(12)
-    server.mic_budget=PilotBudget(1)
-    server.interim_budget=PilotBudget(7)
+    # Expiring, owner-only preview: allow repeat use without making provider calls unlimited.
+    server.budget=PilotBudget(32)
+    server.mic_budget=PilotBudget(4)
+    server.interim_budget=PilotBudget(20)
     server.live_mic=(lambda pcm,lang: speech_factory(pcm,lang,key)) if enabled else None
     server.chat=Chat(provider_factory(key).complete) if enabled else None
     return enabled
+
+
+def preview_handler(env):
+    """The unchanged guest server remains the default; staged auth never broadens its gates."""
+    if (env.get("OXYGEN_STAGING_AUTH") != "firebase-email" or env.get("RENDER") != "true"
+            or env.get("RENDER_EXTERNAL_HOSTNAME") != "oxygen-chat-mic-private-preview.onrender.com"):
+        return RenderHandler, None
+    # For the Render start command (__main__), keep a single copy of these definitions.
+    sys.modules.setdefault("render_preview", sys.modules[__name__])
+    package = str(Path(__file__).resolve().parents[2] / "hosted-auth-candidate")
+    if package not in sys.path:
+        sys.path.insert(0, package)
+    from mount_preview import CandidateHandler, setup_candidate
+    return CandidateHandler, setup_candidate
 
 
 def main():
@@ -84,8 +101,11 @@ def main():
     try:
         port=int(env.get("PORT","10000"))
         host=env.get("RENDER_EXTERNAL_HOSTNAME","")
-        with ThreadingHTTPServer(("0.0.0.0",port),RenderHandler) as server:
+        handler, setup = preview_handler(env)
+        with ThreadingHTTPServer(("0.0.0.0",port),handler) as server:
             enabled=configure(server,host,env)
+            if setup is not None:
+                setup(server,env)
             print("Oxygen temporary preview ready." if enabled else "Oxygen health endpoint ready; preview locked.",flush=True)
             server.serve_forever()
     except (OSError,ValueError):

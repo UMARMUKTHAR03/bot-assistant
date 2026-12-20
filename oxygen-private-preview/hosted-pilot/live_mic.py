@@ -14,7 +14,7 @@ MAX_EXTENDED_PCM = 32000 * EXTENDED_SECONDS
 MAX_INTERIM_PCM = 384000
 MAX_INTERIM_REQUESTS = 7
 MIN_PCM = 9600    # at least 300 ms
-LANGUAGES = frozenset(("ta","te","en","hi"))
+LANGUAGES = frozenset(("auto","ar","en","es","fr","hi","ja","ta","te","zh"))
 
 def wav_for_pcm(pcm,limit=MAX_PCM):
     if type(pcm) is not bytes or not MIN_PCM <= len(pcm) <= limit <= MAX_EXTENDED_PCM or len(pcm) % 2:
@@ -29,7 +29,7 @@ def transcribe(pcm,language,key,*,_connect=http.client.HTTPSConnection):
     if language not in LANGUAGES or not isinstance(key,str) or not re.fullmatch(r"[A-Za-z0-9_-]{20,200}",key):
         raise ValueError("Invalid microphone test configuration.")
     boundary="oxygen-"+secrets.token_hex(16)
-    data=multipart(wav_for_pcm(pcm,MAX_EXTENDED_PCM),boundary,language)
+    data=multipart(wav_for_pcm(pcm,MAX_EXTENDED_PCM),boundary,None if language=="auto" else language)
     with _connection(_connect(HOST,443,timeout=12,context=ssl.create_default_context())) as con:
         con.request("POST",ENDPOINT,data,{"Authorization":"Bearer "+key,
                     "Content-Type":f"multipart/form-data; boundary={boundary}","Accept":"application/json"})

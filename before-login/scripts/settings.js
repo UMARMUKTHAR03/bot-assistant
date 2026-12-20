@@ -36,7 +36,8 @@ function applyOxygenLocale() {
     }
   }
   $("prompt").placeholder=uiText(search?"Search the web":"Ask anything");
-  $("demo-address").placeholder=uiText("Email address (demo only)");
+  const demoAddress=$("demo-address");
+  if(demoAddress) demoAddress.placeholder=uiText("Email address (demo only)");
 }
 function setOxygenLocale(value, reset=false) {
   oxygenPreference=normalizedOxygenPreference(value);
@@ -113,12 +114,15 @@ function guestSettings(panel) {
   const palette = ["light","dark","black"].map(key => [key,key[0].toUpperCase()+key.slice(1)]);
   const theme = document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme:dark)").matches ? "dark" : "light");
   const general = section("guest-settings-general","General","sidebar-settings");
+  const dictationInfo = $("mic-inline")
+    ? "Dictation detects the spoken language automatically unless you choose one here. This does not change the interface language."
+    : "Dictation preferences do not change the interface. This preview does not use your microphone.";
   general.append(
     settingsSelect("guest-theme","Appearance","Saved in this browser.",palette,theme,value => {
       applyShade(value); stored(savePreference("oxygen-preview-theme",value),"Appearance");
     },"device"),
     settingsSelect("guest-interface-language","Interface language","Changes Home and Settings text. Catalog entries, some dialogs, and browser controls may remain in English.",oxygenLocalChoices,oxygenPreference,value=>setOxygenLocale(value),"globe"),
-    settingsSelect("guest-language","Dictation language","Dictation preferences do not change the interface. This preview does not use your microphone.",languages,dictationLanguage,value => {
+    settingsSelect("guest-language","Dictation language",dictationInfo,languages,dictationLanguage,value => {
       dictationLanguage = value; stored(savePreference("oxygen-preview-dictation-language",value),"Dictation language");
     },"globe"),
     feedback

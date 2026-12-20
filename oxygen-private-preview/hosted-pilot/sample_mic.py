@@ -20,7 +20,10 @@ def public_tamil(path):
 
 def multipart(wav,boundary,language='ta'):
     parts=[]
-    for key,value in [('model',MODEL),('language',language),('temperature','0'),('response_format','json')]:
+    fields=[('model',MODEL),('temperature','0'),('response_format','json')]
+    if language is not None:
+        fields.insert(1,('language',language))
+    for key,value in fields:
         parts.extend((f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"\r\n\r\n'.encode(),value.encode(),b'\r\n'))
     parts.extend((f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="sample.wav"\r\nContent-Type: audio/wav\r\n\r\n'.encode(),wav,f'\r\n--{boundary}--\r\n'.encode()))
     return b''.join(parts)

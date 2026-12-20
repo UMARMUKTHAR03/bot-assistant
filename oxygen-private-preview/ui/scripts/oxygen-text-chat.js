@@ -3,8 +3,6 @@
   let connected=false, csrf;
   const cloud=true, model="qwen/qwen3.8-27b";
   const retry=$("retry-sample"), stop=$("stop"), originRoute="/oxygen/pilot/";
-  let consent = null;
-  const consentError = "Allow Groq for this tab before sending a chat. Your text has not been sent.";
   const none = cloud ? "Groq chat is unavailable. No completed reply was generated."
     : "Local Qwen3.5 4B is not connected. No AI reply was generated.";
   let active = null, saved = null;
@@ -14,38 +12,29 @@
     if (disclosure) {
       disclosure.removeAttribute("data-oxygen-text");
       disclosure.textContent = connected
-        ? (cloud ? "Optional Groq cloud chat uses Qwen 3.8 27B. Only the current test message is sent to Groq; no chat history or files. Microphone recordings require their own Send action."
+        ? (cloud ? "Send shares your test message and recent turns in this chat with Groq."
                  : "Text chat uses a local Qwen3.5 4B model. This preview does not save chats or search the web.")
-        : "Live AI chat needs a connected local model. No messages are sent.";
+        : "Live AI chat is not connected. No messages are sent.";
     }
     retry.removeAttribute("data-oxygen-text"); retry.textContent = "Retry response";
     stop.removeAttribute("data-oxygen-label"); stop.removeAttribute("data-oxygen-text");
     stop.title = "Stop response"; stop.setAttribute("aria-label", stop.title);
   }
   labels();
-  if (cloud) {
-    const label = document.createElement("label");
-    consent = document.createElement("input");
-    consent.type = "checkbox"; consent.autocomplete = "off"; consent.checked = false;
-    label.append(consent, " Allow this test message to be sent to Groq (Qwen 3.8 27B).");
-    label.style.cssText = "display:block;font-size:.85rem;margin:.5em .25em";
-    $("composer").after(label);
-    consent.addEventListener("change", () => {
-      if (!consent.checked && active) markStopped("Groq chat stopped. Already-sent text cannot be recalled.",true);
-    });
-    const baseSend = sendMessage;
-    sendMessage = function (text) {
-      if ($("pilot-mic-dialog")?.open && !$("mic-stop")?.disabled) { say("Stop recording before sending a Chat message."); return; }
-      if (!consent.checked) { say(consentError); consent.focus(); return; }
-      if (!connected) { say(none); return; }
-      if ([...text].length > 500) { say("Use a test message of 500 characters or fewer."); return; }
-      return baseSend(text);
-    };
-  }
+  const liveDisclosure = $("conversation-disclosure");
+  liveDisclosure.removeAttribute("data-oxygen-text");
+  liveDisclosure.textContent = "Send shares your test message and recent turns in this chat with Groq. Oxygen can make mistakes.";
+  const baseSend = sendMessage;
+  sendMessage = function (text) {
+    if ($("mic-inline")?.dataset.busy === "true") { say("Finish dictating before sending a Chat message."); return; }
+    if (!connected) { say(none); return; }
+    if ([...text].length > 500) { say("Use a test message of 500 characters or fewer."); return; }
+    return baseSend(text);
+  };
   async function send(op, data, signal) {
     const headers = {"Content-Type":"application/json"};
     headers["X-Oxygen-Pilot-CSRF"] = csrf;
-    if (op === "typed-chat" && consent?.checked) headers["X-Oxygen-Pilot"] = "typed-test-message";
+    if (op === "typed-chat") headers["X-Oxygen-Pilot"] = "typed-test-message";
     return fetch(originRoute + op, {method:"POST", headers,
       body:JSON.stringify(data), cache:"no-store", credentials:"same-origin", mode:"same-origin",
       redirect:"error", signal, keepalive:op === "cancel"});
@@ -70,7 +59,7 @@
       throw Error(typeof data.error === "string" ? data.error : none);
     }
     if (!response.body || !/^application\/x-ndjson\b/.test(response.headers.get("Content-Type") || ""))
-      throw Error("The local model did not return a live stream.");
+      throw Error("Groq did not return a live response.");
     const reader = response.body.getReader(), decoder = new TextDecoder("utf-8", {fatal:true});
     let pending = "", text = "", final = null, size = 0;
     try {
@@ -78,7 +67,7 @@
         const item = await reader.read();
         if (active !== turn) return null;
         size += item.value?.byteLength || 0;
-        if (size > 131072) throw Error("The local stream exceeded its limit.");
+        if (size > 131072) throw Error("The reply exceeded the preview limit.");
         pending += decoder.decode(item.value, {stream:!item.done});
         let newline;
         while ((newline = pending.indexOf("\n")) >= 0) {
@@ -142,6 +131,17 @@
     if (mark) b.append(mark);
     b.append("Oxygen");
   }
+  function recentPairs(turns) {
+    const result = [];
+    const bytes = new TextEncoder();
+    for (let i = turns.length - 2; i >= 0 && result.length < 6; i -= 2) {
+      const pair = turns.slice(i, i + 2);
+      if (pair[0]?.role !== "user" || pair[1]?.role !== "assistant") break;
+      if (bytes.encode(JSON.stringify([...pair,...result])).length > 7800) break;
+      result.unshift(...pair);
+    }
+    return result;
+  }
   async function complete(template) {
     const t = {...template, body:template.article.querySelector(".message-text"), issued:false, id:null};
     
@@ -153,13 +153,12 @@
     try {
       if (t.search) throw Error("Web search is not connected. No lookup was made.");
       if (!connected) throw Error(none);
-      if (cloud && !consent?.checked) throw Error(consentError);
-      if ([...t.message].length > 500) throw Error("This message is too long for the local model.");
+      if ([...t.message].length > 500) throw Error("Use a test message of 500 characters or fewer.");
       t.id = crypto.randomUUID(); t.controller = new AbortController(); t.issued = true;
       t.timeout = setTimeout(() => {
-        if (active === t) markStopped("The local model took too long. You can retry.", true);
+        if (active === t) markStopped("The reply took too long. You can retry.", true);
       }, 99000);
-      const r = await send("typed-chat",{id:t.id,message:t.message},t.controller.signal);
+      const r = await send("typed-chat",{id:t.id,message:t.message,history:t.context || []},t.controller.signal);
       const data = await streamReply(r,t);
       if (active !== t || !data) return;
       const follow = nearConversationEnd();
@@ -174,7 +173,6 @@
       saved = t; retry.hidden = false; say("No response. Retry is available.");
     } finally {
       clearTimeout(t.timeout);
-      if (active === t) consent.checked=false;
       if (active === t) {
         const focused = document.activeElement === stop;
         active = request = null; t.article.removeAttribute("aria-busy");
@@ -183,10 +181,9 @@
       }
     }
   }
-  displaySample = t => { void complete(t); };
+  displaySample = t => { void complete({...t, context:recentPairs(historyTurns)}); };
   stop.onclick = () => markStopped("Response stopped.", true);
   retry.onclick = () => { if (saved && !active) { void complete(saved); prompt.focus(); } };
-  prompt.addEventListener("input",()=>{consent.checked=false;});
   if (window.isSecureContext && typeof crypto.randomUUID==="function"){
     fetch(originRoute+"catalog",{cache:"no-store",credentials:"same-origin",mode:"same-origin",redirect:"error"})
       .then(async res=>{if(!res.ok)throw Error();return res.json();}).then(data=>{

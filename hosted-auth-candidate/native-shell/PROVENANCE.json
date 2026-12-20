@@ -1,0 +1,22 @@
+{
+  "native_revision": "65c1119127e6ffd5fb6df7837220f9b0ea87f6e2",
+  "source_shell_sha256": "45b424c25d40cae08d585e998c6220282129800a5de97bcd539f162780a78aa1",
+  "rendered_template_sha256": "083b2e0d082f575db12915407de603baf977f3d7285b6b1ba971c960826b4abe",
+  "transformation": "One displayed Windows workstation path replaced with Preview workspace; no layout changes in the stored template.",
+  "files": {
+    "index.html": "083b2e0d082f575db12915407de603baf977f3d7285b6b1ba971c960826b4abe",
+    "dot.svg": "571aebc69fec37b065fdc403180fce3cca09f53653fc046dde25f89b0088aa49",
+    "css/styles.css": "f7f111443fe276892e8f060f30e4a440eab520f33bf8fe3e27f92ededb71b9c8",
+    "css/profile.css": "313741c2194a74d070debae0f3ec9bbe711b847f8ee3b380c0ce05cac00396bd",
+    "css/voice.css": "12e8f3d6416fac249e8acd4d83ebb1c8c748fce9ae5ef9aba692b9ba21d2c3af",
+    "css/space.css": "d62895c1f94ff9dc68e8512d56429c9c61637d9637c27c33ae7070fb74e393a7",
+    "css/browser.css": "44d0af6fd637807864da98488382e1861452446fe8329b1cbf07ad1c9494288e",
+    "css/shell.css": "74558c8f113a52afe09f4880c95f95ee21e61a18799f79eb4d576df37958c42c",
+    "css/mobile.css": "2c208fce70395678c5060caf9b70307104cfa11a368e47767e7cde3f163f9511",
+    "css/platform.css": "aab659a7fc0beaed7cf04e2b2e78e0ee6aa95606c19eb3e10d252d6dfabd9eb4",
+    "css/skydive.css": "6bd9fa88ac9181e98f510213324c3eecc7f3a81c084ee9431472328460e1cb55",
+    "icons/icon-180.png": "1f358383d6efb63009dad993bf6fa481c7e2613ab37df264ce6e4cfd91efb8c6",
+    "icons/icon-192.png": "559596a399956315b3570c20cef5cec853f75a035f428ee96feb0c2480d7c02a",
+    "icons/icon-512.png": "03a3efd3453e33b692dfa62861c302af2cb5899ce862df2bf84401ea4e17d11c"
+  }
+}

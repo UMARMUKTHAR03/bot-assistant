@@ -128,7 +128,12 @@ function paintPreviewRoute(focus=true) {
     const title = uiText("Log in or sign up");
     $("demo-auth-title").textContent = title;
     const authView = new URLSearchParams(location.hash.split("?")[1]).get("view");
-    $("demo-auth-copy").textContent = uiText(authView === "chat-search"
+    const stagedEmail = !!demoAuth.querySelector('a[href="/oxygen-account/login"]');
+    const badge = stagedEmail && demoAuth.querySelector(".demo-auth-badge");
+    if (badge) badge.textContent = "Oxygen preview · Email staging";
+    $("demo-auth-copy").textContent = stagedEmail
+      ? "Use the email links with your designated test account. All other sign-in methods here are demos."
+      : uiText(authView === "chat-search"
       ? "Sign in to search saved chats. This preview does not access your account."
       : "Choose a demo method. No account is created or service connected.");
     selectAuthMethod("");

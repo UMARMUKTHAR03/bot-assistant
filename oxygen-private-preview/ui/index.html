@@ -75,7 +75,7 @@
               <button type="button" class="icon-button" id="remove-photo" data-icon="close" aria-label="Remove photo"></button>
             </div>
             <label class="sr-only" for="prompt"><span data-oxygen-text="Message Oxygen">Message Oxygen</span></label>
-            <textarea id="prompt" name="message" dir="auto" rows="1" maxlength="1000" placeholder="Ask anything" autocomplete="off"></textarea>
+            <textarea id="prompt" name="message" dir="auto" rows="1" maxlength="500" placeholder="Ask anything" autocomplete="off"></textarea>
             <div class="composer-actions">
               <div class="tools">
                 <div class="tools-root">
@@ -99,6 +99,26 @@
                 <button class="icon-button round primary" type="button" data-icon="stop" id="stop" aria-label="Stop sample reply" title="Stop sample reply" hidden></button>
               </div>
             </div>
+            <section id="mic-inline" aria-label="Dictation" hidden>
+              <div id="mic-consent" hidden>
+                <p id="mic-notice">Dictation sends audio to Groq while you speak. Use public test audio only. To send a chat message, use Send separately.</p>
+                <button type="button" class="pill" id="mic-accept" aria-describedby="mic-notice">Use microphone</button>
+                <button type="button" class="pill" id="mic-decline">Cancel</button>
+              </div>
+              <div id="mic-controls" hidden>
+                <button class="icon-button" type="button" id="mic-discard" aria-label="Cancel dictation" title="Cancel dictation">×</button>
+                <button class="icon-button" type="button" id="mic-wave" aria-label="Show live draft" title="Show live draft"><span aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></button>
+                <button class="icon-button round primary" type="button" id="mic-stop" aria-label="Stop dictation" title="Stop dictation"><span aria-hidden="true"></span></button>
+              </div>
+              <p id="mic-status" role="status" hidden></p>
+              <div hidden id="live-mic-section">
+                <select id="mic-language" aria-label="Dictation language"></select>
+                <button type="button" id="mic-start">Start</button>
+                <button type="button" id="mic-send">Transcribe</button>
+                <button type="button" id="mic-copy-draft">Add transcript</button>
+                <p id="mic-interim-result"></p><p id="mic-result"></p>
+              </div>
+            </section>
           </form>
           <p role="status" id="status" class="status" hidden></p>
           <button class="pill" id="retry-sample" type="button" hidden>Retry response</button>
@@ -114,24 +134,24 @@
     </footer>
   </div>
 </div>
-<dialog id="demo-auth" class="demo-auth" aria-labelledby="demo-auth-title" aria-describedby="demo-auth-copy">
+<dialog id="demo-auth" class="demo-auth demo-auth--pilot" aria-labelledby="demo-auth-title" aria-describedby="demo-auth-copy">
   <div class="demo-auth-close-rail"><button type="button" id="demo-auth-close" class="icon-button" data-icon="close" aria-label="Close login preview"></button></div>
   <section class="demo-auth-card">
     <span class="preview-badge demo-auth-badge"><span data-oxygen-text="Oxygen preview · Demo only">Oxygen preview · Demo only</span></span>
     <h1 id="demo-auth-title" tabindex="-1"></h1>
     <p id="demo-auth-copy"><span data-oxygen-text="Try the sign-in flow without entering real account details.">Try the sign-in flow without entering real account details.</span></p>
     <div id="demo-auth-choice" class="demo-auth-choice">
-      <div class="demo-methods" aria-label="Sample sign-in methods">
-        <button type="button" class="demo-method" data-demo-method="Google"><i data-icon="globe"></i><span><span data-oxygen-text="Continue with Google">Continue with Google</span></span></button>
-        <button type="button" class="demo-method" data-demo-method="Apple"><i data-icon="device"></i><span><span data-oxygen-text="Continue with Apple">Continue with Apple</span></span></button>
-        <button type="button" class="demo-method" data-demo-method="phone"><i data-icon="phone"></i><span><span data-oxygen-text="Continue with phone">Continue with phone</span></span></button>
-        <button type="button" class="demo-method" data-demo-method="qr"><i data-icon="qr"></i><span><span data-oxygen-text="Continue with QR code">Continue with QR code</span></span></button>
+      <div class="demo-methods" role="group" aria-label="Demo sign-in methods">
+        <button type="button" class="demo-method" data-demo-method="Google" aria-describedby="demo-auth-copy"><i data-icon="globe"></i><span data-oxygen-text="Google sign-in demo">Google sign-in demo</span><small class="demo-method-tag" aria-hidden="true">Demo</small></button>
+        <button type="button" class="demo-method" data-demo-method="Apple" aria-describedby="demo-auth-copy"><i data-icon="device"></i><span data-oxygen-text="Apple sign-in demo">Apple sign-in demo</span><small class="demo-method-tag" aria-hidden="true">Demo</small></button>
+        <button type="button" class="demo-method" data-demo-method="phone" aria-describedby="demo-auth-copy"><i data-icon="phone"></i><span data-oxygen-text="Phone sign-in demo">Phone sign-in demo</span><small class="demo-method-tag" aria-hidden="true">Demo</small></button>
+        <button type="button" class="demo-method" data-demo-method="qr" aria-describedby="demo-auth-copy"><i data-icon="qr"></i><span data-oxygen-text="QR sign-in demo">QR sign-in demo</span><small class="demo-method-tag" aria-hidden="true">Demo</small></button>
+        <button type="button" class="demo-method demo-method-unavailable" id="demo-microsoft-signup" disabled hidden><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="7.5" width="17" height="12" rx="2"/><path d="M9 7.5V6a1.5 1.5 0 0 1 1.5-1.5h3A1.5 1.5 0 0 1 15 6v1.5M3.5 13h17"/></svg></i><span>Microsoft</span><small class="demo-method-tag">Not connected</small></button>
       </div>
       <div class="demo-auth-divider"><span data-oxygen-text="OR">OR</span></div>
       <form id="demo-email-form" aria-describedby="demo-auth-copy" novalidate>
-        <label for="demo-address" class="sr-only"><span data-oxygen-text="Email address">Email address</span></label>
-        <input id="demo-address" type="email" placeholder="Email address (demo only)" readonly autocomplete="off" tabindex="-1">
-        <button type="submit" class="pill primary" aria-label="Continue with demo email"><span data-oxygen-text="Continue">Continue</span></button>
+        <p class="demo-email-example"><span data-oxygen-text="Email address">Email address</span><bdi>guest@example.test</bdi></p>
+        <button type="submit" class="pill primary" aria-label="Continue with demo email"><span>Continue with demo email</span></button>
       </form>
     </div>
     <section id="demo-auth-step" class="demo-auth-step" aria-labelledby="demo-step-title" hidden>
@@ -180,27 +200,12 @@
 <script src="./scripts/plugins.js"></script>
 <script src="./scripts/navigation.js"></script>
 <script src="./scripts/demo-auth.js"></script>
+<script src="./scripts/chooser-preview.js"></script>
 <script src="./scripts/reply-actions.js"></script>
 
 <script src="/mic-preview.js" defer></script>
 <script src="./scripts/pilot-mic-dialog.js" defer></script>
 <script src="./scripts/oxygen-text-chat.js" defer></script>
-<dialog id="pilot-mic-dialog" aria-label="Microphone test" style="position:fixed;inset:auto 1rem 11rem auto;margin:0;max-width:min(85vw,24rem);max-height:40dvh;overflow:auto;padding:.75rem;border:1px solid;border-radius:12px;z-index:20">
-<section id="live-mic-section" hidden>
-<h2>Microphone · one short test</h2>
-<p>Use a public test phrase. With live text off, the recording stays in this tab until you choose Send recording. This preview supports up to 60 seconds per recording.</p>
-<label for="mic-language">Spoken language</label><select id="mic-language"></select>
-<label id="mic-interim-option" hidden><input type="checkbox" id="mic-allow-interim" autocomplete="off"> Allow the waveform button to send up to seven short audio snapshots to Groq while I speak. Optional.</label>
-<button id="mic-start" type="button">Start recording</button>
-<button id="mic-stop" type="button" disabled>Stop</button>
-<button id="mic-wave" type="button" hidden aria-label="Show live draft text" aria-pressed="false"><span aria-hidden="true">▂▅▇▅▂</span> Show live text</button>
-<button id="mic-discard" type="button" disabled>Discard recording</button>
-<button id="mic-send" type="button" disabled>Send recording to Groq</button>
-<p id="mic-status" role="status"></p>
-<p id="mic-interim-result" dir="auto" aria-live="polite"></p>
-<p id="mic-result" dir="auto"></p>
-<button id="mic-copy-draft" type="button" disabled>Add transcript to test message</button>
-<button id="mic-close" type="button">Close</button></section>
-</dialog>
+
 </body>
 </html>

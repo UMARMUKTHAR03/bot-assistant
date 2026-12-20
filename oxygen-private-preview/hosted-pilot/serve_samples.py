@@ -29,7 +29,7 @@ CHAT_SAMPLES = MappingProxyType({
 })
 AUDIO_SAMPLE_ID = "public-ta-pesu-cc0"
 JSON_LIMIT = 512
-TYPED_JSON_LIMIT = 3072
+TYPED_JSON_LIMIT = 12288
 TYPED_CHAR_LIMIT = 500
 
 
@@ -173,7 +173,7 @@ class SampleHandler(VOICE.Handler):
             n = self.headers.get_all("Content-Length") or []
             limit = TYPED_JSON_LIMIT if op == "typed" else JSON_LIMIT
             if (self.headers.get_all("Transfer-Encoding") or len(n) != 1 or
-                    not re.fullmatch(r"[0-9]{1,4}",n[0]) or not 0 < int(n[0]) <= limit):
+                    not re.fullmatch(r"[0-9]{1,5}",n[0]) or not 0 < int(n[0]) <= limit):
                 raise Failure(400,"Expected a small fixed sample request.")
             if self.headers.get_content_type() != "application/json":
                 raise Failure(415,"Send only the supplied sample ID.")
@@ -185,7 +185,7 @@ class SampleHandler(VOICE.Handler):
                 raise ValueError
             expected = ({"id","message"} if op == "typed" else {"id"} if op == "cancel"
                         else ({"id","sample"} if op == "chat" else {"sample"}))
-            if set(data) != expected:
+            if set(data) != expected and not (op=="typed" and set(data)==expected|{"history"}):
                 raise Failure(400,"Only the predefined sample request fields are accepted.")
             if op == "cancel":
                 return self.reply(200,self.server.chat.act("cancel",data))
@@ -196,7 +196,10 @@ class SampleHandler(VOICE.Handler):
                 if not isinstance(message,str) or not message.strip() or len(message) > TYPED_CHAR_LIMIT:
                     raise Failure(400,"Enter a nonempty test message, 500 characters or fewer.")
                 message.encode("utf-8",errors="strict")
-                return self.stream({"id":data["id"],"message":message.strip(),"history":[]})
+                history=data.get("history",[])
+                if not isinstance(history,list) or len(history)>6 or len(history)%2:
+                    raise Failure(400,"Use up to three recent complete Chat turns.")
+                return self.stream({"id":data["id"],"message":message.strip(),"history":history})
             if not isinstance(data["sample"], str):
                 raise ValueError
             if self.headers.get_all("X-Oxygen-Pilot") != ["public-samples"]:

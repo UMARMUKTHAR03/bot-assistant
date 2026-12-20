@@ -538,3 +538,63 @@ body:has(#demo-account-actions > a[href="#login"]):has(#chat:not([hidden]):not(.
 
 /* Longer saved category link labels wrap without clipping on narrow phones. */
 .plugin-page .directory-see-more {white-space:normal;overflow-wrap:anywhere;height:auto;line-height:1.35;padding-block:8px}
+
+/* Inline dictation takes the place of composer actions while the mic is active. */
+#composer.dictation-active .composer-actions { display: none }
+#mic-inline[hidden], #mic-inline [hidden] { display: none !important }
+#mic-inline { margin:.25rem 0 0; }
+#mic-consent { padding:.25rem .25rem .5rem; font-size:.875rem; }
+#mic-consent p { margin:.25rem 0 .5rem }
+#mic-controls { display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:.5rem; }
+#mic-controls button { min-width:44px; min-height:44px; }
+#mic-stop span { display:block; width:13px; height:13px; background:currentColor; border-radius:2px; }
+#mic-discard { font-size:1.5rem; }
+#mic-wave { width:100%; }
+#mic-wave span { display:flex; justify-content:center; align-items:center; gap:4px; }
+#mic-wave i { width:4px; height:14px; display:block; background:currentColor; border-radius:999px; transform:scaleY(.35); }
+#mic-inline[data-phase="recording"] #mic-wave i { animation:oxygen-wave .8s ease-in-out infinite alternate; }
+#mic-wave i:nth-child(2n) { animation-delay:-.21s !important; }
+#mic-wave i:nth-child(3n) { animation-delay:-.42s !important; }
+#mic-status { margin:.25rem; font-size:.8rem; }
+@keyframes oxygen-wave { from { transform:scaleY(.3) } to { transform:scaleY(1.2) } }
+@media (prefers-reduced-motion:reduce) { #mic-wave i { animation:none !important; transform:none; } }
+
+/* The private preview shows the chooser without presenting active provider sign-in. */
+#demo-auth.demo-auth--pilot .demo-auth-badge {
+ display:inline-flex;max-inline-size:calc(100% - 44px);margin-inline:0;
+ padding:3px 9px;white-space:normal;text-align:center
+}
+#demo-auth.demo-auth--pilot #demo-auth-choice .demo-methods {gap:8px}
+#demo-auth.demo-auth--pilot #demo-auth-choice .demo-method {
+ display:grid;grid-template-columns:28px minmax(0,1fr) auto;justify-content:stretch;
+ align-items:center;gap:9px;min-block-size:48px;padding:6px 12px;text-align:start
+}
+#demo-auth.demo-auth--pilot #demo-auth-choice .demo-method > i {
+ position:static;display:grid;place-items:center;inline-size:28px;block-size:28px;
+ margin:0;border-radius:8px;color:var(--fg);background:var(--hover)
+}
+#demo-auth.demo-auth--pilot #demo-auth-choice .demo-method > i > svg {
+ display:block;inline-size:18px;block-size:18px
+}
+@media (max-width:480px) {
+ #demo-auth.demo-auth--pilot #demo-auth-choice .demo-method {min-block-size:44px}
+}
+#demo-auth.demo-auth--pilot #demo-auth-choice .demo-method > span {min-inline-size:0;overflow-wrap:anywhere}
+#demo-auth.demo-auth--pilot .demo-method-tag {
+ color:var(--muted);background:var(--hover);border-radius:99px;
+ padding:2px 7px;font-size:10px;line-height:1.4;white-space:nowrap
+}
+#demo-auth.demo-auth--pilot .demo-method-unavailable:disabled {
+ color:var(--muted);background:var(--panel);cursor:default
+}
+#demo-auth.demo-auth--pilot .demo-email-example {
+ display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;
+ gap:3px 12px;min-block-size:44px;padding:7px 13px;
+ border:1px solid var(--line);border-radius:18px;background:var(--panel);text-align:start
+}
+#demo-auth.demo-auth--pilot .demo-email-example bdi {font-size:12px;overflow-wrap:anywhere}
+#demo-auth.demo-auth--pilot .demo-auth-footer a {min-inline-size:44px;min-block-size:44px}
+@media (max-width:350px) {
+ #demo-auth.demo-auth--pilot #demo-auth-choice .demo-method {gap:6px;padding-inline:10px}
+ #demo-auth.demo-auth--pilot .demo-method-tag {padding-inline:5px}
+}
