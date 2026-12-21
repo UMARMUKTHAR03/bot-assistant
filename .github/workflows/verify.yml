@@ -14,6 +14,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr ffmpeg fonts-noto-core libpangoft2-1.0-0
       - run: python -m pip install -r requirements.txt
       - run: python -m playwright install --with-deps chromium
+      - run: node scripts/build_unified_guest.mjs .
       - run: python -m unittest discover -s tests -v
       - run: for script in web/js/*.js; do node --check "$script"; done
       - run: docker compose config -q
