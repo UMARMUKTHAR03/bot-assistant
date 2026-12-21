@@ -10,7 +10,8 @@
     worklet = new URL("public-mic-worklet.js", document.currentScript.src);
   const mode=document.body.dataset.publicMicMode;
   if(!["final","draft"].includes(mode))return;
-  const pcmMax=1920000, pcmMin=9600, duration=60000, draftBytes=192000, draftLimit=4;
+  const pcmMax=1920000, pcmMin=9600, duration=60000, firstDraftBytes=81920,
+    nextDraftBytes=192000, draftLimit=4, speechWait=18000;
   if (location.origin !== frontend || worklet.origin !== frontend) return;
   const Audio = window.AudioContext || window.webkitAudioContext;
   let session = null;
@@ -99,10 +100,15 @@
     cache:"no-store",referrerPolicy:"no-referrer",
     headers:{"Content-Type":"application/octet-stream"},body:bytes,signal});
   async function draft(s) {
-    if(session!==s||s.phase!=="recording"||!s.live||s.draftCtrl||s.drafts>=draftLimit||s.size-s.cursor<draftBytes)return;
-    const bytes=audio(s,s.cursor,s.cursor+draftBytes);s.cursor+=draftBytes;
+    if(session!==s||s.phase!=="recording"||!s.live||s.draftCtrl||s.drafts>=draftLimit)return;
+    // Show the first words sooner, without sending anything captured before opt-in.
+    // Subsequent requests still use the longer chunks and original request cap.
+    const size=s.drafts===0?firstDraftBytes:nextDraftBytes;
+    if(s.size-s.cursor<size)return;
+    const bytes=audio(s,s.cursor,s.cursor+size);s.cursor+=size;
     s.drafts++;s.sentAudio=true;
-    const ctrl=s.draftCtrl=new AbortController(), timer=setTimeout(()=>ctrl.abort(),10000);
+    const ctrl=s.draftCtrl=new AbortController(), timer=setTimeout(()=>ctrl.abort(),speechWait);
+    render("recording","Processing live draft… You can keep speaking.");
     try {
       const response=await postSpeech(api+"-draft",bytes,ctrl.signal);
       if(session!==s||s.phase!=="recording"||s.draftCtrl!==ctrl)return;
@@ -116,12 +122,25 @@
       }
       const data=await response.json();
       if(session!==s||s.phase!=="recording"||s.draftCtrl!==ctrl)return;
-      if(typeof data.text!=="string"||!data.text.trim()||data.text.length>4000)return;
+      if(typeof data.text!=="string"||!data.text.trim()||data.text.length>4000){
+        render("recording","No words recognized in this live clip. Stop for the final transcript.");
+        return;
+      }
       const combined=s.interim+(s.interim?" ":"")+data.text.trim();
-      if(combined.length>field.maxLength && field.maxLength>=0)return;
+      if(combined.length>field.maxLength && field.maxLength>=0){
+        render("recording","Live draft won’t fit in the message box. Stop for the final transcript.");
+        return;
+      }
       s.interim=combined;
       const next=s.base+(s.base&&!/\s$/.test(s.base)?" ":"")+combined;
-      if(s.edited||field.value!==s.applied||next.length>field.maxLength && field.maxLength>=0)return;
+      if(s.edited||field.value!==s.applied){
+        render("recording","Your edits were kept. Stop to review the final transcript separately.");
+        return;
+      }
+      if(next.length>field.maxLength && field.maxLength>=0){
+        render("recording","Live draft won’t fit in the message box. Stop for the final transcript.");
+        return;
+      }
       s.writing=true;field.value=s.applied=next;
       field.dispatchEvent(new Event("input",{bubbles:true}));
       s.writing=false;
@@ -143,7 +162,7 @@
     s.phase="transcribing";
     render("transcribing","Transcribing…");
     cancel.focus({preventScroll:true});
-    s.networkTimer=setTimeout(()=>s.ctrl.abort(),18000);
+    s.networkTimer=setTimeout(()=>s.ctrl.abort(),speechWait);
     try{
       s.sentAudio=true;
       const response=await postSpeech(api,bytes,s.ctrl.signal);
@@ -266,7 +285,7 @@
     if(s.live)s.cursor=s.size;
     else {s.draftCtrl?.abort();s.draftCtrl=null;}
     render("recording",s.live
-      ?"Live draft is on. Short clips will be sent to Groq while recording."
+      ?"Live draft is on. Keep speaking while Oxygen collects the first clip to send to Groq."
       :"Live draft is off. No more clips will be sent before Stop.");
   };
   stop.onclick=()=>{

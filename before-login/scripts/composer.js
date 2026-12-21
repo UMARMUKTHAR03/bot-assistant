@@ -92,11 +92,11 @@ prompt.addEventListener("paste", event => {
   void chooseChatPhoto(files);
 });
 prompt.addEventListener("input", () => {
-  if (request) request.focusFirstReply = false;
+  if (request) request.focusReply = false;
   controls();
 });
 prompt.addEventListener("blur", () => {
-  if (request) request.focusFirstReply = false;
+  if (request) request.focusReply = false;
 });
 prompt.addEventListener("keydown", event => {
   if (event.key === "Enter" && !event.shiftKey && !event.isComposing && event.keyCode !== 229) {
@@ -112,7 +112,16 @@ function updateScrollLatest() {
   if (hide && document.activeElement === button && !messages.hidden && !chat.hidden) messages.focus({preventScroll:true});
   button.hidden = hide;
 }
-messages.addEventListener("scroll",updateScrollLatest,{passive:true});
+messages.addEventListener("scroll",() => {
+  if (request && !nearConversationEnd()) request.focusReply = false;
+  updateScrollLatest();
+},{passive:true});
+messages.addEventListener("wheel", event => {
+  if (request && event.deltaY < 0) request.focusReply = false;
+},{passive:true});
+document.addEventListener("pointerdown", event => {
+  if (request && !$("composer").contains(event.target)) request.focusReply = false;
+},true);
 window.addEventListener("resize",updateScrollLatest);
 // A long reply can grow the log while the scroll position stays unchanged.
 let latestLayoutFrame = 0;
@@ -149,6 +158,9 @@ function addMessage(role, text, sources=[]) {
   article.className = "message " + role;
   if (role === "assistant") {
     const heading = document.createElement("b");
+    heading.setAttribute("role","heading");
+    heading.setAttribute("aria-level","4");
+    heading.tabIndex = -1;
     const image = document.createElement("img");
     image.src = "./assets/oxygen-mark.svg"; image.alt = "";
     heading.append(image,uiText("Oxygen · Demo reply")); article.append(heading);
@@ -182,6 +194,18 @@ function displaySample(turn) {
   controls(); say(notice);
 }
 
+function desktopReplyFocus() {
+  return !mobile.matches && window.matchMedia("(hover:hover) and (pointer:fine)").matches;
+}
+function mayFocusReply(turn, heading) {
+  if (!turn.focusReply || !desktopReplyFocus() || chat.hidden || messages.hidden ||
+      document.activeElement !== prompt || prompt.value || !heading.isConnected ||
+      !nearConversationEnd() || document.querySelector("dialog[open]")) return false;
+  // Don't focus an off-screen target or pull a reader away from older replies.
+  const reply = heading.getBoundingClientRect(), log = messages.getBoundingClientRect();
+  return reply.height > 0 && reply.top >= log.top - 1 && reply.bottom <= log.bottom + 1;
+}
+
 function sendMessage(message) {
   if (request || (!message && !photo)) return;
   if (photo) return openDialog("photo");
@@ -190,13 +214,14 @@ function sendMessage(message) {
   chat.classList.add("has-messages");
   addMessage("user",message);
   const article = addMessage("assistant","");
-  const focusFirstReply = messages.childElementCount === 2 && !search;
+  const focusReply = !search && desktopReplyFocus();
   prompt.focus({preventScroll:true});
-  displaySample({message,search,article,timer:0,focusFirstReply});
+  displaySample({message,search,article,timer:0,focusReply});
 }
 
 $("retry-sample").onclick = () => {
   if (!retryTurn || request) return;
+  retryTurn.focusReply = false;
   displaySample(retryTurn);
   prompt.focus({preventScroll:true});
 };

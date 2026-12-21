@@ -85,7 +85,8 @@ if(chatOrigin) {
     +"Don’t enter private or sensitive information.";
   replaceOnce('<form class="composer" id="composer" aria-label="Ask Oxygen">',
     '<p id="public-text-disclosure" role="note" style="margin:.3rem .45rem;font-size:.8rem">'+notice+'</p>'
-    +'<form class="composer" id="composer" aria-label="Ask Oxygen" aria-describedby="public-text-disclosure">');
+    +'<form class="composer public-guest-composer" id="composer" aria-label="Ask Oxygen" aria-describedby="public-text-disclosure">');
+  replaceOnce('<h3 class="guest-tools-label">','<a id="public-data-use" class="nav-item" href="#?panel=data-use" data-panel="data-use">Privacy and data use</a><h3 class="guest-tools-label">');
   replaceOnce("Demo only. Live Chat, Mic, web search and accounts are off. Drafts stay in this tab.",
               "Limited public Chat preview. Mic, web search and accounts are off.");
   replaceOnce('<script src="./scripts/public-demo.js"></script>',

@@ -69,11 +69,14 @@ function publicPreviewLimitHint(response) {
    if(!res.ok)throw Error();
    const data=await res.json();
    if(typeof data.reply!=="string"||!data.reply.trim()||data.reply.length>6000)throw Error();
+   const moveFocus=mayFocusReply(t,heading);
    if(!finish(t))return;
    t.article.querySelector(".message-text").textContent=data.reply;
    t.article.append(previewReplyActions(data.reply));
    historyTurns=historyTurns.concat([{role:"user",content:message},{role:"assistant",content:clip(data.reply,900)}]).slice(-4);
    say("");
+   if(moveFocus && document.activeElement===prompt)heading.focus({preventScroll:true});
+   document.dispatchEvent(new Event("oxygen:guest-reply-ready"));
   } catch(e) {
    if(!finish(t))return;
    status(t,t.ctrl.signal.aborted?"The reply timed out. You can retry.":"No reply yet. Chat may be temporarily unavailable.");
