@@ -13,3 +13,4 @@ pywhispercpp==1.5.1
 espeakng-loader==0.2.4
 playwright
 cryptography>=42
+firebase-admin==7.8.0

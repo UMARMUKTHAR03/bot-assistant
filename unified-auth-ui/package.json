@@ -1,0 +1,15 @@
+{
+  "name": "oxygen-hosted-auth-candidate",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild firebase-entry.mjs --bundle --minify --legal-comments=external --format=esm --outfile=vendor/firebase-email.bundle.mjs && node -e \"require('node:fs').renameSync('vendor/firebase-email.bundle.mjs.LEGAL.txt','vendor/firebase-email.bundle.LEGAL.txt')\""
+  },
+  "dependencies": {
+    "firebase": "13.4.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  }
+}

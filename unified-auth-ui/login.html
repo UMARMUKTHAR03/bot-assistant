@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Log in to Oxygen</title><link href="/login.css" rel="stylesheet">
+<main><a href="/oxygen-app/">Back to Oxygen</a><h1>Log in to Oxygen</h1>
+<form hidden aria-label="Log in to Oxygen">
+<label>Email address <input type="email" name="email" required autocomplete="username" maxlength="254"></label>
+<label>Password <input type="password" name="password" required autocomplete="current-password" maxlength="256"></label>
+<button type="submit">Continue</button>
+</form><p id="status" role="status">Loading sign-in…</p></main>
+<script type="module" src="/auth/firebase/login.js"></script></html>

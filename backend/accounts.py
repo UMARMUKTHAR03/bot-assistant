@@ -91,6 +91,10 @@ class Accounts:
         except CookieError:
             jar.clear()
         token = jar["bot_session"].value if "bot_session" in jar else ""
+        unified = getattr(h.server, "oxygen_unified", None)
+        if unified and path == "/auth/register" and h.command == "POST":
+            h._json(410, {"error": "Use Oxygen sign up from the start page."})
+            return False
         with closing(sqlite3.connect(self.db)) as db, db:
             if path in ("/auth/register","/auth/login","/auth/logout") and h.command == "POST":
                 self.authenticate(h, db, token, path)
@@ -99,6 +103,13 @@ class Accounts:
                                     WHERE digest=? AND expires>?""", (digest(token), time.time())).fetchone()
         if not account:
             if path == "/" and h.command in ("GET", "HEAD"):
+                if unified:
+                    h.send_response(303)
+                    h.send_header("Location", "/oxygen-app/")
+                    h.send_header("Cache-Control", "no-store")
+                    h.send_header("Content-Length", "0")
+                    h.end_headers()
+                    return False
                 from pathlib import Path
                 page = (Path(__file__).resolve().parents[1] / "web/login.html").read_bytes()
                 if os.getenv("BOT_EPHEMERAL") == "1":
@@ -120,7 +131,7 @@ class Accounts:
                         if not all(isinstance(v, str) and 10 <= len(v) <= 256 for v in (current,new)) or current == new:
                             raise ValueError
                         salt, expected = db.execute("SELECT salt,password_hash FROM accounts WHERE id=?", (uid,)).fetchone()
-                        if not secrets.compare_digest(hash_password(current, salt), expected):
+                        if not salt or not secrets.compare_digest(hash_password(current, salt), expected):
                             return h._json(403, {"error": "Current password is incorrect."})
                         fresh = secrets.token_bytes(16)
                         changed = db.execute("UPDATE accounts SET salt=?,password_hash=? WHERE id=? AND password_hash=?",
@@ -191,8 +202,8 @@ class Accounts:
                 return h._json(409, {"error": "This email is already registered. Try signing in."})
         else:
             row = db.execute("SELECT id,salt,password_hash FROM accounts WHERE email=?", (email,)).fetchone()
-            candidate = hash_password(password, row[1] if row else bytes(16))
-            if not row or not secrets.compare_digest(candidate, row[2]):
+            candidate = hash_password(password, row[1] if row and row[1] else bytes(16))
+            if not row or not row[1] or not secrets.compare_digest(candidate, row[2]):
                 return h._json(401, {"error": "Incorrect email or password."})
             uid = row[0]
         self.providers.revoke(digest(token))

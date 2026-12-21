@@ -25,3 +25,7 @@ __pycache__/
 /qa-data/
 
 /backups/
+
+# Generated Oxygen signed-out static build
+/public-preview-dist/
+/unified-auth-ui/node_modules/

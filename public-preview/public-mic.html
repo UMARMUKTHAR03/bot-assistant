@@ -1,0 +1,18 @@
+            <section id="public-mic" aria-label="Dictation" hidden>
+              <div id="public-mic-controls" hidden>
+                <button type="button" class="icon-button" id="public-mic-cancel" aria-label="Cancel dictation" title="Cancel dictation">×</button>
+                <button type="button" class="icon-button" id="public-mic-wave" aria-label="Enable live draft" aria-pressed="false" title="Enable live draft"><span aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></button>
+                <button type="button" class="icon-button round primary" id="public-mic-stop" aria-label="Stop and transcribe" title="Stop and transcribe"><span aria-hidden="true"></span></button>
+              </div>
+              <div id="public-mic-consent" hidden>
+                <p id="public-mic-consent-short" aria-hidden="true"></p>
+                <p id="public-mic-consent-text" class="sr-only"></p>
+              </div>
+              <p id="public-mic-status" aria-hidden="true"></p>
+              <div id="public-mic-result" hidden>
+                <label for="public-mic-transcript">Transcript</label>
+                <textarea id="public-mic-transcript" dir="auto" rows="3" readonly></textarea>
+                <button type="button" class="pill" id="public-mic-copy">Copy transcript</button>
+              </div>
+            </section>
+            <p id="public-mic-announcer" class="sr-only" role="status" aria-atomic="true"></p>

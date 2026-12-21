@@ -838,11 +838,17 @@ class Handler(BaseHTTPRequestHandler):
         return self._json(200, result)
 
     def do_HEAD(self):
+        unified = getattr(self.server, "oxygen_unified", None)
+        if unified and unified.handle(self):
+            return
         if self.path.partition("?")[0] not in ("/", "/api/health"):
             return self.send_error(405)
         self.do_GET()
 
     def do_GET(self):
+        unified = getattr(self.server, "oxygen_unified", None)
+        if unified and unified.handle(self):
+            return
         if not self._is_local():
             return
         path_only, _, raw_query = self.path.partition("?")
@@ -1003,6 +1009,9 @@ class Handler(BaseHTTPRequestHandler):
             self._json(HTTPStatus.NOT_FOUND, {"error": "Page not found."})
 
     def do_POST(self):
+        unified = getattr(self.server, "oxygen_unified", None)
+        if unified and unified.handle(self):
+            return
         if not self._is_local():
             return
         if self.path == "/api/skydive":
@@ -1733,6 +1742,9 @@ def main():
     handler = partial(Handler, chat=chat, transcriber=TranscriptionJobs(transcriber))
     with ThreadingHTTPServer((args.host, args.port), handler) as server:
         server.accounts = accounts
+        if os.getenv("OXYGEN_UNIFIED_ENTRY") == "pilot":
+            from backend.unified_runtime import configured_entry
+            server.oxygen_unified = configured_entry(ROOT, accounts)
         display_host = "127.0.0.1" if args.host == "0.0.0.0" else args.host
         print(f"Open http://{display_host}:{server.server_port}/", flush=True)
         try:
