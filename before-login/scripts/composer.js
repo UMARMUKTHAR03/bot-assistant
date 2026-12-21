@@ -21,7 +21,7 @@ function setSearch(on, moveFocus = true) {
   setMenu(false);
   controls();
   if (!request) say(on ? "Web search is not connected. No lookup will be made." : "");
-  if (moveFocus) prompt.focus();
+  if (moveFocus) prompt.focus({preventScroll:true});
 }
 $("search-mode").onclick = () => setSearch(!search);
 $("search-chip").onclick = () => setSearch(false);
@@ -39,7 +39,7 @@ function clearPhoto() {
   $("attachment").hidden = true;
   controls();
 }
-$("remove-photo").onclick = () => { clearPhoto(); say(""); prompt.focus(); };
+$("remove-photo").onclick = () => { clearPhoto(); say(""); prompt.focus({preventScroll:true}); };
 $("view-photo").onclick = () => { if (photo) openDialog("preview"); };
 async function chooseChatPhoto(files) {
   const version = ++photoSelectionVersion;
@@ -124,7 +124,20 @@ function queueScrollLatest() {
   });
 }
 new MutationObserver(queueScrollLatest).observe(messages,{childList:true,subtree:true,characterData:true});
-if (typeof ResizeObserver === "function") new ResizeObserver(queueScrollLatest).observe(messages);
+if (typeof ResizeObserver === "function") {
+  let previousLogHeight = 0;
+  new ResizeObserver(() => {
+    const height = messages.clientHeight;
+    // If opening the keyboard shrinks the chat viewport, only follow the
+    // bottom when the reader was already near the bottom at the prior height.
+    if (height && previousLogHeight > height &&
+        messages.scrollHeight - messages.scrollTop - previousLogHeight <= 72) {
+      messages.scrollTop = messages.scrollHeight;
+    }
+    previousLogHeight = height;
+    queueScrollLatest();
+  }).observe(messages);
+}
 $("scroll-latest").onclick = () => {
   messages.scrollTop = messages.scrollHeight;
   messages.focus({preventScroll:true});
@@ -178,14 +191,14 @@ function sendMessage(message) {
   addMessage("user",message);
   const article = addMessage("assistant","");
   const focusFirstReply = messages.childElementCount === 2 && !search;
-  prompt.focus();
+  prompt.focus({preventScroll:true});
   displaySample({message,search,article,timer:0,focusFirstReply});
 }
 
 $("retry-sample").onclick = () => {
   if (!retryTurn || request) return;
   displaySample(retryTurn);
-  prompt.focus();
+  prompt.focus({preventScroll:true});
 };
 $("composer").onsubmit = (event) => { event.preventDefault(); sendMessage(prompt.value.trim()); };
 $("starter").onclick = () => sendMessage(uiText("What can you do?"));
@@ -206,7 +219,7 @@ function clearGuestChat() {
 function newChat() {
   clearGuestChat();
   if (mobile.matches) setSidebar(false,false);
-  navigate(""); prompt.focus();
+  navigate(""); prompt.focus({preventScroll:true});
 }
 $("new-chat").onclick = newChat;
 $("iphone-drawer-chat").onclick = newChat;

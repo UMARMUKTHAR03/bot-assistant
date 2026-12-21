@@ -4,9 +4,10 @@ function publicPreviewLimitHint(response) {
  if(!header||!/^\d{1,5}$/.test(header))return "Try again later.";
  const seconds=Number(header);
  if(seconds<1||seconds>86400)return "Try again later.";
- const amount=seconds<60?seconds:Math.ceil(seconds/60);
- const unit=seconds<60?"second":"minute";
- return "Wait at least "+amount+" "+unit+(amount===1?"":"s")+" before trying again.";
+ const amount=(n,unit)=>n+" "+unit+(n===1?"":"s");
+ const hours=Math.floor(seconds/3600), minutes=Math.floor(seconds%3600/60), rest=seconds%60;
+ const parts=[hours&&amount(hours,"hour"),minutes&&amount(minutes,"minute"),rest&&amount(rest,"second")].filter(Boolean);
+ return "Try again in "+parts.join(" ")+" or later.";
 }
 (() => {
  const url="https://oxygen-public-text-api.onrender.com/v1/text";
@@ -31,13 +32,26 @@ function publicPreviewLimitHint(response) {
  $("conversation-disclosure").removeAttribute("data-oxygen-text");
  $("conversation-disclosure").textContent="Oxygen can make mistakes. Verify important replies.";
  const status=(t,s)=>{t.article.querySelector(".message-text").textContent=s;say(s);};
- function finish(t){
+ function finish(t,pointerStop=false){
   clearTimeout(t.timer);if(request!==t)return false;
-  request=null;controls();return true;
+  const restoreComposerFocus=document.activeElement===stopButton;
+  request=null;controls();
+  // A focused Stop button is now hidden. Don't steal focus after pointer/touch
+  // interaction elsewhere, or move the reader's scroll position.
+  if(restoreComposerFocus)(pointerStop ? messages : prompt).focus({preventScroll:true});
+  return true;
+ }
+ const stopButton=$("stop");
+ oxygenDictionary["Stop reply"]="பதிலை நிறுத்தவும்";
+ function stopLabel(label){
+  stopButton.dataset.oxygenAria=stopButton.dataset.oxygenTitle=label;
+  stopButton.setAttribute("aria-label",uiText(label));
+  stopButton.title=uiText(label);
  }
  displaySample=async t=>{
-  if(t.search)return fallback(t);
+  if(t.search){if(!request)stopLabel("Stop sample reply");return fallback(t);}
   if(request||!t.message||!t.article.isConnected)return;
+  stopLabel("Stop reply");
   t.ctrl=new AbortController();request=t;retryTurn=null;$("retry-sample").hidden=true;controls();
   const heading=t.article.querySelector("b"), mark=heading.querySelector("img");
   heading.replaceChildren();if(mark)heading.append(mark);heading.append("Oxygen");
@@ -66,9 +80,10 @@ function publicPreviewLimitHint(response) {
    retryTurn=t;$("retry-sample").hidden=false;
   }
  };
- $("stop").onclick=()=>{
+ stopButton.onclick=event=>{
   const t=request;if(!t||!t.ctrl)return;t.ctrl.abort();
-  if(finish(t)){status(t,"Stopped waiting for the reply.");say("Stopped waiting. Already sent text cannot be recalled.");}
+  const pointerStop=event.detail>0 && matchMedia("(pointer:coarse)").matches;
+  if(finish(t,pointerStop)){status(t,"Stopped waiting for the reply.");say("Stopped waiting. Already sent text cannot be recalled.");}
  };
  clearGuestChat=()=>{request?.ctrl?.abort();clear();};
  window.addEventListener("pagehide",()=>request?.ctrl?.abort());

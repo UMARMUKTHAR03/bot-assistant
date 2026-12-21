@@ -63,17 +63,39 @@
   #chat:not(.has-messages) #entry {inset-block-start:0;padding-block:4px 8px}
   #chat:not(.has-messages) #welcome {margin-block-end:8px;font-size:20px}
 }
+@media (pointer:coarse) {
+  /* The document doesn't scroll: the message log, textarea and stage do. */
+  html, body {
+    overflow:hidden;
+    overscroll-behavior-y:none;
+  }
+  #stage {overscroll-behavior-y:contain}
+  #chat #composer #prompt {overscroll-behavior-y:contain}
+}
+html.oxygen-soft-keyboard body {
+  position:fixed;
+  inset:0;
+  inline-size:100%;
+}
 html.oxygen-soft-keyboard .layout {
+  position:relative;
+  inset-block-start:var(--oxygen-visible-top,0px);
   block-size:min(100dvh,var(--oxygen-visible-height));
   min-block-size:0;
 }
+/* Don't spend keyboard-reduced space on duplicated footer or landing
+   furniture. The Groq Send/Mic disclosure above the composer stays visible. */
+/* Override the signed-out mobile header’s more-specific grid layout only
+   when a very short visible area needs room for Send and the disclosures. */
+html.oxygen-short-keyboard .topbar {display:none!important}
+html.oxygen-soft-keyboard .footer,
+html.oxygen-soft-keyboard #chat:not(.has-messages) #welcome,
+html.oxygen-soft-keyboard #chat:not(.has-messages) .starter {
+  display:none;
+}
 html.oxygen-soft-keyboard #chat:not(.has-messages) #entry {
   inset-block-start:0;
-  margin-block:4px auto;
-}
-html.oxygen-soft-keyboard #chat:not(.has-messages) #welcome {
-  margin-block-end:6px;
-  font-size:20px;
+  margin-block:auto 0;
 }
 
 /* Keep editing scroll inside the textarea on short touch viewports. */

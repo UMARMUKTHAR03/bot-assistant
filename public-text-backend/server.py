@@ -1,7 +1,8 @@
 """Dedicated anonymous text endpoint only. Does not import the private pilot or auth server."""
-from collections import Counter, deque
+from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from ipaddress import ip_address, ip_network
+from math import ceil
 from pathlib import Path
 from threading import BoundedSemaphore, Lock
 import json
@@ -81,12 +82,21 @@ class Limits:
             now=self.now()
             while self.events and self.events[0][0]<=now-86400:
                 self.events.popleft()
-            if len(self.events)>=self.day:
-                return 3600
-            if sum(t>now-60 for t,_ in self.events)>=self.minute:
-                return 60
-            if sum(t>now-3600 and k==key for t,k in self.events)>=self.hour:
-                return 900
+            # A new request needs capacity in all windows. An expiry at the
+            # exact window boundary frees capacity; round up fractional seconds.
+            day=[t for t,_ in self.events]
+            minute=[t for t in day if t>now-60]
+            hour=[t for t,k in self.events if k==key and t>now-3600]
+            retry=max(
+                (events[-cap]+seconds-now
+                 for events, cap, seconds in ((day,self.day,86400),
+                                               (minute,self.minute,60),
+                                               (hour,self.hour,3600))
+                 if len(events)>=cap),
+                default=0,
+            )
+            if retry>0:
+                return max(1,ceil(retry))
             self.events.append((now,key))
             return 0
 
