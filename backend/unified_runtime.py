@@ -84,8 +84,8 @@ def configured_entry(root, accounts, env=None):
                                    profile_name=verified_display_name if allow_new else None)
     # Only independently reviewed transport and API modules are copied into this build.
     sys.path.insert(0, str(root / "public-text-backend"))
+    from guest_api import GuestAPI  # Loads the guest server and its transport path.
     from groq_adapter import GroqAdapter
-    from guest_api import GuestAPI
     from public_mic import MAX_BODY, MAX_DRAFT_BODY, MIN_BODY, transcribe
     key = env.get("OXYGEN_PUBLIC_GROQ_KEY","")
     if not re.fullmatch(r"[A-Za-z0-9_\-]{12,256}", key):
