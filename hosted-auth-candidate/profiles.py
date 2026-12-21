@@ -21,12 +21,12 @@ def onboarding_values(obj, today):
 
 
 class StagingProfiles:
-    def __init__(self, db, already_exists):
-        self.db,self.already_exists=db,already_exists
+    def __init__(self, db, already_exists, collection="oxygen_preview_profiles_v1"):
+        self.db,self.already_exists,self.collection=db,already_exists,collection
 
     def doc(self, uid):
         key=base64.urlsafe_b64encode(uid.encode("utf8")).decode("ascii").rstrip("=")
-        return self.db.collection("oxygen_preview_profiles_v1").document(key)
+        return self.db.collection(self.collection).document(key)
 
     def get(self,uid):
         try:
@@ -55,7 +55,7 @@ class StagingProfiles:
             raise ProviderUnavailable from None
 
 
-def configure_profiles(env, provider):
+def configure_profiles(env, provider, *, collection="oxygen_preview_profiles_v1"):
     # Use a dedicated staging Firebase project and its default *Firestore* database.
     # Neither native workspace storage nor a production Firebase app is consulted.
     if (provider is None or env.get("OXYGEN_STAGING_PROFILES")!="firestore" or
@@ -69,6 +69,6 @@ def configure_profiles(env, provider):
             return None
         from firebase_admin import firestore
         from google.api_core.exceptions import AlreadyExists
-        return StagingProfiles(firestore.client(app=provider.app), AlreadyExists)
+        return StagingProfiles(firestore.client(app=provider.app), AlreadyExists, collection)
     except Exception:
         return None

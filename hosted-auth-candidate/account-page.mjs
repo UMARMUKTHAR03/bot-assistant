@@ -2,7 +2,7 @@ import {createStagingEmailFlow} from "./firebase.js";
 import {accountNavigation} from "./navigation.js";
 const form=document.querySelector("form"),title=document.querySelector("h1"),status=document.querySelector("#status");
 const submit=form.querySelector('[type=submit]'),actions=document.querySelector("#actions");
-const mode=location.pathname.split("/").pop(),nav=accountNavigation(fetch.bind(window));
+const mode=location.pathname.split("/").pop(),nav=accountNavigation(fetch.bind(window),location.origin);
 let flow, phase=mode==="finish"?"inspect":"email", busy=false, address="";
 const labels=[["email","email-row"],["password","pass-row"],["displayName","name-row"],["birthday","dob-row"]];
 function show(keys){for(const [k,id] of labels){const on=keys.includes(k);document.getElementById(id).hidden=!on;form.elements[k].disabled=!on;form.elements[k].required=on;}form.hidden=false;}
@@ -37,7 +37,7 @@ try{
  if(mode==="logout"){
   title.textContent="Log out of Oxygen?";ready("You can cancel to stay signed in.");form.hidden=true;
   button("Log out",async()=>{if(busy)return;busy=true;ready("Logging out…");
-   try{await flow.logout();location.replace("/oxygen-app/");}catch{ready("Could not confirm logout. Please try again.");}finally{busy=false;}});
+   try{await flow.logout();location.replace(document.querySelector("#account-back").href);}catch{ready("Could not confirm logout. Please try again.");}finally{busy=false;}});
   const cancel=document.createElement("a");cancel.textContent="Cancel";cancel.href="/oxygen-account/workspace/";actions.append(" ",cancel);
  }
  else if(mode==="finish")await chooseAfterSetup();

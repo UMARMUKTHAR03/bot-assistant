@@ -1,0 +1,85 @@
+/* A touch/narrow viewport needs a real text row, not three squeezed desktop columns. */
+@media (max-width:640px), (pointer:coarse) and (max-height:520px) {
+  #chat #entry {
+    box-sizing:border-box;
+    inline-size:min(768px, calc(100% - max(24px, env(safe-area-inset-left) + env(safe-area-inset-right) + 16px)));
+  }
+  #chat #entry #public-text-disclosure {
+    max-inline-size:62ch;
+    line-height:1.35;
+    overflow-wrap:anywhere;
+    text-align:start;
+  }
+  #chat #composer,
+  #chat:not(.has-messages) #composer:has(#attachment[hidden]) {
+    display:block;
+    min-inline-size:0;
+    padding:6px 8px;
+    border-radius:21px;
+  }
+  #chat #composer #prompt,
+  #chat:not(.has-messages) #composer:has(#attachment[hidden]) #prompt {
+    display:block;
+    box-sizing:border-box;
+    inline-size:100%;
+    min-inline-size:0;
+    min-block-size:44px;
+    padding:10px 8px;
+    font-size:16px;
+    line-height:24px;
+    scroll-margin-block:8px;
+  }
+  #chat #composer .composer-actions,
+  #chat:not(.has-messages) #composer:has(#attachment[hidden]) .composer-actions {
+    display:flex;
+    flex-wrap:wrap;
+    align-items:center;
+    justify-content:space-between;
+    gap:0 4px;
+  }
+  #chat #composer .composer-actions > .tools {
+    min-inline-size:0;
+    gap:4px;
+  }
+  #chat #composer .composer-actions > .tools:last-child {
+    flex:none;
+    margin-inline-start:auto;
+  }
+  #chat #composer .icon-button {
+    min-inline-size:44px;
+    min-block-size:44px;
+  }
+  #chat #composer #search-chip {
+    min-inline-size:0;
+    max-inline-size:100%;
+    block-size:auto;
+    min-block-size:44px;
+    overflow-wrap:anywhere;
+  }
+  #chat #composer #search-chip span {min-inline-size:0}
+  #stage {scroll-padding-block-end:max(12px,env(safe-area-inset-bottom))}
+}
+@media (pointer:coarse) and (max-height:520px) {
+  #chat:not(.has-messages) #entry {inset-block-start:0;padding-block:4px 8px}
+  #chat:not(.has-messages) #welcome {margin-block-end:8px;font-size:20px}
+}
+html.oxygen-soft-keyboard .layout {
+  block-size:min(100dvh,var(--oxygen-visible-height));
+  min-block-size:0;
+}
+html.oxygen-soft-keyboard #chat:not(.has-messages) #entry {
+  inset-block-start:0;
+  margin-block:4px auto;
+}
+html.oxygen-soft-keyboard #chat:not(.has-messages) #welcome {
+  margin-block-end:6px;
+  font-size:20px;
+}
+
+/* Keep editing scroll inside the textarea on short touch viewports. */
+@media (pointer:coarse) and (max-height:520px) {
+  #chat #composer #prompt {max-block-size:clamp(44px,18dvh,96px)}
+}
+html.oxygen-soft-keyboard #chat #composer #prompt {
+  max-block-size:clamp(44px,calc(var(--oxygen-visible-height) * .2),92px);
+}

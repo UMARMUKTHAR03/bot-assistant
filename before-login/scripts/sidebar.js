@@ -34,7 +34,8 @@ function openSidebarResearch(trigger) {
   trigger.setAttribute("aria-expanded","true");
   $("sidebar-research-popover").hidden=false;
   placeSidebarResearch();
-  $("sidebar-research-popover").querySelector("a").focus({preventScroll:true});
+  if (mobile.matches) $("sidebar-research-popover").querySelector("a").focus({preventScroll:true});
+  else trigger.focus({preventScroll:true});
 }
 document.addEventListener("click",event=>{
   const trigger=event.target.closest("button[data-sidebar-research]");
@@ -46,6 +47,15 @@ document.addEventListener("pointerdown",event=>{
 document.addEventListener("focusin",event=>{
   if (!event.target.closest("#sidebar-research-popover,[data-sidebar-research]")) closeSidebarResearch();
 });
+document.addEventListener("keydown",event=>{
+  const trigger=researchTrigger();
+  if (mobile.matches || !trigger || event.target!==trigger || event.shiftKey ||
+      event.ctrlKey || event.metaKey || event.altKey || !["Tab","ArrowDown"].includes(event.key)) return;
+  const link=$("sidebar-research-popover").querySelector("a[href]");
+  if (!link) return;
+  event.preventDefault();
+  link.focus({preventScroll:true});
+});
 $("sidebar-research-popover").addEventListener("keydown",event=>{
   if (event.key!=="Tab") return;
   const links=[...$("sidebar-research-popover").querySelectorAll("a[href]")];
@@ -54,6 +64,10 @@ $("sidebar-research-popover").addEventListener("keydown",event=>{
   const trigger=researchTrigger();
   if(!trigger) return;
   event.preventDefault();
+  if (event.shiftKey && !mobile.matches) {
+    trigger.focus({preventScroll:true});
+    return;
+  }
   const nav=trigger.closest("nav");
   const items=[...nav.querySelectorAll("a[href],button:not([disabled])")];
   const i=items.indexOf(trigger);

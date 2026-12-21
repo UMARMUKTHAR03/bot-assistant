@@ -2,6 +2,7 @@
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from http.cookies import SimpleCookie, CookieError
+import hmac
 import json
 import os
 import re
@@ -56,14 +57,15 @@ class FirebaseProvider:
         self.checked(self.auth.revoke_refresh_tokens, uid)
 
 
-def configure(env):
-    """Once on startup; returns None (closed) unless explicitly staged with a named credential."""
+def configure(env, *, host=HOST, credential_path="/etc/secrets/oxygen-firebase-stage.json",
+              app_name="oxygen-email-staging"):
+    origin = "https://" + host
     pid = env.get("OXYGEN_FIREBASE_PROJECT_ID", "")
     cred = env.get("OXYGEN_FIREBASE_CREDENTIAL_FILE", "")
     if (env.get("OXYGEN_STAGING_AUTH") != "firebase-email" or
-        env.get("RENDER_EXTERNAL_HOSTNAME") != HOST or env.get("RENDER") != "true" or
-        env.get("OXYGEN_AUTH_ORIGIN") != ORIGIN or not re.fullmatch(r"[a-z][a-z0-9-]{4,28}[a-z0-9]",pid)
-        or cred != "/etc/secrets/oxygen-firebase-stage.json" or
+        env.get("RENDER_EXTERNAL_HOSTNAME") != host or env.get("RENDER") != "true" or
+        env.get("OXYGEN_AUTH_ORIGIN") != origin or not re.fullmatch(r"[a-z][a-z0-9-]{4,28}[a-z0-9]",pid)
+        or cred != credential_path or
         env.get("FIREBASE_AUTH_EMULATOR_HOST") or os.environ.get("FIREBASE_AUTH_EMULATOR_HOST")):
         return None
     try:
@@ -73,7 +75,7 @@ def configure(env):
         if credential.project_id != pid:
             return None
         app = firebase_admin.initialize_app(credential, {"projectId":pid,"httpTimeout":5},
-                                            name="oxygen-email-staging")
+                                            name=app_name)
         return FirebaseProvider(auth, app)
     except Exception:
         return None
@@ -123,13 +125,24 @@ def session_cookie(headers):
 
 class StagedAuth:
     """Mount AFTER expiry/owner/edge gates. Do not mount on public app or live unauthenticated endpoints."""
-    def __init__(self, provider, clock=time.time, profiles=None):
+    def __init__(self, provider, clock=time.time, profiles=None, *, host=HOST, pilot_email=None):
         self.provider, self.clock, self.profiles = provider, clock, profiles
+        self.host, self.origin = host, "https://" + host
+        self.pilot_email = pilot_email.encode("ascii") if pilot_email else None
+
+    def permitted_uid(self, claims):
+        uid=asserted_uid(claims)
+        if self.pilot_email is not None:
+            address=claims.get("email")
+            if (not isinstance(address,str) or not address.isascii() or
+                not hmac.compare_digest(address.lower().encode("ascii"),self.pilot_email)):
+                raise Rejected
+        return uid
 
     def principal(self, headers, *, owner_allowed, expires):
         """Server-only uid for workspace authorization; never identify or link accounts by email."""
         self.check_gate(headers, owner_allowed, expires)
-        return asserted_uid(self.provider.session(session_cookie(headers)))
+        return self.permitted_uid(self.provider.session(session_cookie(headers)))
 
     def workspace_profile(self, headers, *, owner_allowed, expires):
         uid=self.principal(headers,owner_allowed=owner_allowed,expires=expires)
@@ -143,7 +156,7 @@ class StagedAuth:
     def check_gate(self, headers, allowed, expires):
         if (allowed is not True or not isinstance(expires, (int,float))
             or not self.clock() < expires <= self.clock() + 24*3600
-            or headers.get_all("Host") != [HOST] or headers.get_all("X-Forwarded-Proto") != ["https"]
+            or headers.get_all("Host") != [self.host] or headers.get_all("X-Forwarded-Proto") != ["https"]
             or self.provider is None):
             raise ProviderUnavailable
 
@@ -165,7 +178,7 @@ class StagedAuth:
             if method != "POST":
                 return Response(405,"method_not_allowed")
             # Exact Origin AND non-simple header. Absolutely no cross-origin CORS/OPTIONS grants.
-            if (headers.get_all("Origin") != [ORIGIN] or
+            if (headers.get_all("Origin") != [self.origin] or
                 headers.get_all("X-Oxygen-Auth") != ["1"]):
                 return Response(403,"request_denied")
             if headers.get_all("Content-Type") != ["application/json"]:
@@ -202,7 +215,7 @@ class StagedAuth:
                 return Response(400,"invalid_request")
             token=obj["idToken"]
             claims=self.provider.identity(token)
-            asserted_uid(claims)
+            self.permitted_uid(claims)
             when=claims.get("auth_time")
             if type(when) is not int or not 0 <= self.clock()-when <= 300:
                 raise Rejected

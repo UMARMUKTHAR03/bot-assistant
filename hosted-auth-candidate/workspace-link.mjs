@@ -1,6 +1,7 @@
 // Read-only decision before showing protected workspace. Always recheck server-side, too.
-export function accountNavigation(request) {
-  const path = "/api/staged-auth/profile";
+export function accountNavigation(request, origin) {
+  const path=origin==="https://oxygen-public-text-api.onrender.com"
+    ? "/oxygen-account/_auth/profile" : "/api/staged-auth/profile";
   const common = {mode:"same-origin",credentials:"same-origin",redirect:"error",cache:"no-store"};
   const decide = async (response) => {
     if (response.status === 401) return {screen:"login"};

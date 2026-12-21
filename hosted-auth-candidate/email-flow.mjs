@@ -1,12 +1,17 @@
 // Dependencies are the modular Firebase Web SDK plus an Auth initialized with inMemoryPersistence.
 // No provider config, credentials, real recipients, UI deployment, or side effects on module load.
-const origin = "https://oxygen-chat-mic-private-preview.onrender.com";
+const destinations = new Map([
+  ["https://oxygen-chat-mic-private-preview.onrender.com", "/oxygen-app/"],
+  ["https://oxygen-public-text-api.onrender.com", "/oxygen-account/login"]
+]);
 export function emailFlow(auth, sdk, location, request) {
-  if (location.origin !== origin || !auth || !sdk || typeof request !== "function")
+  const origin = location.origin;
+  if (!destinations.has(origin) || !auth || !sdk || typeof request !== "function")
     throw new Error("Private preview auth is unavailable.");
-  const settings = {url: origin + "/oxygen-app/", handleCodeInApp: false};
+  const api = origin === "https://oxygen-public-text-api.onrender.com" ? "/oxygen-account/_auth/" : "/api/staged-auth/";
+  const settings = {url: origin + destinations.get(origin), handleCodeInApp: false};
   const submit = async (route, body) => {
-    const r = await request("/api/staged-auth/" + route, {
+    const r = await request(api + route, {
       method: "POST", mode: "same-origin", credentials: "same-origin", redirect: "error",
       cache: "no-store", headers: {"Content-Type":"application/json", "X-Oxygen-Auth":"1"},
       body: JSON.stringify(body)

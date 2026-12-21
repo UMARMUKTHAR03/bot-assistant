@@ -5,7 +5,8 @@ const {createServer} = require('node:http');
 const {readFile} = require('node:fs/promises');
 const path = require('node:path');
 const {chromium, devices} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
-const root = path.resolve(__dirname,'..');
+// Run against an actual static preview build, rather than the distinct raw-source demo.
+const root = path.resolve(process.env.OXYGEN_PLUGIN_PREVIEW_DIST || path.join(__dirname,'../../public-preview-dist'));
 const contentType={'.html':'text/html','.js':'text/javascript','.css':'text/css','.png':'image/png','.svg':'image/svg+xml'};
 const profiles=[
  ['desktop',{viewport:{width:1366,height:900}}],
@@ -26,15 +27,16 @@ async function run() {
   let browser;
   try {
     await new Promise((resolve,reject)=>server.once('error',reject).listen(0,'127.0.0.1',resolve));
-    const url='http://127.0.0.1:'+server.address().port+'/index.html';
+    const url='http://127.0.0.1:'+server.address().port+'/oxygen-app/index.html';
     browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});
     const failures=[];
     for(const [label,{defaultBrowserType,...profile}] of profiles) {
       const p=await browser.newPage({...profile,reducedMotion:'reduce'});
       const errors=[];
       await p.route(/^https?:\/\//,route=>{
-        if(new URL(route.request().url()).origin===new URL(url).origin) return route.continue();
-        errors.push('Unexpected off-origin request');return route.abort();
+        const req=route.request();
+        if(new URL(req.url()).origin===new URL(url).origin && req.method()==='GET') return route.continue();
+        errors.push('Unexpected off-origin or non-GET request');return route.abort();
       });
       p.on('pageerror',e=>errors.push(e.message));
       p.on('console',m=>{if(m.type()==='error') errors.push(m.text());});
@@ -47,7 +49,7 @@ async function run() {
       let checks=0;
       try {
         await p.goto(url);
-        if(profile.isMobile) await p.locator('#open-sidebar').click();
+        await p.locator(profile.isMobile?'#open-sidebar':'#rail-open').click();
         await p.locator('#sidebar a[data-panel="plugins"]').click();
         await p.locator('#panel-title').waitFor({state:'visible'});
         await waitFocus('#panel-title');
@@ -100,10 +102,12 @@ async function run() {
         const drive=p.getByRole('link',{name:'About reference plugin Google Drive',exact:true}).first();
         const usingGitHub=await gitHub.count()>0;
         const tool=usingGitHub?gitHub:drive;
-        const listConnect=p.getByRole('link',{name:usingGitHub?'Connect GitHub (log in to Oxygen)':'Connect Google Drive (log in to Oxygen)',exact:true}).first();
+        const listConnect=p.getByRole('link',{name:usingGitHub?'Preview Oxygen login for GitHub':'Preview Oxygen login for Google Drive',exact:true}).first();
+        assert.equal(await listConnect.innerText(),'Preview login');
         const listConnectId=await listConnect.getAttribute('id');
         const observedDetail=await tool.getAttribute('href');
         await listConnect.click(); await p.locator('#demo-auth[open]').waitFor();
+        assert.match(await p.locator('#demo-auth-copy').innerText(),/No account is created or service connected/);
         assert.equal(new URLSearchParams(readHash().split('?')[1]).get('return'),observedDetail);
         await p.locator('#demo-auth-close').click(); await p.waitForURL(u=>u.hash===categoryHash);
         await p.waitForFunction(id=>document.activeElement?.id===id,listConnectId); checks++;
@@ -113,8 +117,11 @@ async function run() {
         const connect=p.locator('#plugin-detail-connect');
         await connect.click();
         await p.locator('#demo-auth[open]').waitFor();
-        assert(await p.locator('#demo-address').evaluate(e=>e.readOnly));
-        await p.locator('#demo-auth-close').click();
+        assert.equal(await p.locator('#demo-auth input').count(),0,'Public demo asks for no real credential');
+        assert.equal(await p.locator('#demo-auth .demo-email-example bdi').innerText(),'guest@example.test');
+        await p.getByRole('button',{name:'Continue with demo email',exact:true}).click();
+        assert.match(await p.locator('#demo-step-copy').innerText(),/No email or verification code is sent/);
+        await p.keyboard.press('Escape');
         await p.waitForURL(u=>u.hash===detailHash);
         await waitFocus('#plugin-detail-connect'); checks++;
         await p.locator('.plugin-detail-back').click();

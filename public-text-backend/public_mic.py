@@ -4,7 +4,7 @@ import sys
 
 # Import the already-audited fixed-host speech transport, never the private handler.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "oxygen-private-preview" / "hosted-pilot"))
-from live_mic import transcribe as _speech
+from live_mic import SpeechQuotaError, transcribe as _speech
 
 MIN_BODY = 9600
 MAX_BODY = 1920000  # 60 seconds of 16 kHz mono signed PCM16LE.

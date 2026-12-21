@@ -14,9 +14,10 @@ function controls() {
 }
 function setSearch(on, moveFocus = true) {
   search = on;
+  $("composer").classList.toggle("search-preview", on);
   $("search-chip").hidden = !on;
   $("search-mode").setAttribute("aria-checked",String(on));
-  prompt.placeholder = uiText(on ? "Search the web" : "Ask anything");
+  prompt.placeholder = uiText(on ? "Search preview (not connected)" : "Ask anything");
   setMenu(false);
   controls();
   if (!request) say(on ? "Web search is not connected. No lookup will be made." : "");
@@ -28,7 +29,9 @@ $("attach").onclick = () => {
   setMenu(false,true);
   $("photo-input").click();
 };
+let photoSelectionVersion = 0;
 function clearPhoto() {
+  photoSelectionVersion++;
   if (photo) URL.revokeObjectURL(photo);
   photo = null;
   $("photo-preview").removeAttribute("src");
@@ -38,19 +41,56 @@ function clearPhoto() {
 }
 $("remove-photo").onclick = () => { clearPhoto(); say(""); prompt.focus(); };
 $("view-photo").onclick = () => { if (photo) openDialog("preview"); };
-$("photo-input").onchange = () => {
-  const file = $("photo-input").files?.[0];
-  if (!file) return;
-  clearPhoto();
-  if (!/^image\//.test(file.type) || file.size > 8 * 1024 * 1024) return say("Choose an image up to 8 MB.");
-  photo = URL.createObjectURL(file);
-  $("photo-preview").src = photo;
+async function chooseChatPhoto(files) {
+  const version = ++photoSelectionVersion;
+  const file = files.length === 1 ? files[0] : null;
+  if (!file || !/^image\//.test(file.type) || !file.size || file.size > 8 * 1024 * 1024) {
+    say("Choose one image up to 8 MB. Any existing photo was kept.");
+    return;
+  }
+  const url = URL.createObjectURL(file);
+  try {
+    const check = new Image();
+    check.src = url;
+    await check.decode();
+  } catch {
+    URL.revokeObjectURL(url);
+    if (version === photoSelectionVersion) say("This image could not be opened. Any existing photo was kept.");
+    return;
+  }
+  // A newer selection, Remove or New Chat owns the current draft.
+  if (version !== photoSelectionVersion) { URL.revokeObjectURL(url); return; }
+  if (photo) URL.revokeObjectURL(photo);
+  photo = url;
+  $("photo-preview").src = url;
   $("photo-name").textContent = file.name;
   $("attachment").hidden = false;
   say("Your photo stays in this tab and is not uploaded or analyzed.");
   controls();
+}
+$("photo-input").onchange = () => {
+  const files = Array.from($("photo-input").files || []);
+  $("photo-input").value = "";
+  if (files.length) void chooseChatPhoto(files);
 };
-$("photo-preview").onerror = () => { clearPhoto(); say("This image could not be opened in your browser."); };
+$("composer").addEventListener("dragover", event => {
+  if (Array.from(event.dataTransfer?.types || []).includes("Files")) {
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "copy";
+  }
+});
+$("composer").addEventListener("drop", event => {
+  const files = Array.from(event.dataTransfer?.files || []);
+  if (!files.length) return;
+  event.preventDefault();
+  void chooseChatPhoto(files);
+});
+prompt.addEventListener("paste", event => {
+  const files = Array.from(event.clipboardData?.files || []);
+  if (!files.length) return;
+  event.preventDefault();
+  void chooseChatPhoto(files);
+});
 prompt.addEventListener("input", () => {
   if (request) request.focusFirstReply = false;
   controls();
@@ -74,6 +114,17 @@ function updateScrollLatest() {
 }
 messages.addEventListener("scroll",updateScrollLatest,{passive:true});
 window.addEventListener("resize",updateScrollLatest);
+// A long reply can grow the log while the scroll position stays unchanged.
+let latestLayoutFrame = 0;
+function queueScrollLatest() {
+  if (latestLayoutFrame) return;
+  latestLayoutFrame = requestAnimationFrame(() => {
+    latestLayoutFrame = 0;
+    updateScrollLatest();
+  });
+}
+new MutationObserver(queueScrollLatest).observe(messages,{childList:true,subtree:true,characterData:true});
+if (typeof ResizeObserver === "function") new ResizeObserver(queueScrollLatest).observe(messages);
 $("scroll-latest").onclick = () => {
   messages.scrollTop = messages.scrollHeight;
   messages.focus({preventScroll:true});
@@ -93,7 +144,7 @@ function addMessage(role, text, sources=[]) {
   body.className = "message-text"; body.textContent = text; body.dir = "auto";
   article.append(body);
   if (role === "assistant" && text) article.append(previewReplyActions(text));
-  else if (role === "user") article.append(previewOwnCopy(text,article));
+  else if (role === "user") article.append(previewOwnCopy(text));
   messages.append(article);
   if (keepLatest) messages.scrollTop = messages.scrollHeight;
   updateScrollLatest();

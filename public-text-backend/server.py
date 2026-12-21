@@ -14,6 +14,7 @@ import time
 # Reuse only the verified fixed-destination HTTPS transport, not its original handler.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"oxygen-private-preview"/"chat-backend"))
 from groq_adapter import GroqAdapter, ProviderError
+from public_mic import SpeechQuotaError
 
 FRONTEND="https://oxygen-before-login-public.onrender.com"
 HOST="oxygen-public-text-api.onrender.com"
@@ -212,6 +213,8 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(text,str) or len(text)>6000:
                 raise ValueError("Invalid transcription")
             return self.send(200,{"text":text},cors=True)
+        except SpeechQuotaError:
+            return self.limited(60)
         except Exception:
             return self.send(503,{"error":"Dictation unavailable. Try again later."},cors=True)
         finally:
@@ -219,7 +222,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def limited(self, seconds):
         return self.send(429,{"error":"The public preview reached its limit. Try again later."},
-                         cors=True,extra=(("Retry-After",str(seconds)),))
+                         cors=True,extra=(("Retry-After",str(seconds)),
+                                          ("Access-Control-Expose-Headers","Retry-After")))
 
 class Service(ThreadingHTTPServer):
     daemon_threads=True
@@ -246,8 +250,8 @@ class Service(ThreadingHTTPServer):
     def handle_error(self,request,address):
         pass
 
-def start():
-    with Service(("0.0.0.0",int(os.environ.get("PORT","10000"))),Handler) as server:
+def start(handler=Handler, initialize=None):
+    with Service(("0.0.0.0",int(os.environ.get("PORT","10000"))),handler) as server:
         right_service=os.environ.get("RENDER")=="true" and os.environ.get("RENDER_EXTERNAL_HOSTNAME")==HOST
         if right_service and os.environ.get("OXYGEN_PUBLIC_TEXT")=="on":
             try:server.provider=GroqAdapter(os.environ.get("OXYGEN_PUBLIC_GROQ_KEY",""))
@@ -258,6 +262,7 @@ def start():
             from public_mic import MAX_BODY as max_audio, MAX_DRAFT_BODY as max_draft, MIN_BODY as min_audio, transcribe
             server.mic=(min_audio,max_audio,max_draft,lambda body,interim:transcribe(body,key,draft=interim))
             server.draft_enabled=(mode=="draft")
+        if initialize is not None: initialize(server,os.environ)
         server.serve_forever()
 
 if __name__=="__main__":

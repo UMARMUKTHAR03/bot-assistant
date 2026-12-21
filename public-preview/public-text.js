@@ -1,4 +1,13 @@
 "use strict";
+function publicPreviewLimitHint(response) {
+ const header=response.headers.get("Retry-After");
+ if(!header||!/^\d{1,5}$/.test(header))return "Try again later.";
+ const seconds=Number(header);
+ if(seconds<1||seconds>86400)return "Try again later.";
+ const amount=seconds<60?seconds:Math.ceil(seconds/60);
+ const unit=seconds<60?"second":"minute";
+ return "Wait at least "+amount+" "+unit+(amount===1?"":"s")+" before trying again.";
+}
 (() => {
  const url="https://oxygen-public-text-api.onrender.com/v1/text";
  const fallback=displaySample, clear=clearGuestChat;
@@ -13,9 +22,9 @@
  panels["data-use"].cards[0]=["Messages and photos",disclosure+" Photos are not uploaded or analyzed."];
  panels["data-use"].cards[2]=["Model processing","Groq receives the message and bounded recent context to reply. Web search is off."];
  if(mic) {
-  panels.privacy.cards[1]=["Photos, preferences and microphone","Selected photos stay in the tab. Interface settings can be saved in this browser. Microphone use requires a separate choice before audio can be sent."];
+  panels.privacy.cards[1]=["Photos, preferences and microphone","Selected photos stay in the tab. Interface settings can be saved in this browser. Microphone capture starts locally. Audio is sent only when you press Stop or separately enable live drafts, as described above the message box."];
   panels["data-use"].cards.push(["Dictation",mic==="draft"
-    ?"Stop sends the recording to Groq for a transcript. Tap the waveform separately to send short clips while recording. Review the editable result; it is never sent as a Chat message automatically."
+    ?"Stop sends the recording to Groq for a transcript. Tap the waveform separately to enable short live-draft uploads or turn them off. Review the editable result; it is never sent as a Chat message automatically."
     :"Stop sends the recording to Groq for a transcript. Review the editable result; it is never sent as a Chat message automatically."]);
  }
  panels.terms.intro="Public AI replies can be wrong. Do not rely on them for important decisions or share sensitive information.";
@@ -39,7 +48,11 @@
    while(context.length && count(message)+context.reduce((total,row)=>total+count(row.content),0)>5000) context.splice(0,2);
    const res=await fetch(url,{method:"POST",mode:"cors",credentials:"omit",redirect:"error",
      headers:{"Content-Type":"application/json"},body:JSON.stringify({message,context}),signal:t.ctrl.signal});
-   if(!res.ok){const error=new Error();error.status=res.status;throw error;}
+   if(res.status===429){
+    if(finish(t))status(t,"Public Chat is temporarily limited. "+publicPreviewLimitHint(res));
+    return;
+   }
+   if(!res.ok)throw Error();
    const data=await res.json();
    if(typeof data.reply!=="string"||!data.reply.trim()||data.reply.length>6000)throw Error();
    if(!finish(t))return;
@@ -49,9 +62,8 @@
    say("");
   } catch(e) {
    if(!finish(t))return;
-   const limited=e?.status===429;
-   status(t,limited?"The public preview reached its limit. Try again later.":"No reply yet. Chat may be temporarily unavailable.");
-   if(!limited){retryTurn=t;$("retry-sample").hidden=false;}
+   status(t,t.ctrl.signal.aborted?"The reply timed out. You can retry.":"No reply yet. Chat may be temporarily unavailable.");
+   retryTurn=t;$("retry-sample").hidden=false;
   }
  };
  $("stop").onclick=()=>{

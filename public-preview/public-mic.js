@@ -2,7 +2,7 @@
 (() => {
   const id = name => document.getElementById(name), mic=id("dictate"), field=id("prompt"),
     box=id("public-mic"), status=id("public-mic-status"), composer=id("composer"),
-    accept=id("public-mic-accept"), cancel=id("public-mic-cancel"), stop=id("public-mic-stop"), wave=id("public-mic-wave"),
+    cancel=id("public-mic-cancel"), stop=id("public-mic-stop"), wave=id("public-mic-wave"),
     transcript=id("public-mic-transcript");
   if (!mic || !box || !field || !document.currentScript) return;
   const frontend = "https://oxygen-before-login-public.onrender.com",
@@ -11,23 +11,24 @@
   const mode=document.body.dataset.publicMicMode;
   if(!["final","draft"].includes(mode))return;
   const pcmMax=1920000, pcmMin=9600, duration=60000, draftBytes=192000, draftLimit=4;
-  if(mode==="final")id("public-mic-notice").textContent="Dictation records up to 60 seconds. Stop sends your recording to Oxygen’s preview backend and Groq. Avoid private or sensitive audio. Chat is sent only if you press Send separately.";
   if (location.origin !== frontend || worklet.origin !== frontend) return;
   const Audio = window.AudioContext || window.webkitAudioContext;
-  let session = null, consent = false;
+  let session = null;
 
+  const baseControls=controls;
+  controls=()=>{baseControls();if(session)id("send").disabled=true;};
   function render(phase, message="") {
     const busy=phase!=="idle";
     box.hidden=!(busy||message||!id("public-mic-result").hidden);
     box.dataset.phase=phase;
     composer.classList.toggle("public-mic-busy",busy);
-    id("public-mic-consent").hidden=phase!=="consent";
-    id("public-mic-controls").hidden=!busy||phase==="consent";
+    controls();
+    id("public-mic-controls").hidden=!busy;
     stop.disabled=!["recording","capped"].includes(phase);
-    wave.hidden=mode!=="draft"||phase!=="recording";
-    wave.disabled=wave.hidden||Boolean(session?.drafts>=draftLimit);
+    wave.hidden=phase!=="recording";
+    wave.disabled=wave.hidden||mode!=="draft"||Boolean(session?.drafts>=draftLimit);
     wave.setAttribute("aria-pressed",String(Boolean(session?.live)));
-    wave.title=session?.live?"Turn off live draft":"Enable live draft";
+    wave.title=mode==="final"?"Recording":session?.live?"Turn off live draft":"Enable live draft";
     wave.setAttribute("aria-label",wave.title);
     stop.setAttribute("aria-label",phase==="capped"?"Transcribe recording":"Stop and transcribe");
     stop.title=stop.getAttribute("aria-label");
@@ -106,6 +107,7 @@
       const response=await postSpeech(api+"-draft",bytes,ctrl.signal);
       if(session!==s||s.phase!=="recording"||s.draftCtrl!==ctrl)return;
       if(!response.ok) {
+        if(response.status!==429)render("recording","Live draft unavailable. Stop for the final transcript.");
         if(response.status===429) {
           s.live=false;s.drafts=draftLimit;
           render("recording","Live draft limit reached. Stop can still request the final transcript.");
@@ -146,7 +148,11 @@
       s.sentAudio=true;
       const response=await postSpeech(api,bytes,s.ctrl.signal);
       if(session!==s)return;
-      if(response.status===429){revertInterim(s);end(s,"The public preview reached its limit. Try again later.");return;}
+      if(response.status===429){
+        revertInterim(s);
+        end(s,"Dictation is temporarily limited. Your typed draft was kept. "+publicPreviewLimitHint(response));
+        return;
+      }
       if(!response.ok)throw Error();
       const data=await response.json();
       if(session!==s)return;
@@ -219,16 +225,23 @@
       const mute=s.ctx.createGain();mute.gain.value=0;
       s.ctx.createMediaStreamSource(stream).connect(node).connect(mute).connect(s.ctx.destination);
       clearTimeout(s.setupTimer);
-      s.phase="recording";render("recording","Recording. Press Stop to transcribe.");
+      s.phase="recording";
+      render("recording",mode==="draft"
+        ?"Recording here. Tap the waveform to send short clips to Groq, or press Stop for the final transcript."
+        :"Recording here. Press Stop to send for transcription.");
       s.recordTimer=setTimeout(()=>stopCapture(s,true),duration);
     }catch(e){
       if(session===s)end(s,e.name==="NotAllowedError"
         ?"Microphone permission was not granted. No audio was sent."
-        :"Microphone could not start. No audio was sent.");
+        :e.name==="NotFoundError"
+          ?"No microphone was found. Connect one or type your message. No audio was sent."
+          :e.name==="NotReadableError"||e.name==="AbortError"
+            ?"The microphone is unavailable. Check your input device or close another app using it. No audio was sent."
+            :"Microphone could not start in this browser. You can still type. No audio was sent.");
     }
   }
   mic.disabled=false;
-  mic.title="Start dictation";mic.setAttribute("aria-label","Start dictation");
+  mic.setAttribute("aria-describedby","public-text-disclosure");mic.title="Start dictation";mic.setAttribute("aria-label","Start dictation");
   mic.addEventListener("click",event=>{
     event.preventDefault();event.stopImmediatePropagation();
     if(session)return;
@@ -236,17 +249,10 @@
     if(!window.isSecureContext||!Audio||!window.AudioWorkletNode||!navigator.mediaDevices?.getUserMedia){
       render("idle","Secure microphone recording is unavailable. You can still type.");return;
     }
-    const s=session={phase:"consent",ctrl:new AbortController(),base:field.value,applied:field.value,edited:false,writing:false,parts:[],size:0,
+    const s=session={phase:"starting",ctrl:new AbortController(),base:field.value,applied:field.value,edited:false,writing:false,parts:[],size:0,
       live:false,drafts:0,cursor:0,interim:"",sentAudio:false,draftCtrl:null};
-    if(consent)void capture(s);
-    else {render("consent");accept.focus({preventScroll:true});}
+    void capture(s);
   },true);
-  accept.onclick=()=>{
-    if(session?.phase!=="consent")return;
-    consent=true;
-    void capture(session);
-  };
-  id("public-mic-decline").onclick=()=>{if(session?.phase==="consent")end(session,"");};
   cancel.onclick=()=>{
     if(!session)return;
     const s=session;
@@ -282,7 +288,7 @@
   box.addEventListener("keydown",event=>{
     if(event.key!=="Escape"||!session)return;
     event.preventDefault();event.stopPropagation();
-    if(session.phase==="consent")id("public-mic-decline").click();else cancel.click();
+    cancel.click();
   });
   const send = sendMessage;
   sendMessage=(text)=>{
@@ -299,5 +305,5 @@
   const chat=id("chat");
   if(chat)new MutationObserver(()=>{if(chat.hidden)clear();}).observe(chat,{attributes:true,attributeFilter:["hidden"]});
   window.addEventListener("hashchange",()=>{if(session)clear();});
-  window.addEventListener("pagehide",()=>{clear();consent=false;});
+  window.addEventListener("pagehide",()=>{clear();});
 })();

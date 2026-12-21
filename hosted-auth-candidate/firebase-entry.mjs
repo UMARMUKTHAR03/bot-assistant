@@ -3,7 +3,8 @@ import {initializeApp} from "firebase/app";
 import * as sdk from "firebase/auth";
 import {emailFlow} from "./email-flow.mjs";
 export function createStagingEmailFlow(publicConfig) {
-  if (window.location.origin !== "https://oxygen-chat-mic-private-preview.onrender.com" ||
+  if (!(window.location.origin === "https://oxygen-chat-mic-private-preview.onrender.com" ||
+        window.location.origin === "https://oxygen-public-text-api.onrender.com") ||
       !publicConfig || typeof publicConfig.projectId !== "string" ||
       !/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(publicConfig.projectId) ||
       publicConfig.authDomain !== publicConfig.projectId + ".firebaseapp.com" ||

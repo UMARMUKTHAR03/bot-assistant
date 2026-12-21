@@ -25,6 +25,10 @@ def wav_for_pcm(pcm,limit=MAX_PCM):
         wav.writeframes(pcm)
     return buf.getvalue()
 
+class SpeechQuotaError(RuntimeError):
+    """The fixed speech provider is throttling requests."""
+
+
 def transcribe(pcm,language,key,*,_connect=http.client.HTTPSConnection):
     if language not in LANGUAGES or not isinstance(key,str) or not re.fullmatch(r"[A-Za-z0-9_-]{20,200}",key):
         raise ValueError("Invalid microphone test configuration.")
@@ -34,6 +38,8 @@ def transcribe(pcm,language,key,*,_connect=http.client.HTTPSConnection):
         con.request("POST",ENDPOINT,data,{"Authorization":"Bearer "+key,
                     "Content-Type":f"multipart/form-data; boundary={boundary}","Accept":"application/json"})
         response=con.getresponse()
+        if response.status == 429:
+            raise SpeechQuotaError("The speech provider limit was reached.")
         if response.status != 200 or response.getheader("content-type","").split(";",1)[0].lower().strip() != "application/json":
             raise RuntimeError("The speech provider did not complete the recording.")
         raw=response.read(MAX_RESPONSE+1)

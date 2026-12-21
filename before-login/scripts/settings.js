@@ -54,9 +54,14 @@ function setOxygenLocale(value, reset=false) {
   $("guest-interface-language").focus({preventScroll:true});
 }
 
+const oxygenThemeKey = "oxygen-preview-theme";
+const oxygenThemes = [["system","System"],["light","Light"],["dark","Dark"],["black","Black"]];
+let oxygenThemePreference = "system";
 function applyShade(value) {
-  if (["light","dark","black"].includes(value)) document.documentElement.dataset.theme = value;
-  else delete document.documentElement.dataset.theme;
+  oxygenThemePreference = oxygenThemes.some(([key]) => key === value) ? value : "system";
+  // Without an explicit override, CSS follows the current OS setting, including live changes.
+  if (oxygenThemePreference === "system") delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = oxygenThemePreference;
 }
 const languages = [
   ["","Auto-detect (browser default)"],["en-US","English"],["ta-IN","தமிழ் — Tamil"],
@@ -66,7 +71,7 @@ const languages = [
 ];
 let dictationLanguage = "";
 try {
-  applyShade(localStorage.getItem("oxygen-preview-theme"));
+  applyShade(localStorage.getItem(oxygenThemeKey));
   const saved = localStorage.getItem("oxygen-preview-dictation-language");
   if (languages.some(([value]) => value === saved)) dictationLanguage = saved;
 } catch {}
@@ -111,15 +116,13 @@ function guestSettings(panel) {
     block.append(heading);
     return block;
   }
-  const palette = ["light","dark","black"].map(key => [key,key[0].toUpperCase()+key.slice(1)]);
-  const theme = document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme:dark)").matches ? "dark" : "light");
   const general = section("guest-settings-general","General","sidebar-settings");
   const dictationInfo = $("mic-inline")
     ? "Dictation detects the spoken language automatically unless you choose one here. This does not change the interface language."
     : "Dictation preferences do not change the interface. This preview does not use your microphone.";
   general.append(
-    settingsSelect("guest-theme","Appearance","Saved in this browser.",palette,theme,value => {
-      applyShade(value); stored(savePreference("oxygen-preview-theme",value),"Appearance");
+    settingsSelect("guest-theme","Appearance","System follows your device’s appearance. Your choice is saved in this browser.",oxygenThemes,oxygenThemePreference,value => {
+      applyShade(value); stored(savePreference(oxygenThemeKey,oxygenThemePreference),"Appearance");
     },"device"),
     settingsSelect("guest-interface-language","Interface language","Changes Home and Settings text. Catalog entries, some dialogs, and browser controls may remain in English.",oxygenLocalChoices,oxygenPreference,value=>setOxygenLocale(value),"globe"),
     settingsSelect("guest-language","Dictation language",dictationInfo,languages,dictationLanguage,value => {
@@ -142,7 +145,21 @@ function guestSettings(panel) {
   data.append(textNode("h3",uiText("Guest chat")),textNode("p",uiText("Clear sample messages from this tab. The preview never writes them to an account.")),action,status);
   const about = document.createElement("div");
   about.className = "settings-note";
-  about.append(textNode("h3",uiText("Privacy and model training")),textNode("p",uiText("This preview does not send chats to a model or use them for training. There is no training switch here.")));
+  const publicText = !!$("public-text-disclosure");
+  const publicMic = !!$("public-mic") && ["final","draft"].includes(document.body.dataset.publicMicMode);
+  let processing = "This preview does not send chats to a model or use them for training. There is no training switch here.";
+  if (publicText || publicMic) {
+    const details = [];
+    if (publicText) details.push("Pressing Send shares your message and up to two recent chat turns with Groq. Typing alone does not send your draft.");
+    if (publicMic) {
+      details.push("Stopping dictation to transcribe shares the recording with Groq. Dictation does not send a Chat message.");
+      if (document.body.dataset.publicMicMode === "draft")
+        details.push("If you turn on live draft, short clips are sent while you record.");
+    }
+    details.push("Clearing this tab cannot recall data already sent. Oxygen has no model-training switch here.");
+    processing = details.join(" ");
+  }
+  about.append(textNode("h3",uiText(publicText || publicMic ? "Privacy and model processing" : "Privacy and model training")),textNode("p",uiText(processing)));
   const privacy = buttonLink("Privacy","#?panel=privacy");
   privacy.id="guest-settings-privacy";
   privacy.onclick = event => {

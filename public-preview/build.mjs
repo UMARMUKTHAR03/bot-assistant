@@ -7,12 +7,16 @@ const dir=resolve(root,"public-preview-dist");
 const web=join(dir,"oxygen-app");
 const chatOrigin=process.env.OXYGEN_PUBLIC_CHAT_ORIGIN || "";
 const micMode=process.env.OXYGEN_PUBLIC_MIC_MODE || "";
+const firebaseEntry=process.env.OXYGEN_PUBLIC_FIREBASE_ENTRY || "";
+const authHost="https://oxygen-public-text-api.onrender.com";
+if(firebaseEntry && firebaseEntry!=="pilot") throw Error("Unexpected public account pilot configuration");
 if(micMode && (!chatOrigin || !["final","draft"].includes(micMode))) throw Error("Unexpected public Mic build mode");
 if(chatOrigin && chatOrigin!=="https://oxygen-public-text-api.onrender.com") throw Error("Unexpected public text origin");
 const base="before-login/", overlay="oxygen-private-preview/ui/";
 const assets=[
   "assets/oxygen-mark.svg","assets/github-mark.svg","assets/google-drive.png",
-  ...["cal-com","linear","neon","netlify","posthog","supabase"].map(x=>"assets/plugin-logos/"+x+".svg"),
+  ...["cal-com","figma","hugging-face","linear","neon","netlify","posthog","redis","supabase","vercel"].map(x=>"assets/plugin-logos/"+x+".svg"),
+  "assets/plugin-logos/firecrawl.png","assets/plugin-logos/metabase.png","assets/plugin-logos/prisma.png",
   "data/ui-text.js","data/plugin-catalog.js","data/plugin-logo-registry.js",
   ...["connector-marks","core","sidebar","dialogs","composer","settings","images","plugins",
     "navigation","demo-auth","reply-actions"].map(x=>"scripts/"+x+".js")
@@ -26,6 +30,16 @@ function copy(src,target) {
 for(const asset of assets) copy(base+asset,join(web,asset));
 for(const asset of ["styles/oxygen.css","scripts/chooser-preview.js"]) copy(overlay+asset,join(web,asset));
 copy("public-preview/public-demo.js",join(web,"scripts/public-demo.js"));
+if(firebaseEntry) {
+  copy("public-preview/firebase-pilot.css",join(web,"styles/firebase-pilot.css"));
+  const settings=join(web,"scripts/settings.js");
+  const source=readFileSync(settings,"utf8");
+  const demo="The login preview is a demo. No account settings are connected.";
+  if(source.split(demo).length!==2) throw Error("Public pilot Settings input changed");
+  writeFileSync(settings,source.replace(demo,"Verified email sign-in is available only to the approved pilot inbox. Guest settings stay in this browser."));
+}
+copy("public-preview/public-responsive.css",join(web,"styles","public-responsive.css"));
+copy("public-preview/public-responsive.js",join(web,"scripts","public-responsive.js"));
 if(chatOrigin) copy("public-preview/public-text.js",join(web,"scripts/public-text.js"));
 if(micMode) {
   for(const filename of ["public-mic.js","public-mic-worklet.js"]) copy("public-preview/"+filename,join(web,"scripts",filename));
@@ -49,6 +63,10 @@ replaceOnce("Private Oxygen Chat and microphone pilot. No real account flows.",
             "Public Oxygen design demo. No real chat, microphone, account, or web search.");
 replaceOnce("connect-src 'self';","connect-src "+(chatOrigin || "'none'")+"; frame-src 'none'; worker-src 'none';");
 replaceOnce("<title>Oxygen Preview</title>","<title>Oxygen · Public demo</title>");
+replaceOnce('width=device-width,initial-scale=1,viewport-fit=cover',
+            'width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content');
+replaceOnce('<link rel="stylesheet" href="./styles/oxygen.css">',
+            '<link rel="stylesheet" href="./styles/oxygen.css">\n<link rel="stylesheet" href="./styles/public-responsive.css">');
 replaceOnce('<span data-oxygen-text="Private test · Chat &amp; Mic">Private test · Chat &amp; Mic</span>',"Public demo");
 replaceOnce("Private test. Use public test messages only.",
             "Demo only. Live Chat, Mic, web search and accounts are off. Drafts stay in this tab.");
@@ -62,8 +80,12 @@ replaceOnce('            <section id="mic-inline"','            <!-- public prev
 if(chatOrigin) {
   replaceOnce("Public Oxygen design demo. No real chat, microphone, account, or web search.",
               "Public Oxygen text chat preview. Mic, accounts and search are off.");
-  replaceOnce('aria-label="Ask Oxygen">','aria-label="Ask Oxygen" aria-describedby="public-text-disclosure">\n'
-    +'<p id="public-text-disclosure" role="note" style="margin:.3rem .45rem;font-size:.8rem">Pressing Send shares your text and up to two recent chat turns with Groq for a reply. Don’t enter private or sensitive information.</p>');
+  const notice="Pressing Send shares your text and up to two recent chat turns with Groq. "
+    +(micMode==="draft"?"Tap the waveform to send short audio clips to Groq for live drafts. Stop sends the recording to Groq for transcription. ":micMode==="final"?"Stop sends your dictation recording to Groq for transcription. ":"")
+    +"Don’t enter private or sensitive information.";
+  replaceOnce('<form class="composer" id="composer" aria-label="Ask Oxygen">',
+    '<p id="public-text-disclosure" role="note" style="margin:.3rem .45rem;font-size:.8rem">'+notice+'</p>'
+    +'<form class="composer" id="composer" aria-label="Ask Oxygen" aria-describedby="public-text-disclosure">');
   replaceOnce("Demo only. Live Chat, Mic, web search and accounts are off. Drafts stay in this tab.",
               "Limited public Chat preview. Mic, web search and accounts are off.");
   replaceOnce('<script src="./scripts/public-demo.js"></script>',
@@ -85,8 +107,30 @@ if(micMode) {
               "Limited public Chat and dictation. Voice calls, web search and accounts are off.");
   replaceOnce('</body>','<script src="./scripts/public-mic.js"></script>\n</body>');
 }
+replaceOnce('</body>','<script src="./scripts/public-responsive.js"></script>\n</body>');
+if(firebaseEntry) {
+  replaceOnce('<link rel="stylesheet" href="./styles/oxygen.css">',
+              '<link rel="stylesheet" href="./styles/oxygen.css">\n<link rel="stylesheet" href="./styles/firebase-pilot.css">');
+  replaceOnce('<section class="demo-auth-card">','<section class="demo-auth-card" data-verified-pilot-entry>');
+  replaceOnce('aria-labelledby="demo-auth-title" aria-describedby="demo-auth-copy"',
+              'aria-labelledby="demo-auth-title" aria-describedby="verified-pilot-description"');
+  replaceOnce('<div id="demo-auth-choice" class="demo-auth-choice">',
+    '<section id="verified-pilot-entry" aria-label="Verified Oxygen pilot account">'
+    +'<p id="verified-pilot-description">This separate email sign-in is for the approved pilot inbox. It does not log you into main Oxygen.</p>'
+    +'<a class="pill primary" rel="noreferrer" href="'+authHost+'/oxygen-account/login">Log in with email</a>'
+    +'<a class="pill" rel="noreferrer" href="'+authHost+'/oxygen-account/signup">Create a preview account</a>'
+    +'<p>Google, Apple, Microsoft, phone and QR are not connected.</p></section>'
+    +'<div id="demo-auth-choice" class="demo-auth-choice" inert>');
+  replaceOnce('<section id="demo-auth-step" class="demo-auth-step"','<section id="demo-auth-step" class="demo-auth-step" inert');
+  html=html.replaceAll("No real chat, microphone, account, or web search.", "Chat, dictation and web search are off in this build. Separate account pilot link only.")
+    .replaceAll("Mic, accounts and search are off.","Mic and search are off. Separate approved account pilot available.")
+    .replaceAll("Mic, web search and accounts are off.","Mic and web search are off. Separate approved account pilot available.")
+    .replaceAll("Accounts and search are off.","Search is off. Separate approved account pilot available.")
+    .replaceAll("Voice calls, web search and accounts are off.","Voice calls and web search are off. Separate approved account pilot available.")
+    .replaceAll("Live Chat, Mic, web search and accounts are off.","Live Chat, Mic and web search are off. Separate approved account pilot available.");
+}
 const scripts=[...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map(x=>x[1]);
-if(scripts.length!==assets.filter(x=>x.endsWith(".js")).length+2+(chatOrigin?1:0)+(micMode?1:0)
+if(scripts.length!==assets.filter(x=>x.endsWith(".js")).length+3+(chatOrigin?1:0)+(micMode?1:0)
     ||scripts.some(x=>!x.startsWith("./") || !lstatSync(join(web,x)).isFile())) throw Error("Unexpected scripts");
 writeFileSync(join(web,"index.html"),html);
 writeFileSync(join(dir,"index.html"),`<!doctype html><html lang="en"><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=/oxygen-app/"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Oxygen · Public demo</title><body><a href="/oxygen-app/">Open Oxygen’s public demo</a></body></html>\n`);

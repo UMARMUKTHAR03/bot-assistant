@@ -14,7 +14,7 @@ function revealReplyText(text, copyOnly=false, userMessage=false) {
   $("reply-share-download").hidden = userMessage;
   $("reply-share-help").textContent = userMessage
     ? "Only your selected message is included. Nothing is shared or sent."
-    : "Only this reply is included. This offline preview does not publish a chat or create a public link.";
+    : "Copy or download only this reply as text. Oxygen does not publish your chat or create a public link.";
   $("reply-share-title").textContent = copyOnly ? (userMessage ? "Copy message" : "Copy reply") : "Share reply";
   shareStatus.textContent = copyOnly ? "Automatic copy is blocked. Select and copy this text." : "";
   shareBox.showModal();
@@ -28,7 +28,7 @@ async function copyReplyText(text) {
     return true;
   } catch { return false; }
 }
-function previewOwnCopy(text,article) {
+function previewOwnCopy(text) {
   const row = document.createElement("div");
   row.className = "own-message-copy";
   const live = document.createElement("span");
@@ -40,9 +40,6 @@ function previewOwnCopy(text,article) {
   button.title = "Copy message";
   button.setAttribute("aria-label","Copy message");
   button.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + messageActions.copy + '</svg>';
-  article.addEventListener("click",event => {
-    if (!event.target.closest("button") && matchMedia("(hover:none)").matches) article.classList.toggle("own-tools-shown");
-  });
   button.onclick = async () => {
     live.textContent = "";
     if (await copyReplyText(text)) live.textContent = "Message copied";
@@ -72,13 +69,19 @@ function previewReplyActions(text) {
     button.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + path + '</svg>';
     if (action === "good" || action === "bad") {
       button.setAttribute("aria-pressed","false");
+      button.setAttribute("aria-description","This selection stays in this tab and is not sent.");
       ratingButtons.set(action,button);
+    } else if (action === "share") {
+      button.title = "Copy or download reply text";
+      button.setAttribute("aria-haspopup","dialog");
+      button.setAttribute("aria-controls","reply-share");
+      button.setAttribute("aria-description","Copy or download reply text. No public link is created.");
     }
     button.onclick = async () => {
       if (ratingButtons.has(action)) {
         rating = rating === action ? null : action;
         for (const [key, control] of ratingButtons) control.setAttribute("aria-pressed",String(key === rating));
-        live.textContent = rating ? "Feedback kept in this preview only." : "Preview feedback removed.";
+        live.textContent = rating ? "Feedback selected only in this tab. Nothing was sent." : "Local feedback cleared.";
       } else if (action === "share") revealReplyText(text);
       else {
         live.textContent = "";

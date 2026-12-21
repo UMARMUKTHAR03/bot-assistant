@@ -1,0 +1,6 @@
+[data-verified-pilot-entry] :is(.demo-auth-badge,#demo-auth-copy,#demo-auth-choice,#demo-auth-step){
+  display:none!important
+}
+#verified-pilot-entry{display:grid;gap:.75rem;justify-items:stretch;margin:1rem 0}
+#verified-pilot-entry p{margin:0}
+#verified-pilot-entry a{justify-content:center;text-align:center}

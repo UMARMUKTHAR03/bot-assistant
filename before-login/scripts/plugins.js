@@ -35,6 +35,20 @@ function goReference(hash) {
 function referenceTool(id) {
   return referenceById.get(id);
 }
+function referenceDisplayName(item) {
+  return item.name + (oxygenPluginLogos.get(item.id)?.trademarkSuffix || "");
+}
+function catalogAttribution(panel, records) {
+  const notices = new Set(records.map(item => oxygenPluginLogos.get(item.id)?.attribution).filter(Boolean));
+  for (const value of notices) {
+    const text = value === true
+      ? "Vercel, the Vercel design, Next.js and related marks, designs and logos are trademarks or registered trademarks of Vercel, Inc. or its affiliates in the US and other countries."
+      : value;
+    const notice = textNode("p",text);
+    notice.className = "panel-note plugin-brand-attribution";
+    panel.append(notice);
+  }
+}
 function referenceMark(item) {
   const generic=()=>window.oxygenDirectoryMark({id:item.id,icon:"info"},"guest-catalog");
   const asset=oxygenPluginLogos.get(item.id);
@@ -91,13 +105,14 @@ function presentReferenceTool(item) {
   article.className = "plugin-detail-article";
   const mark = referenceMark(item); mark.classList.add("plugin-detail-mark");
   const header = document.createElement("header"); header.className = "plugin-detail-header";
-  const title = textNode("h1",item.name); title.id = "panel-title"; title.tabIndex = -1;
+  const title = textNode("h1",referenceDisplayName(item)); title.id = "panel-title"; title.tabIndex = -1;
   const availability = textNode("p", oxygen ? "Listed in the reference. Oxygen has a separate limited tool." :
     "Listed in the reference. Not integrated with Oxygen.");
   const copy = document.createElement("div"); copy.append(title,availability);
-  const connect = makeAuthLink("Connect","plugin-detail-connect",true);
+  const connect = makeAuthLink("Preview login","plugin-detail-connect",true);
   connect.classList.add("plugin-detail-connect");
-  connect.title="Log in to Oxygen. This review does not connect a provider account.";
+  connect.setAttribute("aria-haspopup","dialog");
+  connect.title="Open the Oxygen login demo. It does not connect a provider account.";
   header.append(copy,connect);
   const details = document.createElement("section"); details.className = "plugin-detail-support";
   if (item.referenceSummary) details.append(textNode("h2","What the reference lists"), textNode("p",item.referenceSummary));
@@ -107,6 +122,7 @@ function presentReferenceTool(item) {
     "You can open the Oxygen login gate. This review does not connect this service, even after signing in."));
   if (oxygen) details.append(buttonLink("View Oxygen tool","#?panel=plugins&category=all&tool="+encodeURIComponent(oxygen.id),true));
   article.append(mark,header,details);
+  catalogAttribution(article,[item]);
   panel.classList.add("plugin-detail-page");
   panel.replaceChildren(nav,article);
   document.title = item.name + " · Oxygen Preview";
@@ -121,6 +137,7 @@ function referenceDirectory(panel) {
   const allRoute = slug === "all";
   const form = document.createElement("form");
   form.className = "directory-search reference-directory-search";
+  form.setAttribute("role","search");
   const label = textNode("label","Search reference plugins");
   label.className="sr-only"; label.htmlFor="reference-plugins-search";
   const field = document.createElement("input");
@@ -128,7 +145,11 @@ function referenceDirectory(panel) {
   Object.assign(field,{type:"search",id:"reference-plugins-search",placeholder:searchHint,autocomplete:"off",maxLength:80,value:query});
   const search = iconButton("reference-plugins-submit","catalog-search","Search");
   search.type="submit"; search.className="directory-search-action";
-  form.onsubmit = event=>{event.preventDefault();goReference(referencePath(slug,field.value));};
+  function submitSearch(value) {
+    goReference(referencePath(slug,value));
+    $("reference-plugins-search").focus();
+  }
+  form.onsubmit = event=>{event.preventDefault();submitSearch(field.value);};
   form.append(label,field,search);
   const clear=iconButton("reference-plugins-clear","close","Clear search");
   clear.className="directory-search-action directory-clear-action";
@@ -136,14 +157,20 @@ function referenceDirectory(panel) {
   field.addEventListener("input",()=>{ clear.hidden=!field.value; });
   clear.onclick=()=>{
     if (query) {
-      goReference(referencePath(slug));
-      $("reference-plugins-search").focus();
+      submitSearch("");
     } else {
       field.value="";
       clear.hidden=true;
       field.focus();
     }
   };
+  field.addEventListener("keydown",event=>{
+    if (event.key === "Escape" && (field.value || query)) {
+      event.preventDefault();
+      event.stopPropagation();
+      clear.click();
+    }
+  });
   form.append(clear);
   panel.querySelector(".plugin-page-header").append(form);
   const overview=allRoute && !query;
@@ -197,7 +224,7 @@ function referenceDirectory(panel) {
       const copy=document.createElement("span"); copy.className="directory-card-copy";
       const state=referenceTools.has(item.oxygen) ? "Limited Oxygen tool available" :
         item.referenceDesktopOnly ? "Desktop only in reference · Not integrated" : "Not integrated with Oxygen";
-      copy.append(textNode("strong",item.name),textNode("small",state));
+      copy.append(textNode("strong",referenceDisplayName(item)),textNode("small",state));
       const arrow=document.createElement("span"); arrow.setAttribute("aria-hidden","true"); arrow.innerHTML=icon("forward");
       card.append(mark,copy,arrow); entry.append(card);
       card.onclick=event=>{
@@ -208,11 +235,12 @@ function referenceDirectory(panel) {
       };
       { // All before-login Connect links are gates only; no provider is contacted.
         const authHref="#login?view=plugins&return="+encodeURIComponent(detailHash);
-        const connect=buttonLink("Connect",authHref);
+        const connect=buttonLink("Preview login",authHref);
         connect.id="reference-connect-"+card.dataset.slot;
         connect.classList.add("reference-entry-connect");
-        connect.setAttribute("aria-label","Connect "+item.name+" (log in to Oxygen)");
-        connect.title="Log in to Oxygen. No external account is connected.";
+        connect.setAttribute("aria-label","Preview Oxygen login for "+item.name);
+        connect.setAttribute("aria-haspopup","dialog");
+        connect.title="Open the Oxygen login demo. No external account is connected.";
         entry.append(connect);
       }
       grid.append(entry);
@@ -224,8 +252,18 @@ function referenceDirectory(panel) {
   }
   const normal = str=>str.normalize("NFKC").toLocaleLowerCase("en");
   if(allRoute && !query) {
-    total.textContent="6,900 saved listings across 21 of 21 categories. 21/21 captured in full at different times. Reference can change.";
-    for(const section of referenceManifest.categories) renderCards(section.name,section.overview.map(referenceTool),section);
+    const count = referenceById.size.toLocaleString("en");
+    total.textContent=count+" saved listings across "+referenceTopics.size+" categories captured at different times. Not a live list.";
+    const coverage = textNode("p",oxygenPluginLogos.size+" bundled provider logos. Other listings show placeholders. Provider connections are not available in this preview.");
+    coverage.className="panel-note";
+    total.after(coverage);
+    const visible = [];
+    for(const section of referenceManifest.categories) {
+      const items = section.overview.map(referenceTool);
+      visible.push(...items);
+      renderCards(section.name,items,section);
+    }
+    catalogAttribution(panel,visible);
     return;
   }
   const terms=normal(query.trim()).split(/\s+/).filter(Boolean);
@@ -260,6 +298,7 @@ function referenceDirectory(panel) {
     if(active<last) pager.append(referenceLink("Next page",slug,query,active+1));
     panel.append(pager);
   }
+  catalogAttribution(panel,shown);
 }
 
 function presentTool(entry) {

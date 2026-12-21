@@ -108,6 +108,12 @@ body:has(#chat.has-messages:not([hidden])) #landing-disclosure {display:none}
 .panel p,.panel li { color:var(--muted);max-width:62ch }
 .panel .panel-card { border:1px solid var(--line);padding:17px;border-radius:16px;margin:16px 0 }
 .panel .panel-card p { margin:0 0 12px }
+.guest-help-filter { margin-block:16px 6px }
+.guest-help-filter label { display:block;font-weight:600;margin-bottom:6px }
+.guest-help-search-row { display:flex;align-items:center;flex-wrap:wrap;gap:8px }
+.guest-help-search-row input { flex:1 1 220px;min-width:0;width:100%;min-height:44px;padding:7px 12px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--fg);font:inherit }
+.guest-help-search-row :is(input,button):focus-visible { outline:2px solid var(--fg);outline-offset:2px }
+.guest-help-search-row button { min-height:44px;max-width:100%;white-space:normal }
 .panel .back-link { display:inline-flex;gap:7px;align-items:center;min-height:44px;margin-bottom:13px }
 .panel select { border:1px solid var(--line);background:var(--bg);min-height:44px;padding:5px 10px;border-radius:9px }
 .images-page { width:min(746px,100% - 40px) }
@@ -289,8 +295,9 @@ dialog p { color:var(--muted);margin:8px 0 18px }
 .reply-action {width:44px;height:44px}
  .message.user:has(.own-message-copy) {position:relative;margin-bottom:20px}
  .own-message-copy {position:absolute;inset-inline-end:0;top:100%;opacity:0;pointer-events:none}
- .message.user:focus-within .own-message-copy,.message.user.own-tools-shown .own-message-copy {opacity:1;pointer-events:auto}
+ .message.user:focus-within .own-message-copy {opacity:1;pointer-events:auto}
  @media (hover:hover) {.message.user:hover .own-message-copy {opacity:1;pointer-events:auto}}
+ @media (hover:none),(pointer:coarse) {.own-message-copy {opacity:1;pointer-events:auto}}
 .reply-action[aria-pressed="true"] {background:var(--panel);border:1px solid currentColor;color:var(--fg)}
 .reply-action svg {width:18px;height:18px}
 .reply-action-status {font-size:12px;margin-inline-start:4px}
@@ -531,3 +538,17 @@ body:has(#demo-account-actions > a[href="#login"]):has(#chat:not([hidden]):not(.
 
 /* Longer saved category link labels wrap without clipping on narrow phones. */
 .plugin-page .directory-see-more {white-space:normal;overflow-wrap:anywhere;height:auto;line-height:1.35;padding-block:8px}
+
+/* Exact vendor marks: external Metabase wordmark and Prisma clear space. */
+.plugin-page .directory-card:has(> .provider-mark-official[data-provider="Plugin_b823126599908191973c3f6b7592b1c5"]) {
+  grid-template-columns:84px minmax(0,1fr) 32px;
+}
+.plugin-page .provider-mark-official[data-provider="Plugin_b823126599908191973c3f6b7592b1c5"] {width:84px}
+.plugin-page .provider-mark-official[data-provider="Plugin_b823126599908191973c3f6b7592b1c5"] > img {width:76px;height:22px}
+.plugin-page .directory-card:has(> .provider-mark-official[data-provider="plugin_asdk_app_6ab4ed5292d48191bc192893c8c83045"]) {
+  grid-template-columns:50px minmax(0,1fr) 32px;
+}
+.plugin-page .directory-icon.provider-mark-official[data-provider="plugin_asdk_app_6ab4ed5292d48191bc192893c8c83045"] {
+  box-sizing:border-box;width:50px;height:50px;
+}
+.plugin-page .provider-mark-official[data-provider="plugin_asdk_app_6ab4ed5292d48191bc192893c8c83045"] > img {width:16px;height:16px}
