@@ -145,7 +145,7 @@ function guestSettings(panel) {
   data.append(textNode("h3",uiText("Guest chat")),textNode("p",uiText("Clear sample messages from this tab. The preview never writes them to an account.")),action,status);
   const about = document.createElement("div");
   about.className = "settings-note";
-  const publicText = !!$("public-text-disclosure");
+  const publicText = !!$("composer")?.classList.contains("public-guest-composer");
   const publicMic = !!$("public-mic") && ["final","draft"].includes(document.body.dataset.publicMicMode);
   let processing = "This preview does not send chats to a model or use them for training. There is no training switch here.";
   if (publicText || publicMic) {

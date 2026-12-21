@@ -80,12 +80,8 @@ replaceOnce('            <section id="mic-inline"','            <!-- public prev
 if(chatOrigin) {
   replaceOnce("Public Oxygen design demo. No real chat, microphone, account, or web search.",
               "Public Oxygen text chat preview. Mic, accounts and search are off.");
-  const notice="Pressing Send shares your text and up to two recent chat turns with Groq. "
-    +(micMode==="draft"?"Tap the waveform to send short audio clips to Groq for live drafts. Stop sends the recording to Groq for transcription. ":micMode==="final"?"Stop sends your dictation recording to Groq for transcription. ":"")
-    +"Don’t enter private or sensitive information.";
   replaceOnce('<form class="composer" id="composer" aria-label="Ask Oxygen">',
-    '<p id="public-text-disclosure" role="note" style="margin:.3rem .45rem;font-size:.8rem">'+notice+'</p>'
-    +'<form class="composer public-guest-composer" id="composer" aria-label="Ask Oxygen" aria-describedby="public-text-disclosure">');
+    '<form class="composer public-guest-composer" id="composer" aria-label="Ask Oxygen">');
   replaceOnce('<h3 class="guest-tools-label">','<a id="public-data-use" class="nav-item" href="#?panel=data-use" data-panel="data-use">Privacy and data use</a><h3 class="guest-tools-label">');
   replaceOnce("Demo only. Live Chat, Mic, web search and accounts are off. Drafts stay in this tab.",
               "Limited public Chat preview. Mic, web search and accounts are off.");

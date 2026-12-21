@@ -4,12 +4,6 @@
     box-sizing:border-box;
     inline-size:min(768px, calc(100% - max(24px, env(safe-area-inset-left) + env(safe-area-inset-right) + 16px)));
   }
-  #chat #entry #public-text-disclosure {
-    max-inline-size:62ch;
-    line-height:1.35;
-    overflow-wrap:anywhere;
-    text-align:start;
-  }
   #chat #composer,
   #chat:not(.has-messages) #composer:has(#attachment[hidden]) {
     display:block;
@@ -84,7 +78,7 @@ html.oxygen-soft-keyboard .layout {
   min-block-size:0;
 }
 /* Don't spend keyboard-reduced space on duplicated footer or landing
-   furniture. The Groq Send/Mic disclosure above the composer stays visible. */
+   furniture. The separate Mic disclosure appears only during dictation. */
 /* Override the signed-out mobile header’s more-specific grid layout only
    when a very short visible area needs room for Send and the disclosures. */
 html.oxygen-short-keyboard .topbar {display:none!important}
@@ -138,3 +132,12 @@ html.oxygen-soft-keyboard #chat #composer #prompt {
 #public-data-use {white-space:normal}
 
 #chat .message.assistant b[role="heading"]:focus-visible {outline:2px solid #5a87d9;outline-offset:3px}
+
+/* Unavailable Voice is visually distinct from active Send and dictation. */
+#chat #entry #composer.public-guest-composer #voice:disabled {
+  color:var(--muted);
+  background:var(--panel);
+  border:1px solid var(--line);
+  cursor:not-allowed;
+}
+#chat #entry #composer.public-guest-composer #voice:disabled::before {content:none}

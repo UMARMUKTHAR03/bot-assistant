@@ -477,16 +477,17 @@ dialog p { color:var(--muted);margin:8px 0 18px }
 
 #mobile-home-signup{display:none}
 @media(max-width:480px){
-body:has(#demo-account-actions > a[href="#login"]):has(#chat:not([hidden]):not(.has-messages)) .topbar{display:grid;grid-template-columns:minmax(0,1fr) max-content minmax(0,1fr);align-items:center;column-gap:4px;padding-inline:max(12px,env(safe-area-inset-left),env(safe-area-inset-right))}
-body:has(#demo-account-actions > a[href="#login"]):has(#chat:not([hidden]):not(.has-messages)) .top-start{display:contents}
-body:has(#demo-account-actions > a[href="#login"]):has(#chat:not([hidden]):not(.has-messages)) #open-sidebar{grid-column:1;grid-row:1;justify-self:start;border-radius:50%}
-body:has(#demo-account-actions > a[href="#login"]):has(#chat:not([hidden]):not(.has-messages)) .top-start .compact-brand{grid-column:2;grid-row:1;justify-self:center}
-body:has(#demo-account-actions > a[href="#login"]):has(#chat:not([hidden]):not(.has-messages)) #demo-account-actions{grid-column:3;grid-row:1;justify-self:end;margin-inline:0;min-width:0;max-width:100%}
-body:has(#demo-account-actions > a[href="#login"]):has(#chat:not([hidden]):not(.has-messages)) #demo-account-actions > a[href="#login"]{min-width:44px;width:auto;padding-inline:14px}
-body:has(#demo-account-actions > a[href="#login"]):has(#chat:not([hidden]):not(.has-messages)) #demo-account-actions > a[href="#signup"]{display:none}
-body:has(#demo-account-actions > a[href="#login"]):has(#chat:not([hidden]):not(.has-messages)) #mobile-home-signup{display:inline-flex;margin-block-start:8px}
-body:has(#demo-account-actions > a[href="#login"]):has(#chat:not([hidden]):not(.has-messages)) #open-sidebar svg{display:none}
-body:has(#demo-account-actions > a[href="#login"]):has(#chat:not([hidden]):not(.has-messages)) #open-sidebar::before{content:"";width:18px;height:12px;background:linear-gradient(currentColor,currentColor) left top/18px 2px no-repeat,linear-gradient(currentColor,currentColor) left bottom/12px 2px no-repeat}
+/* Legacy demo Home header; the public guest app uses the same header in both chat states. */
+body:not(:has(#composer.public-guest-composer)):has(#demo-account-actions > a[href="#login"]):has(#chat:not([hidden]):not(.has-messages)) .topbar{display:grid;grid-template-columns:minmax(0,1fr) max-content minmax(0,1fr);align-items:center;column-gap:4px;padding-inline:max(12px,env(safe-area-inset-left),env(safe-area-inset-right))}
+body:not(:has(#composer.public-guest-composer)):has(#demo-account-actions > a[href="#login"]):has(#chat:not([hidden]):not(.has-messages)) .top-start{display:contents}
+body:not(:has(#composer.public-guest-composer)):has(#demo-account-actions > a[href="#login"]):has(#chat:not([hidden]):not(.has-messages)) #open-sidebar{grid-column:1;grid-row:1;justify-self:start;border-radius:50%}
+body:not(:has(#composer.public-guest-composer)):has(#demo-account-actions > a[href="#login"]):has(#chat:not([hidden]):not(.has-messages)) .top-start .compact-brand{grid-column:2;grid-row:1;justify-self:center}
+body:not(:has(#composer.public-guest-composer)):has(#demo-account-actions > a[href="#login"]):has(#chat:not([hidden]):not(.has-messages)) #demo-account-actions{grid-column:3;grid-row:1;justify-self:end;margin-inline:0;min-width:0;max-width:100%}
+body:not(:has(#composer.public-guest-composer)):has(#demo-account-actions > a[href="#login"]):has(#chat:not([hidden]):not(.has-messages)) #demo-account-actions > a[href="#login"]{min-width:44px;width:auto;padding-inline:14px}
+body:not(:has(#composer.public-guest-composer)):has(#demo-account-actions > a[href="#login"]):has(#chat:not([hidden]):not(.has-messages)) #demo-account-actions > a[href="#signup"]{display:none}
+body:not(:has(#composer.public-guest-composer)):has(#demo-account-actions > a[href="#login"]):has(#chat:not([hidden]):not(.has-messages)) #mobile-home-signup{display:inline-flex;margin-block-start:8px}
+body:not(:has(#composer.public-guest-composer)):has(#demo-account-actions > a[href="#login"]):has(#chat:not([hidden]):not(.has-messages)) #open-sidebar svg{display:none}
+body:not(:has(#composer.public-guest-composer)):has(#demo-account-actions > a[href="#login"]):has(#chat:not([hidden]):not(.has-messages)) #open-sidebar::before{content:"";width:18px;height:12px;background:linear-gradient(currentColor,currentColor) left top/18px 2px no-repeat,linear-gradient(currentColor,currentColor) left bottom/12px 2px no-repeat}
 }
 
 @media(max-width:480px) and (orientation:portrait){

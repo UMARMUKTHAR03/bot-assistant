@@ -1,15 +1,6 @@
 "use strict";
 (() => {
-  const disclosure=document.getElementById("public-text-disclosure");
-  if (disclosure) {
-    panels["data-use"].cards.push(["Before sending", disclosure.textContent]);
-    document.getElementById("public-data-use")?.addEventListener("click",()=>setMenu(false));
-    // Pending, rejected and stopped turns must not hide the initial disclosure.
-    document.addEventListener("oxygen:guest-reply-ready",()=>{
-      disclosure.hidden=true;
-      document.getElementById("composer")?.removeAttribute("aria-describedby");
-    },{once:true});
-  }
+  document.getElementById("public-data-use")?.addEventListener("click",()=>setMenu(false));
   const viewport=window.visualViewport, root=document.documentElement;
   const field=document.getElementById("prompt");
   const layout=document.querySelector(".layout");

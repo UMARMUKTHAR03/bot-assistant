@@ -214,8 +214,15 @@ function sendMessage(message) {
   chat.classList.add("has-messages");
   addMessage("user",message);
   const article = addMessage("assistant","");
-  const focusReply = !search && desktopReplyFocus();
-  prompt.focus({preventScroll:true});
+  const touchSend = $("composer").classList.contains("public-guest-composer") &&
+    (mobile.matches || window.matchMedia("(pointer:coarse)").matches);
+  const focusReply = !touchSend && !search && desktopReplyFocus();
+  if (touchSend) {
+    // Dismiss a mobile keyboard in the trusted Send event, not when the reply
+    // arrives. A user who reopens the field while waiting keeps their focus.
+    prompt.blur();
+    messages.focus({preventScroll:true});
+  } else prompt.focus({preventScroll:true});
   displaySample({message,search,article,timer:0,focusReply});
 }
 

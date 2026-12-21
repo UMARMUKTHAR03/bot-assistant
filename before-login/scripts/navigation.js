@@ -35,8 +35,8 @@ function guestHelp(panel, baseCards) {
   const results = document.createElement("section"); results.id = "guest-help-results";
   results.setAttribute("aria-label",uiText("Help topics"));
   const topics = baseCards.slice();
-  // The disclosure markup is available even when a direct Help URL renders before public scripts.
-  if ($("public-text-disclosure")) topics[0] = ["Try Chat","Type a question and press Send for a limited public AI reply.","home"];
+  // The guest composer is identifiable even when a direct Help URL renders before public scripts.
+  if ($("composer")?.classList.contains("public-guest-composer")) topics[0] = ["Try Chat","Type a question and press Send for a limited public AI reply.","home"];
   topics[1] = ["Preview settings","Change your appearance or interface language, or clear guest chat. System follows your device’s light or dark theme.","previewSettings"];
   topics[2] = ["Preview data","See what stays in this tab and what is sent for processing.","previewData"];
   if ($("public-mic") || $("mic-inline")) topics.push([

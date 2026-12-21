@@ -3,13 +3,17 @@
 #composer #public-mic {grid-column:1/-1;min-width:0;overflow-wrap:anywhere;margin:.2rem .3rem}
 #chat #composer.public-mic-busy {display:block!important}
 #chat #composer.public-mic-busy .composer-actions{display:none!important}
-#public-mic-consent p,#public-mic-status{font-size:.875rem;margin:.25rem 0}
+#public-mic-consent-short{font-size:.75rem;line-height:1.3;color:var(--muted);margin:.25rem 0 0}
+#public-mic-status{font-size:.875rem;margin:.25rem 0}
 #public-mic-status:empty{display:none}
 .public-mic-decisions{display:flex;flex-wrap:wrap;gap:.5rem}
 #public-mic-controls{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:.45rem;align-items:center}
 #public-mic button{min-width:44px;min-height:44px}
 #public-mic-cancel{font-size:1.4rem}
 #public-mic-stop span{display:block;width:13px;height:13px;background:currentColor;border-radius:2px}
+#public-mic:is([data-phase="stopping"],[data-phase="transcribing"]) #public-mic-stop span{background:transparent;border:2px solid currentColor;border-inline-end-color:transparent;border-radius:50%;animation:public-mic-progress .9s linear infinite}
+@keyframes public-mic-progress {to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#public-mic #public-mic-stop span{animation:none!important}}
 #public-mic-wave{width:100%}
 #public-mic-wave span{display:flex;justify-content:center;align-items:center;gap:4px}
 #public-mic-wave[aria-pressed="true"]{background:var(--panel);outline:1px solid var(--line)}

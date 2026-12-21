@@ -3,7 +3,8 @@
   const id = name => document.getElementById(name), mic=id("dictate"), field=id("prompt"),
     box=id("public-mic"), status=id("public-mic-status"), composer=id("composer"),
     cancel=id("public-mic-cancel"), stop=id("public-mic-stop"), wave=id("public-mic-wave"),
-    transcript=id("public-mic-transcript");
+    transcript=id("public-mic-transcript"), consent=id("public-mic-consent"),
+    announcer=id("public-mic-announcer");
   if (!mic || !box || !field || !document.currentScript) return;
   const frontend = "https://oxygen-before-login-public.onrender.com",
     api = "https://oxygen-public-text-api.onrender.com/v1/mic",
@@ -16,12 +17,26 @@
   const Audio = window.AudioContext || window.webkitAudioContext;
   let session = null;
 
+  const consentText=id("public-mic-consent-text");
+  consentText.textContent=mode==="draft"
+    ?"Stop sends the recording to Groq. Live draft sends short clips to Groq only if you enable it."
+    :"Stop sends the recording to Groq.";
+  id("public-mic-consent-short").textContent=mode==="draft"
+    ?"Stop or optional live draft sends audio to Groq."
+    :"Stop sends the recording to Groq.";
+  for(const control of [mic,stop,wave])control.setAttribute("aria-describedby",consentText.id);
+  function feedback(message, routine=false) {
+    status.textContent=routine?"":message;
+    // This separate live region is not inside the hideable recording panel.
+    announcer.textContent=message;
+  }
   const baseControls=controls;
   controls=()=>{baseControls();if(session)id("send").disabled=true;};
-  function render(phase, message="") {
+  function render(phase, message="", routine=false) {
     const busy=phase!=="idle";
-    box.hidden=!(busy||message||!id("public-mic-result").hidden);
+    box.hidden=!(busy||(!routine&&message)||!id("public-mic-result").hidden);
     box.dataset.phase=phase;
+    consent.hidden=!["starting","recording","capped"].includes(phase);
     composer.classList.toggle("public-mic-busy",busy);
     controls();
     id("public-mic-controls").hidden=!busy;
@@ -34,7 +49,7 @@
     stop.setAttribute("aria-label",phase==="capped"?"Transcribe recording":"Stop and transcribe");
     stop.title=stop.getAttribute("aria-label");
     mic.setAttribute("aria-pressed",String(["starting","recording","stopping"].includes(phase)));
-    status.textContent=message;
+    feedback(message,routine);
   }
   function clearResult() {
     transcript.value="";
@@ -58,14 +73,14 @@
       s.writing=false;
     }
   }
-  function end(s, message, focus=true) {
+  function end(s, message, focus=true, routine=false) {
     if (session!==s) return;
     session=null;
     clearTimeout(s.holdTimer);
     clearTimeout(s.networkTimer);
     release(s);s.ctrl.abort();s.draftCtrl?.abort();
     s.parts.length=0;
-    render("idle",message);
+    render("idle",message,routine);
     if(focus)mic.focus({preventScroll:true});
   }
   function applyTranscript(s, text) {
@@ -80,7 +95,7 @@
       if(!changed)revertInterim(s);
       return;
     }
-    end(s,"Dictation added. Review the draft before sending.",false);
+    end(s,"Dictation added. Review the draft before sending.",false,true);
     field.value=next;
     field.dispatchEvent(new Event("input",{bubbles:true}));
     field.focus({preventScroll:true});
@@ -108,7 +123,7 @@
     const bytes=audio(s,s.cursor,s.cursor+size);s.cursor+=size;
     s.drafts++;s.sentAudio=true;
     const ctrl=s.draftCtrl=new AbortController(), timer=setTimeout(()=>ctrl.abort(),speechWait);
-    render("recording","Processing live draft… You can keep speaking.");
+    render("recording","Processing live draft… You can keep speaking.",true);
     try {
       const response=await postSpeech(api+"-draft",bytes,ctrl.signal);
       if(session!==s||s.phase!=="recording"||s.draftCtrl!==ctrl)return;
@@ -144,7 +159,7 @@
       s.writing=true;field.value=s.applied=next;
       field.dispatchEvent(new Event("input",{bubbles:true}));
       s.writing=false;
-      render("recording",s.drafts<draftLimit?"Live draft updated. Still recording.":"Live draft limit reached. Stop for the final transcript.");
+      render("recording",s.drafts<draftLimit?"Live draft updated. Still recording.":"Live draft limit reached. Stop for the final transcript.",s.drafts<draftLimit);
     }catch{
       if(session===s&&s.phase==="recording"&&s.draftCtrl===ctrl)
         render("recording","Live draft unavailable. Stop for the final transcript.");
@@ -160,7 +175,7 @@
     const bytes=audio(s,0,s.size);
     s.parts.length=0;
     s.phase="transcribing";
-    render("transcribing","Transcribing…");
+    render("transcribing","Transcribing…",true);
     cancel.focus({preventScroll:true});
     s.networkTimer=setTimeout(()=>s.ctrl.abort(),speechWait);
     try{
@@ -196,7 +211,7 @@
     stop.focus({preventScroll:true});
     s.holdTimer=setTimeout(()=>{
       revertInterim(s);
-      end(s,s.sentAudio?"Recording discarded. Audio already sent cannot be recalled.":"Recording discarded. No audio was sent.");
+      end(s,s.sentAudio?"Recording discarded. Audio already sent cannot be recalled.":"Recording discarded. No audio was sent.",true,true);
     },20000);
   }
   function stopCapture(s, atCap=false) {
@@ -205,13 +220,13 @@
     s.atCap=atCap;
     s.draftCtrl?.abort();s.draftCtrl=null;
     clearTimeout(s.recordTimer);
-    render("stopping","Finishing the recording…");
+    render("stopping","Finishing the recording…",true);
     s.node.port.postMessage("flush");
     s.flushTimer=setTimeout(()=>finishCapture(s),1000);
   }
   async function capture(s) {
     if(session!==s)return;
-    s.phase="starting";render("starting","Allow microphone access when your browser asks.");
+    s.phase="starting";render("starting","Allow microphone access when your browser asks.",true);
     cancel.focus({preventScroll:true});
     s.setupTimer=setTimeout(()=>end(s,"Microphone setup timed out. No audio was sent."),20000);
     try{
@@ -247,7 +262,7 @@
       s.phase="recording";
       render("recording",mode==="draft"
         ?"Recording here. Tap the waveform to send short clips to Groq, or press Stop for the final transcript."
-        :"Recording here. Press Stop to send for transcription.");
+        :"Recording here. Press Stop to send for transcription.",true);
       s.recordTimer=setTimeout(()=>stopCapture(s,true),duration);
     }catch(e){
       if(session===s)end(s,e.name==="NotAllowedError"
@@ -260,7 +275,7 @@
     }
   }
   mic.disabled=false;
-  mic.setAttribute("aria-describedby","public-text-disclosure");mic.title="Start dictation";mic.setAttribute("aria-label","Start dictation");
+  mic.title="Start dictation";mic.setAttribute("aria-label","Start dictation");
   mic.addEventListener("click",event=>{
     event.preventDefault();event.stopImmediatePropagation();
     if(session)return;
@@ -276,7 +291,7 @@
     if(!session)return;
     const s=session;
     revertInterim(s);
-    end(s,s.sentAudio?"Dictation canceled. Audio already sent cannot be recalled.":"Dictation canceled. No audio was sent.");
+    end(s,s.sentAudio?"Dictation canceled. Audio already sent cannot be recalled.":"Dictation canceled. No audio was sent.",true,true);
   };
   wave.onclick=()=>{
     const s=session;
@@ -286,7 +301,7 @@
     else {s.draftCtrl?.abort();s.draftCtrl=null;}
     render("recording",s.live
       ?"Live draft is on. Keep speaking while Oxygen collects the first clip to send to Groq."
-      :"Live draft is off. No more clips will be sent before Stop.");
+      :"Live draft is off. No more clips will be sent before Stop.",true);
   };
   stop.onclick=()=>{
     if(session?.phase==="capped")void transcribe(session);
@@ -298,9 +313,9 @@
     try{
       if(!navigator.clipboard?.writeText)throw Error();
       await navigator.clipboard.writeText(text);
-      if (transcript.value===text) status.textContent="Transcript copied.";
+      if (transcript.value===text) feedback("Transcript copied.",true);
     }catch{
-      if(transcript.value===text){transcript.focus();transcript.select();status.textContent="Use your browser’s Copy command on the selected transcript.";}
+      if(transcript.value===text){transcript.focus();transcript.select();feedback("Use your browser’s Copy command on the selected transcript.");}
     }
   };
   field.addEventListener("input",()=>{if(session&&!session.writing)session.edited=true;});
@@ -311,7 +326,7 @@
   });
   const send = sendMessage;
   sendMessage=(text)=>{
-    if(session){status.textContent="Finish or cancel dictation before sending Chat.";return;}
+    if(session){feedback("Finish or cancel dictation before sending Chat.");return;}
     return send(text);
   };
   function clear() {
