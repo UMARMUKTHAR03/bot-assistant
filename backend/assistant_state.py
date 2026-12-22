@@ -2,6 +2,7 @@
 
 import json
 import sqlite3
+from backend import storage
 from bisect import bisect_right
 from contextlib import closing
 from datetime import datetime, timezone
@@ -64,7 +65,7 @@ class AssistantState:
         self.database = database
         self.lock = Lock()
         self.generation = 0
-        with closing(sqlite3.connect(database)) as connection, connection:
+        with closing(storage.connect(database)) as connection, connection:
             connection.executescript(
                 """
                 CREATE TABLE IF NOT EXISTS assistant_profile (
@@ -167,7 +168,7 @@ class AssistantState:
         ).fetchone()
 
     def profile(self):
-        with self.lock, closing(sqlite3.connect(self.database)) as connection:
+        with self.lock, closing(storage.connect(self.database)) as connection:
             name, avatar, instructions, paused, _, last_active = self.snapshot(connection)
             activity = [
                 {"label": label, "at": at}
@@ -185,7 +186,7 @@ class AssistantState:
             }
 
     def avatar_image(self):
-        with self.lock, closing(sqlite3.connect(self.database)) as connection:
+        with self.lock, closing(storage.connect(self.database)) as connection:
             row = connection.execute("SELECT image FROM assistant_avatar WHERE id = 1").fetchone()
             return row[0] if row else None
 
@@ -203,7 +204,7 @@ class AssistantState:
         ]
 
     def memories(self):
-        with self.lock, closing(sqlite3.connect(self.database)) as connection:
+        with self.lock, closing(storage.connect(self.database)) as connection:
             return self._memories(connection)
 
     def relevant_memories(self, connection, content):
@@ -219,7 +220,7 @@ class AssistantState:
         action, key = data.get("action"), data.get("id")
         if key is not None and (type(key) is not int or not 0 < key <= 2**63 - 1):
             raise ValueError("Invalid memory.")
-        with self.lock, closing(sqlite3.connect(self.database)) as connection, connection:
+        with self.lock, closing(storage.connect(self.database)) as connection, connection:
             if action == "forget" and key is not None:
                 connection.execute("DELETE FROM assistant_memories WHERE id = ?", (key,))
             elif action == "save":
@@ -259,7 +260,7 @@ class AssistantState:
             "auto_memory": "1",
             "slack_webhook_url": "",
         }
-        with self.lock, closing(sqlite3.connect(self.database)) as connection:
+        with self.lock, closing(storage.connect(self.database)) as connection:
             for key, value in connection.execute("SELECT key, value FROM assistant_config"):
                 if key in defaults:
                     defaults[key] = reveal(self.database, value) if key in SECRET_KEYS else value
@@ -291,7 +292,7 @@ class AssistantState:
     def update_config(self, payload):
         if not isinstance(payload, dict):
             raise ValueError("Invalid configuration payload.")
-        with self.lock, closing(sqlite3.connect(self.database)) as connection, connection:
+        with self.lock, closing(storage.connect(self.database)) as connection, connection:
             for key, raw in payload.items():
                 if key not in CONFIG_KEYS:
                     continue
@@ -325,7 +326,7 @@ class AssistantState:
         return self.public_config()
 
     def list_conversations(self):
-        with self.lock, closing(sqlite3.connect(self.database)) as connection:
+        with self.lock, closing(storage.connect(self.database)) as connection:
             rows = connection.execute(
                 """SELECT id, title, mode, pinned, locked, archived, space, created_at, updated_at
                    FROM conversations ORDER BY CASE WHEN id='dot' THEN 0 ELSE 1 END, pinned DESC, updated_at DESC"""
@@ -346,7 +347,7 @@ class AssistantState:
         clean_mode = "dot" if mode == "dot" else "chat"
         clean_space = " ".join(str(space or "General").split())[:40] or "General"
         now = datetime.now(timezone.utc).isoformat()
-        with self.lock, closing(sqlite3.connect(self.database)) as connection, connection:
+        with self.lock, closing(storage.connect(self.database)) as connection, connection:
             connection.execute(
                 """INSERT INTO conversations (id, title, mode, pinned, locked, archived, space, created_at, updated_at)
                    VALUES (?, ?, ?, 0, 0, 0, ?, ?, ?)""",
@@ -362,7 +363,7 @@ class AssistantState:
         if tid == "dot":
             raise ValueError("Pinned primary workspace cannot be locked or archived.")
         now = datetime.now(timezone.utc).isoformat()
-        with self.lock, closing(sqlite3.connect(self.database)) as connection, connection:
+        with self.lock, closing(storage.connect(self.database)) as connection, connection:
             if not connection.execute("SELECT 1 FROM conversations WHERE id = ?", (tid,)).fetchone():
                 raise ValueError("Conversation not found.")
             if pinned is not None:
@@ -377,7 +378,7 @@ class AssistantState:
         return self.list_conversations()
 
     def is_locked(self, thread_id):
-        with self.lock, closing(sqlite3.connect(self.database)) as connection:
+        with self.lock, closing(storage.connect(self.database)) as connection:
             row = connection.execute("SELECT locked FROM conversations WHERE id = ?", (str(thread_id or "dot"),)).fetchone()
             return bool(row and row[0])
 
@@ -386,7 +387,7 @@ class AssistantState:
         if not clean_title:
             raise ValueError("Enter a conversation title.")
         now = datetime.now(timezone.utc).isoformat()
-        with self.lock, closing(sqlite3.connect(self.database)) as connection, connection:
+        with self.lock, closing(storage.connect(self.database)) as connection, connection:
             if not connection.execute(
                 "UPDATE conversations SET title = ?, updated_at = ? WHERE id = ?",
                 (clean_title, now, str(thread_id)),
@@ -398,7 +399,7 @@ class AssistantState:
         tid = str(thread_id)
         if tid == "dot":
             raise ValueError("The pinned Slash conversation cannot be deleted directly; clear messages via Delete action.")
-        with self.lock, closing(sqlite3.connect(self.database)) as connection, connection:
+        with self.lock, closing(storage.connect(self.database)) as connection, connection:
             row = connection.execute("SELECT locked FROM conversations WHERE id = ?", (tid,)).fetchone()
             if row and row[0]:
                 raise ValueError("This conversation is locked. Unlock it before deleting.")
@@ -431,7 +432,7 @@ class AssistantState:
                 connection.execute("UPDATE conversations SET updated_at = ? WHERE id = ?", (now, tid))
 
     def ensure_available(self, generation=None):
-        with self.lock, closing(sqlite3.connect(self.database)) as connection:
+        with self.lock, closing(storage.connect(self.database)) as connection:
             self.check_generation(generation)
             if self.snapshot(connection)[3]:
                 raise AssistantUnavailable("Assistant is paused. Choose Resume in Assistant actions.")
@@ -461,12 +462,12 @@ class AssistantState:
         ]
 
     def call_cards(self, thread_id="dot"):
-        with self.lock, closing(sqlite3.connect(self.database)) as connection:
+        with self.lock, closing(storage.connect(self.database)) as connection:
             return self._call_cards(connection, thread_id=thread_id)
 
     def call_transcript(self, session):
         sid = call_uuid(session)
-        with self.lock, closing(sqlite3.connect(self.database)) as connection:
+        with self.lock, closing(storage.connect(self.database)) as connection:
             row = connection.execute(
                 "SELECT duration, recap, interrupted FROM call_ends WHERE session = ?", (sid,)
             ).fetchone()
@@ -510,7 +511,7 @@ class AssistantState:
                 raise ValueError("Invalid interrupted speech.")
             pending = json.dumps(dict(turn=call_uuid(pending.get("turn")),user=pending.get("user",""),
                                       assistant=pending.get("assistant",""),started=datetime.now(timezone.utc).isoformat()))
-        with self.lock, closing(sqlite3.connect(self.database)) as connection, connection:
+        with self.lock, closing(storage.connect(self.database)) as connection, connection:
             self.check_generation(generation)
             connection.execute(
                 """INSERT OR IGNORE INTO call_ends
@@ -522,7 +523,7 @@ class AssistantState:
             return self._call_cards(connection, thread_id=thread_id)
 
     def next_call_recap(self):
-        with self.lock, closing(sqlite3.connect(self.database)) as connection:
+        with self.lock, closing(storage.connect(self.database)) as connection:
             if self.snapshot(connection)[3]:
                 return None
             row = connection.execute(
@@ -545,7 +546,7 @@ class AssistantState:
             return session, encoded, exchanges
 
     def finish_call_recap(self, session, turns, recap):
-        with self.lock, closing(sqlite3.connect(self.database)) as connection, connection:
+        with self.lock, closing(storage.connect(self.database)) as connection, connection:
             connection.execute(
                 "UPDATE call_ends SET recap = ?, recap_turns = NULL WHERE session = ? AND recap_turns = ?",
                 (recap, session, turns),
@@ -558,7 +559,7 @@ class AssistantState:
     def change(self, payload):
         action = payload.get("action")
         now = datetime.now(timezone.utc).isoformat()
-        with self.lock, closing(sqlite3.connect(self.database)) as connection:
+        with self.lock, closing(storage.connect(self.database)) as connection:
             with connection:
                 current = self.snapshot(connection)
                 reset = self._apply(connection, action, payload, current, now)

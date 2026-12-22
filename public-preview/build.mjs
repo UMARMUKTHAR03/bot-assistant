@@ -8,6 +8,8 @@ const web=join(dir,"oxygen-app");
 const chatOrigin=process.env.OXYGEN_PUBLIC_CHAT_ORIGIN || "";
 const micMode=process.env.OXYGEN_PUBLIC_MIC_MODE || "";
 const firebaseEntry=process.env.OXYGEN_PUBLIC_FIREBASE_ENTRY || "";
+const guestFiles=process.env.OXYGEN_PUBLIC_GUEST_FILES || "";
+if(guestFiles && guestFiles!=="bounded") throw Error("Unexpected public guest file configuration");
 const authHost="https://oxygen-public-text-api.onrender.com";
 if(firebaseEntry && firebaseEntry!=="pilot") throw Error("Unexpected public account pilot configuration");
 if(micMode && (!chatOrigin || !["final","draft"].includes(micMode))) throw Error("Unexpected public Mic build mode");
@@ -40,12 +42,13 @@ if(firebaseEntry) {
 }
 copy("public-preview/public-responsive.css",join(web,"styles","public-responsive.css"));
 copy("public-preview/public-responsive.js",join(web,"scripts","public-responsive.js"));
+copy("public-preview/public-features.js",join(web,"scripts","public-features.js"));
 if(chatOrigin) copy("public-preview/public-text.js",join(web,"scripts/public-text.js"));
 if(micMode) {
   for(const filename of ["public-mic.js","public-mic-worklet.js"]) copy("public-preview/"+filename,join(web,"scripts",filename));
   copy("public-preview/public-mic.css",join(web,"styles","public-mic.css"));
   const settings=join(web,"scripts","settings.js");
-  const old=readFileSync(settings,"utf8");
+  const old=readFileSync(settings,"utf8").replaceAll("\r\n","\n");
   const phrase="Dictation preferences do not change the interface. This preview does not use your microphone.";
   const anchor='  const resetLocale=textNode("button",uiText("Reset interface language"));';
   if(old.split(phrase).length!==2 || old.split(anchor).length!==2) throw Error("Public Settings inputs changed");
@@ -53,7 +56,7 @@ if(micMode) {
     .replace(anchor,'  general.querySelector("#guest-language").disabled=true;\n'+anchor));
 }
 
-let html=readFileSync(join(root,overlay,"index.html"),"utf8");
+let html=readFileSync(join(root,overlay,"index.html"),"utf8").replaceAll("\r\n","\n");
 function replaceOnce(old,next){
   const pieces=html.split(old);
   if(pieces.length!==2) throw Error("Public-shell input changed: "+old);
@@ -91,7 +94,7 @@ if(chatOrigin) {
 const start=html.indexOf('            <section id="mic-inline"');
 const end=html.indexOf("          </form>",start);
 if(start<0 || end<=start) throw Error("Missing private audio controls");
-html=html.slice(0,start)+(micMode?readFileSync(join(root,"public-preview/public-mic.html"),"utf8"):"")+html.slice(end);
+html=html.slice(0,start)+(micMode?readFileSync(join(root,"public-preview/public-mic.html"),"utf8").replaceAll("\r\n","\n"):"")+html.slice(end);
 if(micMode) {
   replaceOnce('<body class="sidebar-closed">','<body class="sidebar-closed" data-public-mic-mode="'+micMode+'">');
   replaceOnce('<link rel="stylesheet" href="./styles/oxygen.css">',
@@ -104,7 +107,8 @@ if(micMode) {
               "Limited public Chat and dictation. Voice calls, web search and accounts are off.");
   replaceOnce('</body>','<script src="./scripts/public-mic.js"></script>\n</body>');
 }
-replaceOnce('</body>','<script src="./scripts/public-responsive.js"></script>\n</body>');
+replaceOnce('</body>','<script src="./scripts/public-features.js"></script>\n<script src="./scripts/public-responsive.js"></script>\n</body>');
+if(guestFiles) replaceOnce('<body class="sidebar-closed"','<body class="sidebar-closed" data-guest-files="bounded"');
 if(firebaseEntry) {
   replaceOnce('<link rel="stylesheet" href="./styles/oxygen.css">',
               '<link rel="stylesheet" href="./styles/oxygen.css">\n<link rel="stylesheet" href="./styles/firebase-pilot.css">');
@@ -127,7 +131,7 @@ if(firebaseEntry) {
     .replaceAll("Live Chat, Mic, web search and accounts are off.","Live Chat, Mic and web search are off. Separate approved account pilot available.");
 }
 const scripts=[...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map(x=>x[1]);
-if(scripts.length!==assets.filter(x=>x.endsWith(".js")).length+3+(chatOrigin?1:0)+(micMode?1:0)
+if(scripts.length!==assets.filter(x=>x.endsWith(".js")).length+4+(chatOrigin?1:0)+(micMode?1:0)
     ||scripts.some(x=>!x.startsWith("./") || !lstatSync(join(web,x)).isFile())) throw Error("Unexpected scripts");
 writeFileSync(join(web,"index.html"),html);
 writeFileSync(join(dir,"index.html"),`<!doctype html><html lang="en"><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=/oxygen-app/"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Oxygen · Public demo</title><body><a href="/oxygen-app/">Open Oxygen’s public demo</a></body></html>\n`);

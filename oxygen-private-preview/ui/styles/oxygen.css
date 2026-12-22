@@ -60,11 +60,11 @@ body.sidebar-closed .top-start .compact-brand,body.sidebar-closed #open-sidebar 
 .tool-button { border:1px solid var(--line) }
 .tool-button svg { width:20px;height:20px }
 /* On the signed-out home, show the single Plus glyph without a resting ring. */
-body:has(#demo-account-actions > a[href="#login"]) #chat:not(.has-messages) #more { border-color:transparent;background:transparent;box-shadow:none }
-body:has(#demo-account-actions > a[href="#login"]) #chat:not(.has-messages) #more svg { width:24px;height:24px }
-@media (hover:hover) { body:has(#demo-account-actions > a[href="#login"]) #chat:not(.has-messages) #more:not(:disabled):hover { background:var(--hover) } }
-body:has(#demo-account-actions > a[href="#login"]) #chat:not(.has-messages) #more:not(:disabled):is(:active,[aria-expanded="true"]) { background:var(--hover) }
-body:has(#demo-account-actions > a[href="#login"]) #chat:not(.has-messages) #more:disabled { opacity:.42;cursor:default }
+body:has(#demo-account-actions > a:is([href="#login"],[href="/auth/firebase/login"])) #chat:not(.has-messages) #more { border-color:transparent;background:transparent;box-shadow:none }
+body:has(#demo-account-actions > a:is([href="#login"],[href="/auth/firebase/login"])) #chat:not(.has-messages) #more svg { width:24px;height:24px }
+@media (hover:hover) { body:has(#demo-account-actions > a:is([href="#login"],[href="/auth/firebase/login"])) #chat:not(.has-messages) #more:not(:disabled):hover { background:var(--hover) } }
+body:has(#demo-account-actions > a:is([href="#login"],[href="/auth/firebase/login"])) #chat:not(.has-messages) #more:not(:disabled):is(:active,[aria-expanded="true"]) { background:var(--hover) }
+body:has(#demo-account-actions > a:is([href="#login"],[href="/auth/firebase/login"])) #chat:not(.has-messages) #more:disabled { opacity:.42;cursor:default }
 
 .icon-button.primary svg { width:20px;height:20px }
 .tools-root { position:relative }
@@ -522,8 +522,7 @@ body:not(:has(#composer.public-guest-composer)):has(#demo-account-actions > a[hr
 @media(max-width:480px) and (orientation:portrait){
  body:has(#demo-account-actions > a[href="#login"]) #iphone-sidebar-search{display:inline-flex;margin-inline-start:auto;border:1px solid var(--line);background:var(--bg)}
  body:has(#demo-account-actions > a[href="#login"]) #sidebar .sidebar-head{gap:6px}
- body:has(#demo-account-actions > a[href="#login"]) #sidebar #close-sidebar:not(:focus-visible){position:absolute;clip-path:inset(50%);overflow:hidden;white-space:nowrap}
- body:has(#demo-account-actions > a[href="#login"]) #sidebar #close-sidebar:focus-visible{position:absolute;inset-inline-end:16px;z-index:2;background:var(--bg)}
+ body:has(#demo-account-actions > a:is([href="#login"],[href="/auth/firebase/login"])) #sidebar #close-sidebar{flex:none}
 }
 
 @media(max-width:480px) and (orientation:portrait) {

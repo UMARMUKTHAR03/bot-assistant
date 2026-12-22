@@ -1,0 +1,11 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Approve Oxygen QR sign-in</title><link rel="stylesheet" href="/login.css">
+<main><h1>Approve QR sign-in</h1><p>Only approve a sign-in you personally started. Compare your desktop's code before approving.</p>
+<p id="qr-status" role="status" aria-live="polite">Checking signed-in account…</p>
+<a id="qr-direct-login" href="/auth/firebase/login" target="_blank" rel="noopener noreferrer" hidden>Continue to Email or Google sign-in in a new tab</a>
+<button id="qr-check" type="button">Check signed-in account</button>
+<section id="qr-grant-panel" hidden><p>Signed in as <strong id="qr-account"></strong>.</p>
+<label>Comparison code <input id="qr-compare" inputmode="numeric" autocomplete="off" maxlength="8"></label>
+<label><input id="qr-consent" type="checkbox"> I started this sign-in and approve access to my workspace on that device.</label>
+<button id="qr-approve" type="button">Approve sign-in</button><button id="qr-deny" type="button">Do not approve</button></section>
+<a href="/">Return to Oxygen</a></main><script type="module" src="/auth/qr/approve.js"></script></html>

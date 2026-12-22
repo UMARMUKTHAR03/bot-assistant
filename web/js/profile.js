@@ -1412,7 +1412,7 @@ async function renderFullSettings(cat = activeSettingsCat) {
             for (const p of (await request("/api/settings")).plugins) row(p.name,p.connected?"Configured":"Needs setup",p.description);
         } else if (cat === "security" || cat === "account") {
             row("Name",prefUser());
-            if (window.account) row("Email",window.account.email);
+            if (window.account) { if (window.account.signInMethod==="phone") row("Sign-in method","Phone"); else row("Email",window.account.email); }
             row("Plan",window.account?"Personal":"Local","No subscription managed by this app.");
             if (window.account) {
                 row("Password",link("Change password",()=>{

@@ -6,6 +6,7 @@ import json
 import os
 import re
 import sqlite3
+from backend import storage
 from contextlib import closing, contextmanager
 from http.client import HTTPConnection, HTTPException
 from socket import SHUT_RDWR
@@ -714,7 +715,7 @@ def vision_inputs(database, attachments):
     """Resolve current-turn image bytes only inside this account's attachment store."""
     from PIL import Image, ImageOps
     images = []
-    with closing(sqlite3.connect(database)) as connection:
+    with closing(storage.connect(database)) as connection:
         for file in attachments:
             if not file.get("blobId") or not re.search(r"\.(?:png|jpe?g|webp|bmp|gif)$", file["name"], re.I):
                 continue

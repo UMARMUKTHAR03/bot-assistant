@@ -1135,7 +1135,7 @@ document.querySelectorAll("[data-audio]").forEach((button) => {
 });
 
 const themeChoices = document.querySelectorAll("[data-theme-choice]");
-const themeKey = "local-assistant-theme:" + (window.account?.email || "local");
+const themeKey = "local-assistant-theme:" + (window.account?.storageKey || window.account?.email || "local");
 
 function applyTheme(choice) {
     document.documentElement.dataset.theme = choice;

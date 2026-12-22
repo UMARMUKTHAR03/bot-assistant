@@ -3,6 +3,7 @@ from contextlib import closing
 import re
 import secrets
 import sqlite3
+from backend import storage
 import time
 
 from backend.accounts import digest
@@ -36,7 +37,7 @@ class NativeFirebaseExchange:
     @staticmethod
     def initialize(db):
         """Add a separate optional table; preserve native accounts and sessions schema."""
-        with closing(sqlite3.connect(db)) as cn, cn:
+        with closing(storage.connect(db)) as cn, cn:
             cn.execute("""CREATE TABLE IF NOT EXISTS oxygen_firebase_native_identity (
                 project TEXT NOT NULL,
                 uid TEXT NOT NULL,
@@ -48,7 +49,7 @@ class NativeFirebaseExchange:
         """Explicit operator action only, never called by an HTTP exchange."""
         if not self.owner or self.allow_new:
             raise FirebaseExchangeDenied()
-        with closing(sqlite3.connect(self.db)) as cn, cn:
+        with closing(storage.connect(self.db)) as cn, cn:
             cn.execute("PRAGMA foreign_keys=ON")
             cn.execute("BEGIN IMMEDIATE")
             row = cn.execute("SELECT email FROM accounts WHERE id=?", (self.owner,)).fetchone()
@@ -79,7 +80,7 @@ class NativeFirebaseExchange:
                 or claims.get("sub") != self.uid or claims.get("uid", self.uid) != self.uid
                 or claims.get("email_verified") is not True
                 or not isinstance(email, str) or email.casefold() != self.email
-                or not isinstance(source, dict) or source.get("sign_in_provider") != "password"
+                or not isinstance(source, dict) or source.get("sign_in_provider") != "password" or source.get("tenant") is not None
                 or type(auth_time) is not int or not now - FRESHNESS <= auth_time <= now
                 or type(expiry) is not int or expiry <= now):
             raise FirebaseExchangeDenied()
@@ -94,7 +95,7 @@ class NativeFirebaseExchange:
         age = min(TTL, expiry - now)
         new_token = secrets.token_urlsafe(32)
         try:
-            with closing(sqlite3.connect(self.db)) as cn, cn:
+            with closing(storage.connect(self.db)) as cn, cn:
                 cn.execute("PRAGMA foreign_keys=ON")
                 cn.execute("BEGIN IMMEDIATE")
                 row = cn.execute("""SELECT a.id, a.email FROM oxygen_firebase_native_identity i
@@ -109,6 +110,7 @@ class NativeFirebaseExchange:
                     # Empty salt marks Firebase-only accounts; the legacy password paths reject it.
                     cn.execute("INSERT INTO accounts VALUES(?,?,?,?,?,?)",
                                (owner,self.email,name,b"",secrets.token_bytes(64),now))
+                    storage.reserve_workspace(cn,owner)
                     cn.execute("INSERT INTO oxygen_firebase_native_identity VALUES(?,?,?)",
                                (self.project,self.uid,owner))
                 else:

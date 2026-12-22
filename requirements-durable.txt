@@ -1,0 +1,2 @@
+# Optional, isolated remote storage driver; not part of current default deployment.
+libsql==0.1.11

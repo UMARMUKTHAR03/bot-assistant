@@ -26,7 +26,7 @@
     const post = (path, data) => request("/api/" + path, {
         method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(data)
     });
-    const key = suffix => "assistant:" + (window.account?.email || "local") + ":" + suffix;
+    const key = suffix => "assistant:" + (window.account?.storageKey || window.account?.email || "local") + ":" + suffix;
     const read = (suffix, fallback = "") => {
         try {return JSON.parse(localStorage.getItem(key(suffix))) ?? fallback;} catch {return fallback;}
     };

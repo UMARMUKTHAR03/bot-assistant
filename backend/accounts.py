@@ -8,6 +8,7 @@ import os
 import re
 import secrets
 import sqlite3
+from backend import storage
 import threading
 from backend.providers import SessionConnections
 import time
@@ -35,8 +36,9 @@ class Accounts:
         self.lock = threading.Lock()
         self.buckets = defaultdict(deque)
         self.limit = int(os.getenv("BOT_ACCOUNT_LIMIT", "50"))
+        if storage.capacity() is not None:self.limit=min(self.limit,storage.capacity())
         self.origin = os.getenv("BOT_ORIGIN", "").rstrip("/")
-        with closing(sqlite3.connect(self.db)) as db, db:
+        with closing(storage.connect(self.db)) as db, db:
             db.executescript("""
                 PRAGMA foreign_keys=ON;
                 CREATE TABLE IF NOT EXISTS accounts(
@@ -47,9 +49,10 @@ class Accounts:
                     expires INTEGER NOT NULL);
                 CREATE INDEX IF NOT EXISTS owner_sessions ON sessions(owner,expires);
             """)
+            storage.initialize_registry(db)
 
     def resume(self):
-        with closing(sqlite3.connect(self.db)) as db:
+        with closing(storage.connect(self.db)) as db:
             for uid, in db.execute("SELECT id FROM accounts"):
                 self.workspace(uid)
 
@@ -95,7 +98,7 @@ class Accounts:
         if unified and path == "/auth/register" and h.command == "POST":
             h._json(410, {"error": "Use Oxygen sign up from the start page."})
             return False
-        with closing(sqlite3.connect(self.db)) as db, db:
+        with closing(storage.connect(self.db)) as db, db:
             if path in ("/auth/register","/auth/login","/auth/logout") and h.command == "POST":
                 self.authenticate(h, db, token, path)
                 return False
@@ -112,7 +115,7 @@ class Accounts:
                     return False
                 from pathlib import Path
                 page = (Path(__file__).resolve().parents[1] / "web/login.html").read_bytes()
-                if os.getenv("BOT_EPHEMERAL") == "1":
+                if os.getenv("BOT_EPHEMERAL") == "1" and not storage.production_ready():
                     page = page.replace(b"Your own workspace for chats, files, and Dot.",
                         b"Free server. Accounts, files and chats may disappear after sleep or restart. Use a unique password and avoid sensitive data.")
                 h._send(200, page, "text/html; charset=utf-8")
@@ -123,7 +126,7 @@ class Accounts:
         if path in ("/auth/password", "/auth/logout-others") and h.command == "POST":
             if not self.allow("security:" + uid, 6):
                 return h._json(429, {"error": "Try again in a minute."})
-            with closing(sqlite3.connect(self.db)) as db, db:
+            with closing(storage.connect(self.db)) as db, db:
                 if path == "/auth/password":
                     try:
                         fields = h._read_json_body(4096)
@@ -145,7 +148,7 @@ class Accounts:
             h._json(200, {"ok":True})
             return False
         if path == "/account.js":
-            body = "window.account=" + json.dumps(dict(name=name, email=email)) + ";"
+            body = "window.account=" + json.dumps(dict(name=name, email=email, **({"storageKey":"phone-"+uid,"signInMethod":"phone"} if email is None else {}))) + ";"
             h._send(200, body.encode(), "text/javascript; charset=utf-8")
             return False
         if h.command == "POST" and not self.allow(uid, 100):
@@ -198,6 +201,7 @@ class Accounts:
                 return h._json(503, {"error": "Registration capacity reached."})
             try:
                 db.execute("INSERT INTO accounts VALUES(?,?,?,?,?,?)", (uid, email, name, salt, hashed, now))
+                storage.reserve_workspace(db,uid)
             except sqlite3.IntegrityError:
                 return h._json(409, {"error": "This email is already registered. Try signing in."})
         else:

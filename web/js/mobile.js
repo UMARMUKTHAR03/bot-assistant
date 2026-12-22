@@ -73,7 +73,7 @@
     finder.append(svg("search"),query);
     more.append(top,hint,grid,finder);
     document.body.append(more,nav);
-    const pinKey = "oxygen:tabs:"+(window.account?.email || "local");
+    const pinKey = "oxygen:tabs:"+(window.account?.storageKey || window.account?.email || "local");
     let pinned = [];
     try {
         const list = JSON.parse(localStorage.getItem(pinKey));

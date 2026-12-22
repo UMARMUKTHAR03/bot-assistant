@@ -9,6 +9,7 @@ import re
 import shutil
 import socket
 import sqlite3
+from backend import storage
 import wave
 from contextlib import closing
 from datetime import datetime, timezone
@@ -117,7 +118,7 @@ class Chat:
             adapter.database = database
         self.turn_lock = Lock()
         self.recap_ready = Event()
-        with closing(sqlite3.connect(database)) as connection, connection:
+        with closing(storage.connect(database)) as connection, connection:
             connection.execute(
                 """
                 CREATE TABLE IF NOT EXISTS messages (
@@ -198,7 +199,7 @@ class Chat:
             return f"**Scheduled Reminder: {title}**\n\n{prompt}", []
         articles = []
         if kind in ("monitor", "research"):
-            with closing(sqlite3.connect(self.database)) as db:
+            with closing(storage.connect(self.database)) as db:
                 if not self.state.online_research(db):
                     raise AssistantUnavailable("Online research is disabled.")
             topic = topic_for(prompt) or ("deep" if kind == "research" else "search")
@@ -240,7 +241,7 @@ class Chat:
                 logger.warning("Could not process pending call recaps.")
 
     def history(self, thread_id="dot"):
-        with closing(sqlite3.connect(self.database)) as connection:
+        with closing(storage.connect(self.database)) as connection:
             return self._messages(connection, thread_id=thread_id)
 
     @staticmethod
@@ -292,7 +293,9 @@ class Chat:
         blob_id = str(uuid4())
         mime_type = mimetypes.guess_type(filename)[0] or "application/octet-stream"
         now = datetime.now(timezone.utc).isoformat()
-        with self.state.lock, closing(sqlite3.connect(self.database)) as connection, connection:
+        with self.state.lock, closing(storage.connect(self.database)) as connection, connection:
+            try:storage.check_blob(connection,len(raw))
+            except ValueError as exc:raise AttachmentError(str(exc)) from None
             used = connection.execute("SELECT coalesce(sum(length(data)),0) FROM attachment_blobs").fetchone()[0]
             if used + len(raw) > MAX_BLOB_BYTES:
                 raise AttachmentError("Attachment storage is full. Delete a file in Space first.")
@@ -304,7 +307,7 @@ class Chat:
 
     def get_generated_file(self, file_id, *, uploaded=False):
         file_id = call_uuid(file_id)
-        with self.state.lock, closing(sqlite3.connect(self.database)) as connection:
+        with self.state.lock, closing(storage.connect(self.database)) as connection:
             table = "attachment_blobs" if uploaded else "generated_files"
             return connection.execute(
                 f"SELECT filename, mime_type, data FROM {table} WHERE id = ?",
@@ -316,7 +319,7 @@ class Chat:
             raise ValueError("Invalid message ID.")
         if emoji not in ALLOWED_REACTIONS:
             raise ValueError("Unsupported reaction emoji.")
-        with self.state.lock, closing(sqlite3.connect(self.database)) as connection, connection:
+        with self.state.lock, closing(storage.connect(self.database)) as connection, connection:
             row = connection.execute(
                 "SELECT reactions FROM messages WHERE id = ? AND voice_session IS NULL",
                 (message_id,),
@@ -339,7 +342,7 @@ class Chat:
     def switch_message_version(self, message_id, version):
         if type(message_id) is not int or message_id <= 0 or type(version) is not int or version <= 0:
             raise ValueError("Invalid message version request.")
-        with self.state.lock, closing(sqlite3.connect(self.database)) as connection, connection:
+        with self.state.lock, closing(storage.connect(self.database)) as connection, connection:
             user_row = connection.execute(
                 "SELECT thread_id FROM messages WHERE id = ? AND role = 'user' AND voice_session IS NULL",
                 (message_id,),
@@ -394,6 +397,7 @@ class Chat:
         now = datetime.now(timezone.utc).isoformat()
         stored = []
         for filename, mime_type, data in items:
+            storage.check_blob(connection,len(data))
             file_id = str(uuid4())
             connection.execute(
                 """INSERT INTO generated_files (id, filename, mime_type, size_bytes, data, created_at)
@@ -417,7 +421,7 @@ class Chat:
 
     def _run_file_action(self, action, content, attachments, context, instructions, memory, progress, cancelled, adapter):
         if action == "image_to_pdf":
-            with self.state.lock, closing(sqlite3.connect(self.database)) as connection:
+            with self.state.lock, closing(storage.connect(self.database)) as connection:
                 blob = self._find_blob_for_kind(connection, attachments, context, IMAGE_EXTENSIONS)
             if blob is None:
                 return "No uploaded image was found in this conversation. Attach a PNG, JPEG, WEBP, BMP, or GIF image and ask again.", []
@@ -429,7 +433,7 @@ class Chat:
             return f"Converted **{filename}** to PDF: **{out_name}**.", [(out_name, mime, data)]
 
         if action == "pdf_to_images":
-            with self.state.lock, closing(sqlite3.connect(self.database)) as connection:
+            with self.state.lock, closing(storage.connect(self.database)) as connection:
                 blob = self._find_blob_for_kind(connection, attachments, context, {".pdf"})
             if blob is None:
                 return "No uploaded PDF was found in this conversation. Attach a PDF file and ask again.", []
@@ -533,7 +537,7 @@ class Chat:
         voice_research = None
         if voice_session is not None and topic:
             # A public feed read can outlast an ended call. Do not hold up the next turn.
-            with self.state.lock, closing(sqlite3.connect(self.database)) as connection:
+            with self.state.lock, closing(storage.connect(self.database)) as connection:
                 check_voice(connection)
                 enabled = self.state.online_research(connection) and not personal
             voice_research = enabled, lookup_sources(topic) if enabled else []
@@ -542,7 +546,7 @@ class Chat:
         with self.turn_lock:
             if timing is not None:
                 timing["queue"] = (perf_counter() - queued_at) * 1000
-            with self.state.lock, closing(sqlite3.connect(self.database)) as connection:
+            with self.state.lock, closing(storage.connect(self.database)) as connection:
                 self.state.check_generation(generation)
                 check_voice(connection)
                 if not attachments and reuse_attachments_from is not None:
@@ -662,7 +666,7 @@ class Chat:
                 finally:
                     if timing is not None:
                         timing["model"] = (perf_counter() - model_started) * 1000
-            with self.state.lock, closing(sqlite3.connect(self.database)) as connection, connection:
+            with self.state.lock, closing(storage.connect(self.database)) as connection, connection:
                 self.state.check_generation(generation)
                 check_voice(connection)
                 if request_id is not None and cancelled():
@@ -756,7 +760,7 @@ class Chat:
                 return {"reply": answer, "sources": sources} if voice_session is not None else self._messages(connection, thread_id=thread_id)
 
     def list_space_files(self):
-        with self.state.lock, closing(sqlite3.connect(self.database)) as connection:
+        with self.state.lock, closing(storage.connect(self.database)) as connection:
             gen_rows = connection.execute(
                 "SELECT id, filename, mime_type, size_bytes, created_at FROM generated_files ORDER BY created_at DESC"
             ).fetchall()
@@ -779,7 +783,7 @@ class Chat:
 
     def delete_space_file(self, file_id, source="generated"):
         file_id = call_uuid(file_id)
-        with self.state.lock, closing(sqlite3.connect(self.database)) as connection, connection:
+        with self.state.lock, closing(storage.connect(self.database)) as connection, connection:
             table = "attachment_blobs" if source == "uploaded" else "generated_files"
             cur = connection.execute(f"DELETE FROM {table} WHERE id = ?", (file_id,))
             if cur.rowcount == 0:
@@ -788,7 +792,9 @@ class Chat:
 
     def storage_stats(self):
         db_bytes = self.database.stat().st_size if self.database.exists() else 0
-        with self.state.lock, closing(sqlite3.connect(self.database)) as connection:
+        with self.state.lock, closing(storage.connect(self.database)) as connection:
+            if storage.remote_enabled():
+                db_bytes=connection.execute("PRAGMA page_count").fetchone()[0]*connection.execute("PRAGMA page_size").fetchone()[0]
             msg_count = connection.execute("SELECT COUNT(*) FROM messages").fetchone()[0]
             conv_count = connection.execute("SELECT COUNT(*) FROM conversations").fetchone()[0]
             gen_count, gen_bytes = connection.execute(
@@ -1375,6 +1381,8 @@ class Handler(BaseHTTPRequestHandler):
         if size <= 0:
             self._json(HTTPStatus.BAD_REQUEST, {"error": f"{filename or 'File'} is empty."})
             return
+        if storage.remote_enabled() and size>storage.REMOTE_BLOB_MAX:
+            self._json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE,{"error":"Durable file limit is 1 MiB per file."});return
         if size > MAX_UPLOAD_BYTES:
             self._json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {
                 "error": f"{filename or 'File'} exceeds the {MAX_UPLOAD_BYTES // (1024 * 1024)} MiB upload limit."
@@ -1607,7 +1615,7 @@ class Handler(BaseHTTPRequestHandler):
             if action in ("control", "navigate", "close"):
                 event = {"control": "Browser control returned to assistant" if st["control"] == "dot" else "Browser control taken over",
                          "navigate": "Opened a browser page", "close": "Closed browser session"}[action]
-                with self.chat.state.lock, closing(sqlite3.connect(self.chat.database)) as db, db:
+                with self.chat.state.lock, closing(storage.connect(self.chat.database)) as db, db:
                     record_activity(db, event, datetime.now(timezone.utc).isoformat())
             self._json(HTTPStatus.OK, st)
         except ValueError as exc:
@@ -1728,8 +1736,10 @@ def main():
     accounts = chat = None
     if hosted:
         from backend.accounts import Accounts
+        storage.configure(args.data_dir)
         accounts = Accounts(args.data_dir, factory)
         accounts.resume()
+        storage.verify_startup()
     else:
         chat = factory(db_path)
         Thread(target=chat.adapter.warmup, daemon=True, name="model-warmup").start()

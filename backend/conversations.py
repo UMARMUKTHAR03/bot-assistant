@@ -1,5 +1,6 @@
 """Read and save conversation content within the current account database."""
 import sqlite3
+from backend import storage
 from contextlib import closing
 from datetime import datetime, timezone
 from uuid import uuid4
@@ -10,7 +11,7 @@ def search(state, query):
     if not isinstance(query, str) or not 1 <= len(query.strip()) <= 160:
         raise ValueError("Enter up to 160 characters.")
     term = query.strip().casefold()
-    with state.lock, closing(sqlite3.connect(state.database)) as db:
+    with state.lock, closing(storage.connect(state.database)) as db:
         db.create_function("fold", 1, lambda s: s.casefold())
         rows = db.execute("""
             SELECT c.id, c.title, c.archived,
@@ -41,7 +42,7 @@ def save_temporary(state, messages):
             raise ValueError("Cannot save an empty or oversized message.")
         rows.append((cid, role, text, now))
     title = " ".join(rows[0][2].split())[:44]
-    with state.lock, closing(sqlite3.connect(state.database)) as db, db:
+    with state.lock, closing(storage.connect(state.database)) as db, db:
         db.execute("""INSERT INTO conversations (id,title,mode,space,pinned,locked,archived,created_at,updated_at)
                       VALUES (?,?,'chat','General',0,0,0,?,?)""", (cid, title, now, now))
         db.executemany("INSERT INTO messages (thread_id,role,content,created_at) VALUES (?,?,?,?)", rows)
@@ -49,7 +50,7 @@ def save_temporary(state, messages):
 
 
 def usage(state):
-    with state.lock, closing(sqlite3.connect(state.database)) as db:
+    with state.lock, closing(storage.connect(state.database)) as db:
         counts = {}
         for name, sql in {
             "chats": "SELECT count(*) FROM conversations WHERE id != 'dot'",

@@ -27,6 +27,20 @@ class GuestStatic:
                 raise ValueError("Invalid guest asset type")
             self.assets[entry] = (mime, filename.read_bytes())
 
+    def enable_signup(self):
+        """Only the opt-in auth runtime rewrites existing signup CTAs in memory.
+        The static build and default guest bytes remain untouched.
+        """
+        replacements={
+            "index.html":(b'href="#signup"',b'href="/auth/firebase/login#signup"'),
+            "scripts/navigation.js":(b'signup:["Sign up for free","#signup"]',b'signup:["Sign up for free","/auth/firebase/login#signup"]'),
+            "scripts/dialogs.js":(b'buttonLink("Sign up for free","#signup" + query)',b'buttonLink("Sign up for free","/auth/firebase/login#signup")'),
+        }
+        for name,(old,new) in replacements.items():
+            mime,payload=self.assets[name]
+            if old not in payload:raise ValueError("Guest signup CTA changed; review routing.")
+            self.assets[name]=(mime,payload.replace(old,new))
+
     def handle(self, handler):
         path = handler.path.partition("?")[0]
         if handler.command not in ("GET", "HEAD") or (path != PREFIX[:-1] and not path.startswith(PREFIX)):

@@ -6,6 +6,7 @@ import mimetypes
 import os
 import re
 import sqlite3
+from backend import storage
 import subprocess
 from contextlib import closing
 from datetime import datetime, timezone
@@ -49,7 +50,7 @@ def space(chat, d):
     action = d["action"]
     fid, folder = d.get("id", ""), d.get("folder", "")
     now = datetime.now(timezone.utc).isoformat()
-    with closing(sqlite3.connect(chat.database)) as db, db:
+    with closing(storage.connect(chat.database)) as db, db:
         db.execute("CREATE TABLE IF NOT EXISTS space_meta(id TEXT PRIMARY KEY, folder TEXT, modified TEXT, source_text TEXT)")
         db.execute("CREATE TABLE IF NOT EXISTS space_folders(name TEXT PRIMARY KEY, created TEXT)")
         if action == "list":
@@ -108,7 +109,26 @@ def space(chat, d):
 def coding(chat, d):
     repo = d.get("repo", "Default")
     check(re.fullmatch(r"[a-zA-Z0-9][\w-]{0,39}", repo), "Use letters, numbers, hyphens or underscores.")
-    path = Path(chat.database).with_suffix(".projects") / repo
+    if not storage.remote_enabled():
+        return _coding(chat,d,repo,Path(chat.database).with_suffix(".projects")/repo)
+    # Remote database is authoritative. Each operation materializes private
+    # temporary Git state, commits a complete new revision before success,
+    # and discards the scratch checkout.
+    from tempfile import TemporaryDirectory
+    from backend.project_storage import ProjectStore,archive,restore
+    store=ProjectStore(chat.database)
+    revision,raw=store.load(repo)
+    with TemporaryDirectory(prefix="oxygen-project-") as directory:
+        path=Path(directory)/repo
+        path.mkdir(mode=0o700)
+        if raw is not None:restore(raw,path)
+        result=_coding(chat,d,repo,path,known_repos=sorted(set(store.list()+[repo])))
+        if revision is None or d.get("action")=="save" or (d.get("action")=="command" and d.get("command")=="git commit"):
+            store.save(repo,revision,archive(path))
+        return result
+
+
+def _coding(chat,d,repo,path,known_repos=None):
     path.mkdir(parents=True, exist_ok=True)
     check(not path.is_symlink(), "Invalid repository.")
     def git(*args):
@@ -119,7 +139,7 @@ def coding(chat, d):
                                 "GIT_TERMINAL_PROMPT": "0", "GIT_ALLOW_PROTOCOL": ""})
         check(not result.returncode, "Git operation failed. Check for uncommitted changes.")
         return result.stdout[:100000].decode(errors="replace")
-    if not (path / ".git").exists():
+    if not (path / ".git" / "config").exists():
         git("init", "-q")
     action = d["action"]
     name = d.get("name", "main.js")
@@ -156,7 +176,7 @@ def coding(chat, d):
         commands = {"git status": ["status", "--short"], "git diff": ["diff"], "git log": ["log", "-20", "--oneline"]}
         check(command in commands, "Command is not approved.")
         return {"output": git(*commands[command]) or "No changes."}
-    with closing(sqlite3.connect(chat.database)) as db, db:
+    with closing(storage.connect(chat.database)) as db, db:
         db.execute("CREATE TABLE IF NOT EXISTS code_tasks(repo TEXT, prompt TEXT, result TEXT)")
         if action == "ask":
             prompt = d["prompt"].strip()
@@ -167,7 +187,7 @@ def coding(chat, d):
             return {"output": answer}
         check(action == "open", "Unknown operation.")
         history = db.execute("SELECT prompt,result FROM code_tasks WHERE repo=? ORDER BY rowid DESC LIMIT 30",(repo,)).fetchall()
-        return {"files": files, "text": source, "history": history, "repos": sorted(f.name for f in path.parent.iterdir() if f.is_dir())}
+        return {"files": files, "text": source, "history": history, "repos": known_repos if known_repos is not None else sorted(f.name for f in path.parent.iterdir() if f.is_dir())}
 
 
 def handle(handler):

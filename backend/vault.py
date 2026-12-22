@@ -1,5 +1,6 @@
 """Encrypt local provider credentials separately from the SQLite database."""
 import os
+from backend import storage
 from pathlib import Path
 from cryptography.fernet import Fernet, InvalidToken
 
@@ -8,6 +9,8 @@ def cipher(database):
     key = os.getenv("BOT_CONFIG_KEY")
     if key:
         return Fernet(key.encode())
+    if storage.remote_enabled():
+        raise ValueError("Durable storage requires a stable server-owned provider encryption key.")
     path = Path(str(database) + ".key")
     if not path.exists():
         try:

@@ -4,6 +4,7 @@ import json
 from threading import Lock
 from backend.assistant_state import record_activity
 import sqlite3
+from backend import storage
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from threading import Event, Thread
@@ -17,7 +18,7 @@ class DotScheduler:
         self._busy = Lock()
         self._stop = Event()
         self._wake = Event()
-        with self.state.lock, closing(sqlite3.connect(self.database)) as conn, conn:
+        with self.state.lock, closing(storage.connect(self.database)) as conn, conn:
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS scheduled_tasks (
@@ -42,7 +43,7 @@ class DotScheduler:
                 BEGIN DELETE FROM task_runs WHERE task=OLD.id; END""")
 
     def list_tasks(self):
-        with self.state.lock, closing(sqlite3.connect(self.database)) as conn:
+        with self.state.lock, closing(storage.connect(self.database)) as conn:
             rows = conn.execute(
                 """SELECT id, title, prompt, kind, interval_minutes, next_run_at, last_run_at, enabled
                    FROM scheduled_tasks ORDER BY enabled DESC, next_run_at ASC"""
@@ -77,7 +78,7 @@ class DotScheduler:
             kind = "recurring"
         now = datetime.now(timezone.utc)
         next_run = (now + timedelta(minutes=delay)).isoformat()
-        with self.state.lock, closing(sqlite3.connect(self.database)) as conn, conn:
+        with self.state.lock, closing(storage.connect(self.database)) as conn, conn:
             conn.execute(
                 """INSERT INTO scheduled_tasks (title, prompt, kind, interval_minutes, next_run_at, enabled, created_at)
                    VALUES (?, ?, ?, ?, ?, 1, ?)""",
@@ -87,7 +88,7 @@ class DotScheduler:
         return self.list_tasks()
 
     def toggle_task(self, task_id, enabled=None):
-        with self.state.lock, closing(sqlite3.connect(self.database)) as conn, conn:
+        with self.state.lock, closing(storage.connect(self.database)) as conn, conn:
             row = conn.execute("SELECT enabled FROM scheduled_tasks WHERE id = ?", (int(task_id),)).fetchone()
             if row is None:
                 raise ValueError("Scheduled task not found.")
@@ -96,7 +97,7 @@ class DotScheduler:
         return self.list_tasks()
 
     def delete_task(self, task_id):
-        with self.state.lock, closing(sqlite3.connect(self.database)) as conn, conn:
+        with self.state.lock, closing(storage.connect(self.database)) as conn, conn:
             conn.execute("DELETE FROM scheduled_tasks WHERE id = ?", (int(task_id),))
         return self.list_tasks()
 
@@ -107,7 +108,7 @@ class DotScheduler:
             return 0
         try:
             now = datetime.now(timezone.utc).isoformat()
-            with closing(sqlite3.connect(self.database)) as conn:
+            with closing(storage.connect(self.database)) as conn:
                 jobs = conn.execute("""SELECT id,title,prompt,kind,interval_minutes,next_run_at
                     FROM scheduled_tasks WHERE enabled=1 AND next_run_at<=? ORDER BY next_run_at""",(now,)).fetchall()
             return sum(self._execute(job) for job in jobs)
@@ -119,7 +120,7 @@ class DotScheduler:
         def valid(conn):
             return conn.execute("""SELECT 1 FROM scheduled_tasks,assistant_profile
                 WHERE scheduled_tasks.id=? AND next_run_at=? AND enabled=1 AND paused=0""",(tid,due)).fetchone()
-        with closing(sqlite3.connect(self.database)) as db:
+        with closing(storage.connect(self.database)) as db:
             if not valid(db):
                 return 0
         try:
@@ -127,7 +128,7 @@ class DotScheduler:
             failed = False
         except Exception:
             body, sources, failed = "", [], True
-        with self.state.lock, closing(sqlite3.connect(self.database)) as db, db:
+        with self.state.lock, closing(storage.connect(self.database)) as db, db:
             db.execute("BEGIN IMMEDIATE")
             if not valid(db):
                 return 0

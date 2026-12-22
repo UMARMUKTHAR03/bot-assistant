@@ -1,6 +1,7 @@
 *
 !*.py
 !requirements.txt
+!requirements-durable.txt
 !web/
 !web/**
 !backend/
