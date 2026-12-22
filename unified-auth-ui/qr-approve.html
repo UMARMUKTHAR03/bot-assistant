@@ -1,11 +1,16 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Approve Oxygen QR sign-in</title><link rel="stylesheet" href="/login.css">
-<main><h1>Approve QR sign-in</h1><p>Only approve a sign-in you personally started. Compare your desktop's code before approving.</p>
-<p id="qr-status" role="status" aria-live="polite">Checking signed-in account…</p>
-<a id="qr-direct-login" href="/auth/firebase/login" target="_blank" rel="noopener noreferrer" hidden>Continue to Email or Google sign-in in a new tab</a>
-<button id="qr-check" type="button">Check signed-in account</button>
-<section id="qr-grant-panel" hidden><p>Signed in as <strong id="qr-account"></strong>.</p>
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1,viewport-fit=cover">
+<title>Connect your laptop to Oxygen</title><link rel="stylesheet" href="/login.css">
+<body class="oxygen-auth"><header class="auth-brand"><a href="/oxygen-app/" aria-label="Back to Oxygen"><span class="oxygen-mark" aria-hidden="true">O₂</span>Oxygen</a></header>
+<main class="auth-column"><h1>Connect your laptop to Oxygen</h1>
+<p id="qr-status" role="status" aria-live="polite">Checking this phone’s Oxygen sign-in…</p>
+<section id="qr-signin-step" hidden><h2>1. Sign in on this phone</h2>
+<p>Leave this tab open. Sign in with Email or Google in a new tab, close the sign-in tab, then come back here. If the code expires, finish signing in first and scan a new laptop code.</p>
+<a id="qr-direct-login" href="/auth/firebase/login#qr-phone" target="_blank" rel="noopener noreferrer">Sign in on this phone</a></section>
+<button id="qr-check" type="button" hidden>Check signed-in account</button>
+<section id="qr-grant-panel" hidden><h2>Confirm the account and code</h2>
+<p>Give this laptop access as <strong id="qr-account"></strong> <span id="qr-account-hint"></span>?</p>
+<p>Only continue if you started this request on your own laptop. Enter the eight digits shown beside the QR on that laptop.</p>
 <label>Comparison code <input id="qr-compare" inputmode="numeric" autocomplete="off" maxlength="8"></label>
-<label><input id="qr-consent" type="checkbox"> I started this sign-in and approve access to my workspace on that device.</label>
-<button id="qr-approve" type="button">Approve sign-in</button><button id="qr-deny" type="button">Do not approve</button></section>
-<a href="/">Return to Oxygen</a></main><script type="module" src="/auth/qr/approve.js"></script></html>
+<label id="qr-consent-label"><input id="qr-consent" type="checkbox"> I checked the account and want to sign in on that laptop.</label>
+<button id="qr-approve" type="button" disabled>Approve laptop sign-in</button><button id="qr-deny" type="button">Do not approve</button></section>
+<a id="qr-return" href="/" hidden>Return to Oxygen</a></main><script type="module" src="/auth/qr/approve.js"></script></body></html>

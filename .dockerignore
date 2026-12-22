@@ -14,6 +14,8 @@
 !unified-auth-ui/
 !unified-auth-ui/*.mjs
 !unified-auth-ui/*.html
+!unified-auth-ui/provider-art/
+!unified-auth-ui/provider-art/*.png
 !unified-auth-ui/package*.json
 !before-login/
 !before-login/**
@@ -31,3 +33,4 @@
 !oxygen-private-preview/hosted-pilot/sample_mic.py
 **/__pycache__/
 **/node_modules/
+!unified-auth-ui/provider-art/NOTICE.md

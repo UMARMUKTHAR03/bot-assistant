@@ -12,7 +12,7 @@ import sys
 from backend.firebase_native import (FirebaseExchangeDenied, FirebaseExchangeUnavailable,
                                      NativeFirebaseExchange)
 from backend.guest_static import GuestStatic
-from backend.unified_entry import UnifiedEntry
+from backend.unified_entry import UnifiedEntry, auth_art_pages
 
 
 def confirm_fresh_registry(db_path, project):
@@ -134,6 +134,15 @@ def configured_entry(root, accounts, env=None):
             minimum_age=int(env.get("OXYGEN_SIGNUP_MINIMUM_AGE","13")),
             google_enabled=env.get("OXYGEN_UNIFIED_GOOGLE")=="1",
             apple_enabled=env.get("OXYGEN_UNIFIED_APPLE")=="1",phone_enabled=phone_enabled,qr_enabled=env.get("OXYGEN_UNIFIED_QR")=="1")
+    google_helpers=None
+    redirect_mode=env.get("OXYGEN_GOOGLE_SIGNIN_MODE","popup")
+    if redirect_mode not in ("popup","helper-only","redirect"):
+        raise RuntimeError("Unknown Google sign-in mode.")
+    if redirect_mode!="popup":
+        if not (signup and signup.google_enabled and env.get("OXYGEN_GOOGLE_REDIRECT_REVIEWED_ORIGIN")==origin):
+            raise RuntimeError("Review the exact HTTPS origin, helper and Google callback before enabling redirect.")
+        from backend.firebase_redirect import FirebaseRedirectHelpers
+        google_helpers=FirebaseRedirectHelpers(project)
     mail = None
     if env.get("OXYGEN_UNIFIED_VERIFICATION_MAIL") == "brevo":
         # Requires a dedicated reviewed project callback, actual verified sender,
@@ -174,15 +183,16 @@ def configured_entry(root, accounts, env=None):
         "/auth/firebase/bridge.mjs": ("text/javascript; charset=utf-8", (dist / "native-firebase.bundle.mjs").read_bytes()),
         "/auth/firebase/flow.mjs": ("text/javascript; charset=utf-8", (login / "native-firebase-flow.mjs").read_bytes()),
         "/auth/firebase/config": ("application/json; charset=utf-8", json.dumps({
-            "enabled":True, "expectedOrigin":origin, "verificationMail":mail is not None, "signupEnabled":signup is not None, "googleEnabled":signup is not None and signup.google_enabled, "appleEnabled":signup is not None and signup.apple_enabled, "phoneEnabled":signup is not None and signup.phone_enabled, "qrEnabled":signup is not None and signup.qr_enabled, "publicConfig":{
+            "enabled":True, "expectedOrigin":origin, "verificationMail":mail is not None, "signupEnabled":signup is not None, "googleEnabled":signup is not None and signup.google_enabled, "appleEnabled":signup is not None and signup.apple_enabled, "phoneEnabled":signup is not None and signup.phone_enabled, "qrEnabled":signup is not None and signup.qr_enabled, "googleRedirectEnabled":redirect_mode=="redirect", "publicConfig":{
             "projectId":project, "appId":app_id, "apiKey":api_key,
             "authDomain":project+".firebaseapp.com"}
         }).encode()),
     }
+    page.update(auth_art_pages(login))
     qr=None
     if signup is not None and signup.qr_enabled:
         from backend.qr_signin import QRSignIn
         qr=QRSignIn(accounts.db,project,origin)
         page["/auth/qr/approve"]=("text/html; charset=utf-8",(login/"qr-approve.html").read_bytes())
         page["/auth/qr/approve.js"]=("text/javascript; charset=utf-8",(login/"qr-approve.mjs").read_bytes())
-    return UnifiedEntry(guest=guest, exchange=bridge, origin=origin, guest_api=guest_api, pages=page, verification_mail=mail, signup_exchange=signup,qr=qr)
+    return UnifiedEntry(guest=guest, exchange=bridge, origin=origin, guest_api=guest_api, pages=page, verification_mail=mail, signup_exchange=signup,qr=qr,google_helpers=google_helpers)

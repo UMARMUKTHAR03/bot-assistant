@@ -815,6 +815,17 @@ class Chat:
 
 
 class Handler(BaseHTTPRequestHandler):
+    def log_request(self, code="-", size="-"):
+        # OAuth helper query strings may contain a single-use code or state. Never log them.
+        path=getattr(self,"path","").partition("?")[0]
+        if path.startswith("/auth/qr/"):
+            self.log_message("QR sign-in HTTP %s",code)
+            return
+        if path.startswith("/__/auth/"):
+            self.log_message("Firebase auth helper HTTP %s", code)
+            return
+        super().log_request(code,size)
+
     def __init__(self, *args, chat, transcriber, **kwargs):
         self.chat = chat
         self.transcription = transcriber

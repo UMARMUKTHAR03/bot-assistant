@@ -10,8 +10,14 @@ from backend.signup_provisioning import NeedsOnboarding,InvalidOnboarding
 from backend.firebase_native import FirebaseExchangeDenied, FirebaseExchangeUnavailable
 
 
+def auth_art_pages(login_folder):
+    """Serve only the three bundled provider marks. No tracking/CDN dependency."""
+    return {"/auth/firebase/art/"+name: ("image/png", (login_folder/"provider-art"/name).read_bytes())
+            for name in ("google-g.png", "apple-black.png", "apple-white.png")}
+
+
 class UnifiedEntry:
-    def __init__(self, *, guest, exchange, origin, guest_api=None, pages=None, verification_mail=None, signup_exchange=None,qr=None):
+    def __init__(self, *, guest, exchange, origin, guest_api=None, pages=None, verification_mail=None, signup_exchange=None,qr=None,google_helpers=None):
         parsed = urlsplit(origin)
         if (parsed.scheme != "https" or not parsed.hostname or parsed.username
                 or parsed.password or parsed.path or parsed.query or parsed.fragment):
@@ -21,10 +27,16 @@ class UnifiedEntry:
         self.verification_mail = verification_mail
         self.signup_exchange = signup_exchange
         self.qr = qr
+        self.google_helpers = google_helpers
         if signup_exchange is not None:
             guest.enable_signup()
 
     def handle(self, h):
+        if h.path.partition("?")[0].startswith("/__/auth/"):
+            if self.google_helpers is None:
+                h._json(404,{"error":"Not found."})
+                return True
+            return self.google_helpers.handle(h,self.host)
         if self.guest_api and self.guest_api.handle(h):
             return True
         path = h.path.partition("?")[0]
@@ -114,15 +126,17 @@ class UnifiedEntry:
         phone = self.signup_exchange is not None and getattr(self.signup_exchange,"phone_enabled",False)
         script_policy = (" https://apis.google.com" if oauth or phone else "") + (" https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/" if phone else "")
         recaptcha_frames = " https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/" if phone else ""
-        qr_images = "img-src data:; " if self.qr is not None else ""
+        image_policy = "img-src "+self.origin+"/auth/firebase/art/"+(" data:" if self.qr is not None else "")+"; "
         phone_connect = " https://www.google.com/recaptcha/" if phone else ""
         frame_policy = ("frame-src https://"+self.signup_exchange.project+".firebaseapp.com"+recaptcha_frames+"; ") if oauth or phone else ""
+        if self.google_helpers is not None and frame_policy:
+            frame_policy=frame_policy.replace("frame-src ","frame-src "+self.origin+"/__/auth/iframe ",1)
         h.send_response(200)
         for label, value in (
             ("Content-Type", mime), ("Content-Length", str(len(data))),
             ("Cache-Control", "no-store"), ("X-Content-Type-Options", "nosniff"),
             ("Referrer-Policy", "no-referrer"),
-            ("Content-Security-Policy", f"default-src 'none'; script-src 'self'{script_policy}; style-src 'self'; "+frame_policy+qr_images+
+            ("Content-Security-Policy", f"default-src 'none'; script-src 'self'{script_policy}; style-src 'self'; "+frame_policy+image_policy+
              f"connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com{phone_connect}; "
              "frame-ancestors 'none'; form-action 'none'; base-uri 'none'"),
         ):

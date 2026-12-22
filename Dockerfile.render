@@ -34,6 +34,7 @@ COPY --chown=10001:10001 deploy/render_start.py deploy/render_start.py
 COPY --chown=10001:10001 backend/ backend/
 COPY --chown=10001:10001 web/ web/
 COPY --from=oxygen_assets --chown=10001:10001 /build/oxygen/public-preview-dist/ public-preview-dist/
+COPY --chown=10001:10001 unified-auth-ui/provider-art/ unified-auth-ui/provider-art/
 COPY --chown=10001:10001 unified-auth-ui/login.html unified-auth-ui/login.mjs unified-auth-ui/native-firebase-flow.mjs unified-auth-ui/qr-approve.html unified-auth-ui/qr-approve.mjs unified-auth-ui/
 COPY --chown=10001:10001 public-text-backend/ public-text-backend/
 COPY --chown=10001:10001 oxygen-private-preview/chat-backend/groq_adapter.py oxygen-private-preview/chat-backend/

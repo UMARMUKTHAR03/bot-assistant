@@ -2,11 +2,13 @@
 from contextlib import closing
 from dataclasses import dataclass
 from http.cookies import SimpleCookie,CookieError
-import base64,hashlib,hmac,json,re,secrets,sqlite3,threading,time
+import base64,math,hashlib,hmac,json,re,secrets,sqlite3,threading,time
 from backend import storage
 from backend.accounts import digest
 
 class Denied(Exception):pass
+class DirectRequired(Denied):pass
+class Ended(Denied):pass
 
 @dataclass
 class Grant:
@@ -66,10 +68,25 @@ class QRSignIn:
         return hmac.new(self.approval_key,(ticket+":"+digest(session)).encode(),hashlib.sha256).hexdigest()
     def status(self,ticket,session):
         with self.lock,closing(storage.connect(self.db)) as cn:
+            # For signed-out callers do not distinguish a valid ticket from a missing one.
+            try:owner,_=self._direct(cn,digest(session))
+            except Denied:raise DirectRequired() from None
+            try:g=self._grant(ticket)
+            except Denied:raise Ended() from None
+            if g.state!="pending":raise Ended()
+            name,email=cn.execute("SELECT name,email FROM accounts WHERE id=?",(owner,)).fetchone()
+            hint=""
+            if isinstance(email,str) and "@" in email:
+                local,domain=email.rsplit("@",1)
+                hint=local[:1]+"•••"+(local[-2:] if len(local)>3 else "")+"@"+domain
+            return {"name":name,"accountHint":hint,"expiresIn":max(0,math.ceil(g.expires-self.clock())),
+                    "approval":self._approval(ticket,session)}
+    def decline(self,ticket,session,approval):
+        with self.lock,closing(storage.connect(self.db)) as cn:
             g=self._grant(ticket)
-            if g.state!="pending":raise Denied()
-            owner,_=self._direct(cn,digest(session))
-            return {"name":cn.execute("SELECT name FROM accounts WHERE id=?",(owner,)).fetchone()[0],"approval":self._approval(ticket,session)}
+            self._direct(cn,digest(session))
+            if g.state!="pending" or not isinstance(approval,str) or not hmac.compare_digest(approval,self._approval(ticket,session)):raise Denied()
+            g.state="cancelled"
     def approve(self,ticket,code,session,confirmed,approval):
         if confirmed is not True:raise Denied()
         with self.lock,closing(storage.connect(self.db)) as cn:
@@ -111,7 +128,7 @@ class QRSignIn:
             or h.headers.get_all("Sec-Fetch-Site") not in (None,["same-origin"])):
             return h._json(403,{"error":"Open Oxygen at its own address."})
         operation=path.rsplit("/",1)[-1]
-        limits={"create":4,"status":8,"grant":6,"redeem":60,"cancel":8}
+        limits={"create":4,"status":8,"grant":6,"decline":6,"redeem":60,"cancel":8}
         if operation not in limits:return h._json(404,{"error":"QR unavailable."})
         if not h.server.accounts.allow("qr-"+operation+":"+h.client_address[0],limits[operation]):
             return h._json(429,{"error":"Wait before trying again."})
@@ -122,7 +139,7 @@ class QRSignIn:
             raw=h.rfile.read(int(lens[0]))
             if len(raw)!=int(lens[0]):raise Denied()
             data=json.loads(raw)
-            required={"create":set(),"status":{"ticket"},"grant":{"ticket","code","confirmed","approval"},"redeem":{"ticket","secret"},"cancel":{"ticket","secret"}}[operation]
+            required={"create":set(),"status":{"ticket"},"grant":{"ticket","code","confirmed","approval"},"decline":{"ticket","approval"},"redeem":{"ticket","secret"},"cancel":{"ticket","secret"}}[operation]
             if type(data) is not dict or set(data)!=required:raise Denied()
             jar=SimpleCookie();jar.load(h.headers.get("Cookie",""))
             local=jar["bot_session"].value if "bot_session" in jar else ""
@@ -133,6 +150,7 @@ class QRSignIn:
                 return h._json(200,result)
             if operation=="status":return h._json(200,self.status(data["ticket"],local))
             elif operation=="grant":self.approve(data["ticket"],data["code"],local,data["confirmed"],data["approval"])
+            elif operation=="decline":self.decline(data["ticket"],local,data["approval"])
             elif operation=="cancel":self.cancel(data["ticket"],data["secret"],browser)
             elif operation=="redeem":
                 cookie=self.redeem(data["ticket"],data["secret"],browser,local)
@@ -140,6 +158,10 @@ class QRSignIn:
                 h.session_cookie=cookie
                 return h._json(200,{"state":"approved"})
             return h._json(200,{"ok":True})
+        except DirectRequired:
+            return h._json(401,{"state":"direct_signin_required"})
+        except Ended:
+            return h._json(410,{"state":"ended"})
         except (Denied,ValueError,TypeError,CookieError,RecursionError):
             return h._json(403,{"error":"QR sign-in was not completed."})
         except Exception:

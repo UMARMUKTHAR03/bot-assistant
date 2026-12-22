@@ -81,11 +81,14 @@ class SignupProvisioning:
             if provider in ("google.com","apple.com"):
                 identities=source.get("identities")
                 subjects=identities.get(provider) if isinstance(identities,dict) else None
-                providers=getattr(user,"provider_data",None)
+                providers=getattr(user,"provider_data",None) or []
+                matching=[p for p in providers if p.provider_id==provider]
+                allowed_providers={"google.com","password"} if provider=="google.com" else {"apple.com"}
+                provider_ids=[p.provider_id for p in providers]
                 if (not isinstance(subjects,list) or len(subjects)!=1 or not isinstance(subjects[0],str)
-                    or not 1<=len(subjects[0])<=256 or not providers or len(providers)!=1
-                    or providers[0].provider_id!=provider or providers[0].uid!=subjects[0]
-                    or providers[0].email!=email):
+                    or not 1<=len(subjects[0])<=256 or len(matching)!=1
+                    or len(provider_ids)!=len(set(provider_ids)) or not set(provider_ids)<=allowed_providers
+                    or matching[0].uid!=subjects[0] or matching[0].email!=email):
                     raise FirebaseExchangeDenied()
                 subject=subjects[0]
             normalized=email.casefold() if phone is None else None
@@ -102,11 +105,32 @@ class SignupProvisioning:
                         or bound_phone is None and phone is not None):
                         raise FirebaseExchangeDenied()
                     if (google is not None and apple is not None
-                        or google is not None and (provider!="google.com" or google[0]!=subject)
                         or apple is not None and (provider!="apple.com" or apple[0]!=subject)
-                        or google is None and apple is None and subject is not None):
+                        or apple is None and provider=="apple.com"):
                         raise FirebaseExchangeDenied()
                     if phone is None and (row[1] is None or row[1].casefold()!=normalized):raise FirebaseExchangeDenied()
+                    if google is not None:
+                        if provider=="google.com":
+                            if google[0]!=subject:raise FirebaseExchangeDenied()
+                        elif provider=="password":
+                            # Require the same registered Google subject and a real linked password provider.
+                            linked=getattr(user,"provider_data",None) or []
+                            gids=[p for p in linked if p.provider_id=="google.com"]
+                            passwords=[p for p in linked if p.provider_id=="password"]
+                            if (len(linked)!=2 or len(gids)!=1 or len(passwords)!=1
+                                or gids[0].uid!=google[0] or gids[0].email!=email
+                                or getattr(passwords[0],"email",None)!=email):
+                                raise FirebaseExchangeDenied()
+                        else:raise FirebaseExchangeDenied()
+                    elif provider=="google.com":
+                        # This row was found by a verified project+UID, never by email.
+                        # Require the Firebase account to explicitly contain the linked password provider.
+                        linked=getattr(user,"provider_data",None) or []
+                        passwords=[p for p in linked if p.provider_id=="password"]
+                        if (len(passwords)!=1 or getattr(passwords[0],"email",None)!=email
+                            or db.execute("SELECT 1 FROM oxygen_google_identity WHERE project=? AND subject=?",(self.project,subject)).fetchone()):
+                            raise FirebaseExchangeDenied()
+                        db.execute("INSERT INTO oxygen_google_identity VALUES(?,?,?)",(self.project,uid,subject))
                     owner=row[0]
                 else:
                     # Never bind a new provider UID to an existing native email.

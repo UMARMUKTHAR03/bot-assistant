@@ -5,17 +5,48 @@ function validOrigin(expected, location) {
   try { const parsed = new URL(expected); return parsed.protocol === "https:" && parsed.origin === expected; }
   catch { return false; }
 }
-export function nativeFirebaseFlow({ enabled = false, expectedOrigin, auth, sdk, location, request, verificationMail=false, signupEnabled=false, googleEnabled=false, appleEnabled=false, phoneEnabled=false }) {
+// Only stable categories reach the page; never show raw Firebase messages or server bodies.
+const sessionFailure = code => Object.assign(new Error("Could not confirm the Oxygen session."), {code});
+export function showLoginFailure(status, error, method) {
+  const code=error?.code;
+  let message=method==="google" ? "Google sign-in was not completed. Try again or use your original sign-in method."
+                                : "Could not sign in. Check your details and try again.";
+  if (code==="auth/network-request-failed" || code==="oxygen/network")
+    message="Could not reach the sign-in service. Check your connection before trying again.";
+  else if (code==="auth/too-many-requests" || code==="oxygen/limited")
+    message="Too many sign-in attempts. Wait before trying again.";
+  else if (code==="oxygen/unavailable")
+    message="Oxygen could not open your workspace right now. Try again later.";
+  else if (code==="oxygen/session")
+    message="Oxygen could not confirm your workspace session. Use your original sign-in method or contact support.";
+  else if (code==="oxygen/redirect")
+    message="Same-tab Google sign-in did not finish. You can use the Google popup instead.";
+  else if (method==="google") {
+    if (code==="auth/popup-closed-by-user" || code==="auth/cancelled-popup-request")
+      message="The Google window closed before sign-in completed. You’re still on the Oxygen login page.";
+    if (code==="auth/popup-blocked" || code==="auth/operation-not-supported-in-this-environment" || code==="auth/web-storage-unsupported")
+      message="This browser could not open Google sign-in. Open Oxygen directly in Safari or Chrome and try there.";
+  }
+  status.textContent=message;
+  // A phone keyboard or the provider buttons can leave the status above the visible area.
+  status.scrollIntoView?.({block:"nearest",behavior:"instant"});
+}
+export function nativeFirebaseFlow({ enabled = false, expectedOrigin, auth, sdk, location, request, verificationMail=false, signupEnabled=false, googleEnabled=false, appleEnabled=false, phoneEnabled=false, getRedirectAuth=null, redirectProject="", getTabStorage=()=>window.sessionStorage }) {
   if (enabled !== true || !validOrigin(expectedOrigin, location) || !auth || !sdk || typeof request !== "function")
     return null;
   const submit = async (path, payload) => {
-    const res = await request(path, {
-      method:"POST", mode:"same-origin", credentials:"same-origin", redirect:"error",
-      cache:"no-store", headers:controls, body:JSON.stringify(payload)
-    });
-    if (signupEnabled===true && path==="/auth/firebase/session" && res.status===409 && (await res.json())?.next==="onboarding")return "setup";
+    let res;
+    try {
+      res=await request(path,{method:"POST",mode:"same-origin",credentials:"same-origin",redirect:"error",
+        cache:"no-store",headers:controls,body:JSON.stringify(payload)});
+    } catch { throw sessionFailure("oxygen/network"); }
     if (signupEnabled===true && path==="/auth/firebase/session" && res.status===422)return "invalid_setup";
-    if (!res.ok || (await res.json())?.ok !== true) throw new Error("Could not confirm the Oxygen session.");
+    if (!res.ok && res.status!==409) throw sessionFailure(
+      res.status===429 ? "oxygen/limited" : res.status>=500 ? "oxygen/unavailable" : "oxygen/session");
+    let body;
+    try { body=await res.json(); } catch { throw sessionFailure("oxygen/session"); }
+    if (signupEnabled===true && path==="/auth/firebase/session" && res.status===409 && body?.next==="onboarding")return "setup";
+    if (!res.ok || body?.ok!==true) throw sessionFailure("oxygen/session");
   };
   let busy = false, waiting = null, timer = null, setupToken=null,setupTimer=null, resetAfter=0;
   const clearSetup=()=>{setupToken=null;clearTimeout(setupTimer);setupTimer=null;};
@@ -33,18 +64,64 @@ export function nativeFirebaseFlow({ enabled = false, expectedOrigin, auth, sdk,
         !result.token.length || result.token.length > 8192) throw new Error("Email sign-in is unavailable.");
     return result.token;
   };
+  const signedIn=()=>{
+    // This is a fixed UI mode, never a ticket or caller-provided return URL.
+    if(location.pathname==="/auth/firebase/login" && ["#qr-phone","#qr-phone-signup"].includes(location.hash))
+      return "signed_in_for_qr";
+    location.replace("/");return "signed_in";
+  };
   const exchangeToken = async token => {
     const result=await submit("/auth/firebase/session", {idToken:token});
+    if(result==="invalid_setup")throw sessionFailure("oxygen/session");
     if(result==="setup"){setupToken=token;setupTimer=setTimeout(clearSetup,maxWait);return "onboarding_required";}
-    location.replace("/");
-    return "signed_in";
+    return signedIn();
   };
   const run = async fn => {
     if (busy) throw new Error("Another account request is in progress.");
     busy = true;
     try { return await fn(); } finally { busy = false; }
   };
+  // This tab marker is a UI hint, never proof of identity. Only the SDK result
+  // and existing server exchange can authorize the workspace.
+  const redirectKey="oxygen.google.redirect.v1."+redirectProject, redirectTTL=10*60*1000;
+  const hasRedirect=()=>{try{return getTabStorage().getItem(redirectKey)!==null;}catch{return false;}};
+  const forgetRedirect=()=>{try{getTabStorage().removeItem(redirectKey);}catch{}};
+  const redirectMethods=signupEnabled===true && googleEnabled===true && typeof getRedirectAuth==="function" ? {
+    hasGoogleRedirect:hasRedirect,
+    startGoogleRedirect:()=>run(async()=>{
+      if(location.pathname!=="/auth/firebase/login" || location.search ||
+          !["","#signup","#qr-phone","#qr-phone-signup"].includes(location.hash)) throw sessionFailure("oxygen/redirect");
+      await stopWaiting();clearSetup();clearPhone();
+      try {
+        const tab=getTabStorage();
+        const timestamp=String(Date.now());tab.setItem(redirectKey,timestamp);
+        if(tab.getItem(redirectKey)!==timestamp)throw sessionFailure("oxygen/redirect");
+        const provider=new sdk.GoogleAuthProvider();provider.setCustomParameters({prompt:"select_account"});
+        await sdk.signInWithRedirect(getRedirectAuth(),provider);
+      } catch(error){forgetRedirect();if(error?.code)throw error;throw sessionFailure("oxygen/redirect");}
+    }),
+    finishGoogleRedirect:()=>run(async()=>{
+      if(!hasRedirect())return "no_redirect";
+      let stamp;
+      try {stamp=Number(getTabStorage().getItem(redirectKey));getTabStorage().removeItem(redirectKey);}
+      catch {throw sessionFailure("oxygen/redirect");}
+      const age=Date.now()-stamp;
+      if(!Number.isSafeInteger(stamp)||age<0||age>redirectTTL||location.pathname!=="/auth/firebase/login"||
+          location.search||!["","#signup","#qr-phone","#qr-phone-signup"].includes(location.hash))throw sessionFailure("oxygen/redirect");
+      const other=getRedirectAuth();let token;
+      try{
+        // Do not use currentUser, callback parameters, or a stored token as a substitute.
+        const result=await sdk.getRedirectResult(other);
+        if(result?.operationType!=="signIn"||result.providerId!=="google.com"||!result.user)throw sessionFailure("oxygen/redirect");
+        await sdk.reload(result.user);
+        if(result.user.emailVerified!==true)throw sessionFailure("oxygen/redirect");
+        token=await getToken(result.user,"google.com");
+      }finally{await sdk.signOut(other);}
+      return exchangeToken(token);
+    })
+  }:{};
   return Object.freeze({
+    ...redirectMethods,
     login: (email, password, watch=false) => run(async () => {
       await stopWaiting();clearSetup();clearPhone();
       let token, keep=false;
@@ -65,7 +142,9 @@ export function nativeFirebaseFlow({ enabled = false, expectedOrigin, auth, sdk,
     }),
     ...(signupEnabled===true&&googleEnabled===true?{
       googleLogin:()=>run(async()=>{
-        await stopWaiting();clearSetup();clearPhone();
+        // On a normal tap, call the popup SDK before yielding the activation event.
+        if(waiting)await stopWaiting();
+        clearSetup();clearPhone();
         let token;
         try{
           const provider=new sdk.GoogleAuthProvider();
@@ -159,7 +238,7 @@ export function nativeFirebaseFlow({ enabled = false, expectedOrigin, auth, sdk,
         const result=await submit("/auth/firebase/session",{idToken:setupToken,onboarding:values});
         if(result==="invalid_setup")return result;
         if(result==="setup")throw Error("Could not confirm your profile.");
-        clearSetup();location.replace("/");return "signed_in";
+        clearSetup();return signedIn();
       }),
       resetPassword:(email)=>run(async()=>{
         // Firebase's own reset action handler and expiry are deliberately unchanged.
@@ -233,21 +312,23 @@ export function mountNativeFirebaseForm({form,email,password,submit,status,flow,
   let pending = false;
   form.addEventListener("submit", async event => {
     event.preventDefault();
-    if (pending) return;
+    if (pending || form.getAttribute("aria-busy")==="true") return;
     const address = email.value.trim(), secret = password.value;
     if (!address || address.length > 254 || !secret || secret.length > 256 || email.validity?.valid === false) {
       status.textContent = "Check your email address and password.";
       return;
     }
     pending = true; submit.disabled = true; form.setAttribute("aria-busy","true");
-    status.textContent = "Signing in…";
+    status.textContent = signupMode ? "Creating your account…" : "Signing in…";
     try {
-      const outcome = signupMode===true && typeof flow.signup==="function" ? await flow.signup(address,secret) : await flow.login(address,secret,form.querySelector("#watch-verification")?.checked===true);
+      const outcome = signupMode===true && typeof flow.signup==="function" ? await flow.signup(address,secret) : await flow.login(address,secret,true);
+      if (outcome === "signed_in_for_qr")form.dispatchEvent(new Event("oxygen:qr-phone-ready"));
       if (outcome === "onboarding_required")form.dispatchEvent(new Event("oxygen:setup"));
-      if (outcome === "verification_pending") form.dispatchEvent(new Event("oxygen:verification-pending"));
+      if (outcome === "verification_pending") form.dispatchEvent(new Event(signupMode ? "oxygen:signup-verification-pending" : "oxygen:verification-pending"));
       if (outcome === "verification_required") status.textContent = "Verify your email, then try signing in again.";
-    } catch {
-      status.textContent = "Could not sign in. Check your details and try again.";
+    } catch (error) {
+      if(signupMode)status.textContent="Could not create your account. Check your details or sign in if you already have an account.";
+      else showLoginFailure(status,error,"email");
     } finally {
       password.value = ""; pending = false; submit.disabled = false; form.removeAttribute("aria-busy");
     }
