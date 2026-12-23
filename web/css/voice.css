@@ -156,3 +156,34 @@
     body:not(.chat-thread-mode) .chat-header .header-row {grid-template-columns:minmax(0,1fr) minmax(0,5.5rem) minmax(0,1fr)}
   }
 }
+
+/* Active calls continue in the movable floating card while a separate profile
+   rail remains docked. The active controls are never moved into the profile. */
+#call-docked-profile[hidden] {display:none!important}
+@media(min-width:42.01rem) {
+  body.active-call-profile-open:not(.browser-open):not(.transcript-open) .workspace {
+    grid-template-columns:minmax(0,1fr) clamp(17rem,24vw,24rem)
+  }
+  body.active-call-profile-open:not(.browser-open):not(.transcript-open) #side-rail {
+    position:static;width:100%;height:100%;max-height:100%;pointer-events:auto;min-width:0
+  }
+  #call-docked-profile:not([hidden]) {
+    min-height:0;min-width:0;height:100%;
+    display:flex;flex-direction:column;overflow:hidden;
+    border-inline-start:1px solid var(--line);background:var(--chat-backdrop)
+  }
+  #call-docked-profile .side-pane-header {padding:.5rem .75rem;flex:none}
+  #call-docked-profile-title {font-size:.9rem;min-width:0}
+  #call-docked-profile .call-docked-profile-body {padding:.75rem;min-height:0;overflow:auto;overscroll-behavior:contain}
+  #call-docked-profile #profile-details {padding:0;border:0}
+  #call-docked-profile .profile-tabs {display:flex;justify-content:center;background:none;border:0;gap:.05rem;margin-bottom:1rem}
+  #call-docked-profile .profile-tabs button {border-radius:1.5rem;padding:.45rem .75rem}
+  #call-docked-profile .profile-tabs button.is-active {background:var(--composer-bg)}
+  /* Leave docked profile actions accessible at the initial top-right card position. */
+  body.active-call-profile-open #call-panel:not([style*="left:"]) {right:calc(clamp(17rem,24vw,24rem) + 1rem)}
+}
+@media(max-width:42rem) {#call-docked-profile {display:none!important}}
+@media(min-width:42.01rem) {
+  /* The initial floating card must not obscure the main header controls. */
+  body.call-active #side-rail #call-panel:not([style*="top:"]) {top:3.75rem}
+}

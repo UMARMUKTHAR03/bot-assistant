@@ -2,6 +2,14 @@
 
 const callOpen = document.querySelector("#call-open");
 const callPanel = document.querySelector("#call-panel");
+const dockedProfile = document.createElement("aside");
+dockedProfile.id = "call-docked-profile";
+dockedProfile.className = "side-pane";
+dockedProfile.hidden = true;
+dockedProfile.setAttribute("aria-labelledby", "call-docked-profile-title");
+dockedProfile.innerHTML = '<div class="side-pane-header"><h2 id="call-docked-profile-title">Assistant profile</h2><button id="call-docked-profile-close" class="icon-btn" type="button" aria-label="Close assistant profile"><svg class="ui-icon" aria-hidden="true"><use href="#icon-close"/></svg></button></div><div class="call-docked-profile-body"></div>';
+callPanel.after(dockedProfile);
+
 const callBar = document.querySelector("#call-bar");
 const callRestore = document.querySelector("#call-restore");
 const chatSurface = document.querySelector(".chat");
@@ -127,10 +135,12 @@ function recordSpeech(call, role, content, sources = []) {
 }
 
 function syncProfileToggle() {
-    const open = (profileOpen && !mobileCall.matches && !browserOpen) || Boolean(document.querySelector("#mobile-profile[open]"));
+    const modalOpen = Boolean(document.querySelector("#mobile-profile[open]"));
+    const open = (profileOpen && !mobileCall.matches && !browserOpen && !transcriptOpen) || modalOpen;
     const label = `${open ? "Close" : "Open"} ${assistantName}’s profile`;
     for (const button of document.querySelectorAll("#profile-open, #profile-identity")) {
         button.setAttribute("aria-expanded", String(open));
+        button.setAttribute("aria-controls", modalOpen || mobileCall.matches ? "mobile-profile" : activeCall ? dockedProfile.id : "call-panel");
         button.setAttribute("aria-label", label);
         button.title = label;
     }
@@ -151,8 +161,11 @@ function syncCallSurface() {
     document.body.classList.toggle("call-active", Boolean(activeCall));
     document.body.classList.toggle("call-minimized", minimized);
     const fullProfile = profileOpen && !inOxygenChat && !mobileCall.matches && !browserOpen && !transcriptOpen && !activeCall;
+    const activeDock = profileOpen && !inOxygenChat && !mobileCall.matches && !browserOpen && !transcriptOpen && Boolean(activeCall);
     document.body.classList.toggle("desktop-profile-open", fullProfile);
-    document.body.classList.toggle("with-side-panel", fullProfile || browserOpen || transcriptOpen || Boolean(activeCall && !inOxygenChat && !mobileCall.matches));
+    document.body.classList.toggle("active-call-profile-open", activeDock);
+    dockedProfile.hidden = !activeDock;
+    document.body.classList.toggle("with-side-panel", fullProfile || activeDock || browserOpen || transcriptOpen || Boolean(activeCall && !inOxygenChat && !mobileCall.matches));
     document.body.classList.toggle("browser-open", browserOpen);
     document.body.classList.toggle("transcript-open", transcriptOpen);
     if (!browserOpen && !transcriptOpen) {
@@ -160,13 +173,17 @@ function syncCallSurface() {
     }
     callPanel.hidden = !(expanded || (!mobileCall.matches && (activeCall || fullProfile)));
     const details = document.querySelector("#profile-details");
-    details.hidden = !fullProfile && !details.closest("dialog[open]");
+    if (!details.closest("dialog[open]")) {
+        const target = activeDock ? dockedProfile.querySelector(".call-docked-profile-body") : callPanel.querySelector(".call-panel-content");
+        if (details.parentElement !== target) target.append(details);
+    }
+    details.hidden = !fullProfile && !activeDock && !details.closest("dialog[open]");
     document.querySelector("#profile-quick-actions").hidden = !fullProfile;
     document.querySelector("#browser-pane").hidden = !browserOpen;
     if (transcriptPane) {
         transcriptPane.hidden = !transcriptOpen;
     }
-    document.querySelector("#side-rail").hidden = callPanel.hidden && !browserOpen && !transcriptOpen;
+    document.querySelector("#side-rail").hidden = callPanel.hidden && !activeDock && !browserOpen && !transcriptOpen;
     document.querySelector("#browser-entry").setAttribute("aria-expanded", String(browserOpen));
     syncProfileToggle();
     document.querySelector("#call-timer").hidden = !activeCall;
@@ -1048,7 +1065,7 @@ compactProfile.addEventListener("click", event => {
     }
 });
 function toggleProfile() {
-    if (mobileCall.matches || transcriptOpen || activeCall) {
+    if (mobileCall.matches || transcriptOpen) {
         compactProfile.querySelector(".assistant-dialog-actions").before(profileDetails);
         profileDetails.hidden = false;
         compactProfile.showModal();
@@ -1063,7 +1080,19 @@ function toggleProfile() {
         profileOpen = !profileOpen;
     }
     syncCallSurface();
+    if (!dockedProfile.hidden) dockedProfile.querySelector("button").focus();
 }
+dockedProfile.querySelector("#call-docked-profile-close").onclick = () => {
+    profileOpen = false;
+    syncCallSurface();
+    document.querySelector("#profile-open").focus();
+};
+dockedProfile.addEventListener("keydown", event => {
+    if (event.key === "Escape" && !event.defaultPrevented) {
+        event.preventDefault();
+        dockedProfile.querySelector("#call-docked-profile-close").click();
+    }
+});
 
 // A mobile Dot conversation has a quick path to a separate normal chat.
 const dotNewChat = document.createElement("button");
@@ -1079,7 +1108,7 @@ dotNewChat.onclick = () => document.querySelector("#new-chat-btn").click();
 document.querySelector("#profile-open").addEventListener("click", toggleProfile);
 document.querySelector("#profile-identity").addEventListener("click", () => {
     toggleProfile();
-    if (!compactProfile.open) document.querySelector("#call-title").focus();
+    if (!compactProfile.open && dockedProfile.hidden && profileOpen) document.querySelector("#call-title").focus();
 });
 document.querySelector("#profile-call").addEventListener("click", () => callOpen.click());
 document.querySelector("#call-minimize").addEventListener("click", minimizeCall);
@@ -1091,7 +1120,14 @@ callRestore.addEventListener("click", () => {
 });
 document.querySelector("#call-end").addEventListener("click", () => endCall());
 document.querySelector("#bar-end").addEventListener("click", () => endCall());
-mobileCall.addEventListener("change", syncCallSurface);
+mobileCall.addEventListener("change", () => {
+    if (!mobileCall.matches && compactProfile.open && activeCall && !transcriptOpen) {
+        profileOpen = true;
+        compactProfile.close();
+    }
+    if (mobileCall.matches && profileOpen) profileOpen = false;
+    syncCallSurface();
+});
 const grip = callPanel.querySelector(".call-identity");
 function moveCard(x, y) {
     const bound = (v, max) => Math.max(8, Math.min(v, max - 8)) + "px";

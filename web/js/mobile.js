@@ -219,15 +219,36 @@
     intro.append(title,subtitle,tips);
     const toggle=$("#sidebar-toggle");
     const stack=$(".composer-stack");
+    let holdingExpandedTap=false, tapFallback;
     const syncInput=()=>{
-        // Toolbar focus alone must not move the button between pointerdown and click.
-        const expanded=document.activeElement===input || !!input.value || !!selectedFiles.length ||
+        // A tap from the editor to another composer control can move focus
+        // before Chromium dispatches its click. Freeze only an already expanded
+        // layout for that gesture, not ordinary keyboard focus or collapsed taps.
+        const expanded=document.activeElement===input || holdingExpandedTap || !!input.value || !!selectedFiles.length ||
             !$("#dictation-bar").hidden || !$("#reply-preview").hidden || !$(".model-select").hidden;
         stack.classList.toggle("phone-expanded",expanded);
         if (phone.matches && activeThreadId==="__draft__" && !input.disabled) input.placeholder="Ask anything";
         document.body.classList.toggle("editing-draft", expanded && activeThreadId==="__draft__");
         startVoice.disabled=!chatReady || input.disabled;
     };
+    const releaseTap=()=>{
+        clearTimeout(tapFallback);
+        if (!holdingExpandedTap) return;
+        holdingExpandedTap=false;
+        syncInput();
+    };
+    stack.addEventListener("pointerdown",event=>{
+        if (!phone.matches || event.button!==0 || !stack.classList.contains("phone-expanded")) return;
+        clearTimeout(tapFallback);
+        holdingExpandedTap=true;
+    },true);
+    // A touch click can follow pointerup/focus in a later browser task. Keep
+    // the fallback short for gestures whose click is canceled (e.g. dragging).
+    window.addEventListener("pointerup",()=>{
+        if (holdingExpandedTap) tapFallback=setTimeout(releaseTap,400);
+    },true);
+    window.addEventListener("pointercancel",releaseTap,true);
+    stack.addEventListener("click",()=>requestAnimationFrame(releaseTap));
     input.addEventListener("input",syncInput);
     stack.addEventListener("focusin",syncInput);
     stack.addEventListener("focusout",()=>requestAnimationFrame(syncInput));

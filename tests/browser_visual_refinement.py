@@ -24,6 +24,13 @@ def exercise(page,w,h,touch):
     expect(page.locator(".model-select")).to_be_hidden()
     expect(model).to_have_attribute("aria-expanded","false")
     expect(model).to_be_focused()
+    if touch:
+        editor.tap()
+        expect(editor).to_be_focused()
+        model.tap()
+        expect(page.get_by_role("slider",name="Response effort")).to_be_visible()
+        page.keyboard.press("Escape")
+        expect(page.locator(".model-select")).to_be_hidden()
     starter=starters.first
     if touch: starter.tap()
     else: starter.click()
