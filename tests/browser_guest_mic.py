@@ -211,7 +211,7 @@ def transport_preview(page, observed):
 def run():
     with TemporaryDirectory() as tmp, sync_playwright() as pw:
         work=Path(tmp)
-        for folder in ("public-preview","before-login","oxygen-private-preview/ui","scripts"):
+        for folder in ("guest/public-preview","guest/before-login","guest/oxygen-private-preview/ui","scripts"):
             shutil.copytree(ROOT/folder,work/folder)
         subprocess.run(["node",str(work/"scripts/build_unified_guest.mjs"),str(work)],check=True,
                        env={**os.environ,"OXYGEN_PUBLIC_GUEST_FILES":"bounded"})

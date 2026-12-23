@@ -28,4 +28,6 @@ __pycache__/
 
 # Generated Oxygen signed-out static build
 /public-preview-dist/
+/guest/unified-auth-ui/node_modules/
+# Existing clones may retain ignored dependencies at the former source path.
 /unified-auth-ui/node_modules/

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {nativeFirebaseFlow, showResetCooldown, RESET_WAIT_MS} from "../unified-auth-ui/native-firebase-flow.mjs";
+import {nativeFirebaseFlow, showResetCooldown, RESET_WAIT_MS} from "../guest/unified-auth-ui/native-firebase-flow.mjs";
 
 const origin="https://oxygen.example", email="synthetic@example.test";
 function fixture(enabled) {

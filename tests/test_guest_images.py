@@ -13,7 +13,7 @@ from unittest.mock import patch
 import httpx
 from PIL import Image
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "public-text-backend"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "guest/public-text-backend"))
 from guest_api import GuestAPI
 from guest_features import GuestFeatureError
 from guest_images import CloudflareImages, configured_images, validated_result, MAX_JSON

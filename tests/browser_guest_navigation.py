@@ -187,11 +187,11 @@ def run():
         for enabled in (False, True):
             with TemporaryDirectory() as tmp:
                 work = Path(tmp)
-                for folder in ("public-preview", "before-login", "oxygen-private-preview/ui", "scripts"):
+                for folder in ("guest/public-preview", "guest/before-login", "guest/oxygen-private-preview/ui", "scripts"):
                     shutil.copytree(ROOT/folder, work/folder)
                 env = {k: v for k, v in os.environ.items() if k not in FLAGS}
                 if not enabled:
-                    subprocess.run(["node", str(work/"public-preview/build.mjs")], check=True,
+                    subprocess.run(["node", str(work/"guest/public-preview/build.mjs")], check=True,
                                    env={k: v for k,v in env.items() if not k.startswith("OXYGEN_PUBLIC_")})
                     separate = work/"standalone-dist"
                     (work/"public-preview-dist").rename(separate)

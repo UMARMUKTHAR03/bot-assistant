@@ -1,5 +1,5 @@
 """Tests for REAL stateless local guest file parsing (TXT, MD, CSV, JSON, PDF)
-and the disabled-by-default /v1/files HTTP route in public-text-backend/guest_api.py.
+and the disabled-by-default /v1/files HTTP route in guest/public-text-backend/guest_api.py.
 """
 import http.client
 from contextlib import chdir
@@ -11,7 +11,7 @@ import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "public-text-backend"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "guest/public-text-backend"))
 import guest_features as gf  # noqa: E402
 import guest_files as gfiles  # noqa: E402
 from guest_api import GuestAPI  # noqa: E402

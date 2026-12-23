@@ -62,7 +62,7 @@ def run():
         exchange.initialize(server.accounts.db)
         exchange.prelink()
         root = Path(__file__).resolve().parents[1]
-        dist, ui = root / "public-preview-dist", root / "unified-auth-ui"
+        dist, ui = root / "public-preview-dist", root / "guest/unified-auth-ui"
         QRSignIn.initialize(server.accounts.db)
         qr = QRSignIn(server.accounts.db, project, origin)
         pages = {"/auth/qr/approve":("text/html",(ui/"qr-approve.html").read_bytes()),

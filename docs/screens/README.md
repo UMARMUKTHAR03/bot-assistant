@@ -7,7 +7,7 @@ The README screenshots demonstrate the rendered Oxygen web interface, not a nati
 | `native-desktop-*` | 1363 × 936, Chromium |
 | `native-phone-*` | 390 × 844, Chromium mobile and touch emulation |
 
-The screenshots are reproducible from the repository root:
+The screenshots are reproducible from the repository root. Guest and auth sources live under [guest/](../../guest/), while the screenshot harness drives the signed-in [web/](../../web/) UI. The root-level capture command has not changed:
 
 ```sh
 python -m pip install -r requirements.txt

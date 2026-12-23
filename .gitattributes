@@ -1,3 +1,3 @@
 # Keep original upstream artwork bytes (SHA-256 pinned) on every checkout.
-before-login/assets/plugin-logos/*.svg -text
-before-login/assets/plugin-logos/*.png -text
+guest/before-login/assets/plugin-logos/*.svg -text
+guest/before-login/assets/plugin-logos/*.png -text

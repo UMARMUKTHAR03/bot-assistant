@@ -41,7 +41,7 @@ def assert_readable(locator, min_px=13):
 def run():
     with tempfile.TemporaryDirectory() as temp:
         clone = Path(temp)
-        for name in ("before-login", "oxygen-private-preview/ui", "public-preview", "scripts"):
+        for name in ("guest/before-login", "guest/oxygen-private-preview/ui", "guest/public-preview", "scripts"):
             copytree(ROOT/name, clone/name)
         # Fixed fixture config, not application secrets or production deployment settings.
         subprocess.run(["node", clone/"scripts/build_unified_guest.mjs", clone], check=True,

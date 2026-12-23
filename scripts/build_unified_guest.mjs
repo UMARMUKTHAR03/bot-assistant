@@ -3,7 +3,7 @@ import {readFileSync, writeFileSync, readdirSync, lstatSync, copyFileSync, unlin
 import {join, resolve} from "node:path";
 
 const root = resolve(process.argv[2] || ".");
-const build = join(root,"public-preview","build.mjs");
+const build = join(root,"guest","public-preview","build.mjs");
 execFileSync(process.execPath,[build],{stdio:"inherit",env:{
   ...process.env,
   OXYGEN_PUBLIC_FIREBASE_ENTRY:"",
@@ -41,7 +41,7 @@ replaceOnce("index.html",chooser[0],"");
 replaceOnce("index.html",'<script src="./scripts/demo-auth.js"></script>',
   '<script src="./scripts/unified-guest-router.js"></script>');
 replaceOnce("index.html",'<script src="./scripts/chooser-preview.js"></script>',"");
-copyFileSync(join(root,"public-preview/unified-guest-router.js"),join(guest,"scripts/unified-guest-router.js"));
+copyFileSync(join(root,"guest/public-preview/unified-guest-router.js"),join(guest,"scripts/unified-guest-router.js"));
 for (const file of ["demo-auth.js","chooser-preview.js"]) unlinkSync(join(guest,"scripts",file));
 const markup=readFileSync(entryPage,"utf8");
 if (!markup.includes('href="#login"')) throw Error("Missing released login links");

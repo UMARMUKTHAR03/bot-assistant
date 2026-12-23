@@ -12,7 +12,7 @@ from backend.guest_static import GuestStatic
 def run():
     with TemporaryDirectory() as tmp, sync_playwright() as pw:
         tmp=Path(tmp)
-        for src in ('public-preview','before-login','oxygen-private-preview/ui','scripts'):
+        for src in ('guest/public-preview','guest/before-login','guest/oxygen-private-preview/ui','scripts'):
             shutil.copytree(ROOT/src,tmp/src)
         subprocess.run(['node',str(tmp/'scripts/build_unified_guest.mjs'),str(tmp)],check=True,
                        env={**os.environ,'OXYGEN_GUEST_IMAGES':'','OXYGEN_PUBLIC_GUEST_FILES':'bounded'})

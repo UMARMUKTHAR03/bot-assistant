@@ -17,7 +17,7 @@ APP=HOST+'/oxygen-app/'
 def run():
     with TemporaryDirectory() as t, sync_playwright() as pw:
         tmp=Path(t)
-        for folder in ('public-preview','before-login','oxygen-private-preview/ui','scripts'):
+        for folder in ('guest/public-preview','guest/before-login','guest/oxygen-private-preview/ui','scripts'):
             shutil.copytree(ROOT/folder,tmp/folder)
         subprocess.run(['node',str(tmp/'scripts/build_unified_guest.mjs'),str(tmp)],check=True,env={**os.environ,'OXYGEN_PUBLIC_GUEST_FILES':'bounded'})
         guest=GuestStatic(tmp/'public-preview-dist')

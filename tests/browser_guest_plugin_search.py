@@ -24,10 +24,10 @@ LATE = "test-only-late-partial"
 def run():
     with TemporaryDirectory() as tmpname, sync_playwright() as pw:
         tmp = Path(tmpname)
-        for folder in ["public-preview", "before-login", "oxygen-private-preview/ui", "scripts"]:
+        for folder in ["guest/public-preview", "guest/before-login", "guest/oxygen-private-preview/ui", "scripts"]:
             shutil.copytree(ROOT / folder, tmp / folder)
         # Synthetic fixtures touch only a disposable build. Use distinct IDs, even when names collide.
-        catalog_path = tmp / "before-login/data/plugin-catalog.js"
+        catalog_path = tmp / "guest/before-login/data/plugin-catalog.js"
         prefix, value = catalog_path.read_text().split("const referenceManifest = ", 1)
         manifest = json.loads(value.strip().removesuffix(";"))
         manifest["records"].insert(0, {"id": EARLY, "name": "Before Trello"})

@@ -11,7 +11,7 @@ from xml.etree import ElementTree as ET
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
-SRC = ROOT/"before-login"
+SRC = ROOT/"guest/before-login"
 APPROVED = {
     "plugin_asdk_app_6a5fa5e2392c8191824fb0340191afba": ("MongoDB Atlas", "https://www.mongodb.com/atlas"),
     "plugin_asdk_app_6ac3c5787b388191a9fad3e356d1bd3f": ("Framer", "https://www.framer.com/"),

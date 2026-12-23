@@ -3,7 +3,7 @@ import {copyFileSync,lstatSync,mkdirSync,readFileSync,writeFileSync} from "node:
 import {createHash} from "node:crypto";
 import {dirname,join,resolve} from "node:path";
 import {fileURLToPath} from "node:url";
-const root=fileURLToPath(new URL("../",import.meta.url));
+const root=fileURLToPath(new URL("../../",import.meta.url));
 const dir=resolve(root,"public-preview-dist");
 const web=join(dir,"oxygen-app");
 const chatOrigin=process.env.OXYGEN_PUBLIC_CHAT_ORIGIN || "";
@@ -15,7 +15,7 @@ const authHost="https://oxygen-public-text-api.onrender.com";
 if(firebaseEntry && firebaseEntry!=="pilot") throw Error("Unexpected public account pilot configuration");
 if(micMode && (!chatOrigin || !["final","draft"].includes(micMode))) throw Error("Unexpected public Mic build mode");
 if(chatOrigin && chatOrigin!=="https://oxygen-public-text-api.onrender.com") throw Error("Unexpected public text origin");
-const base="before-login/", overlay="oxygen-private-preview/ui/";
+const base="guest/before-login/", overlay="guest/oxygen-private-preview/ui/";
 const categoryIcons = ["featured","new-and-noteworthy","small-business","real-estate","productivity","creativity","developer-tools","sales-curated","marketing","legal","accounting","business-and-operations","data-and-analytics","communication","education-and-research","scientific-research","security","finance","healthcare","travel","other"];
 const assets=[
   ...categoryIcons.map(x=>"assets/plugin-category-icons/"+x+".png"),
@@ -49,22 +49,22 @@ function copy(src,target) {
 }
 for(const asset of assets) copy(base+asset,join(web,asset));
 for(const asset of ["styles/oxygen.css","scripts/chooser-preview.js"]) copy(overlay+asset,join(web,asset));
-copy("public-preview/public-demo.js",join(web,"scripts/public-demo.js"));
+copy("guest/public-preview/public-demo.js",join(web,"scripts/public-demo.js"));
 if(firebaseEntry) {
-  copy("public-preview/firebase-pilot.css",join(web,"styles/firebase-pilot.css"));
+  copy("guest/public-preview/firebase-pilot.css",join(web,"styles/firebase-pilot.css"));
   const settings=join(web,"scripts/settings.js");
   const source=readFileSync(settings,"utf8");
   const demo="The login preview is a demo. No account settings are connected.";
   if(source.split(demo).length!==2) throw Error("Public pilot Settings input changed");
   writeFileSync(settings,source.replace(demo,"Verified email sign-in is available only to the approved pilot inbox. Guest settings stay in this browser."));
 }
-copy("public-preview/public-responsive.css",join(web,"styles","public-responsive.css"));
-copy("public-preview/public-responsive.js",join(web,"scripts","public-responsive.js"));
-copy("public-preview/public-features.js",join(web,"scripts","public-features.js"));
-if(chatOrigin) copy("public-preview/public-text.js",join(web,"scripts/public-text.js"));
+copy("guest/public-preview/public-responsive.css",join(web,"styles","public-responsive.css"));
+copy("guest/public-preview/public-responsive.js",join(web,"scripts","public-responsive.js"));
+copy("guest/public-preview/public-features.js",join(web,"scripts","public-features.js"));
+if(chatOrigin) copy("guest/public-preview/public-text.js",join(web,"scripts/public-text.js"));
 if(micMode) {
-  for(const filename of ["public-mic.js","public-mic-worklet.js"]) copy("public-preview/"+filename,join(web,"scripts",filename));
-  copy("public-preview/public-mic.css",join(web,"styles","public-mic.css"));
+  for(const filename of ["public-mic.js","public-mic-worklet.js"]) copy("guest/public-preview/"+filename,join(web,"scripts",filename));
+  copy("guest/public-preview/public-mic.css",join(web,"styles","public-mic.css"));
   const settings=join(web,"scripts","settings.js");
   const old=readFileSync(settings,"utf8").replaceAll("\r\n","\n");
   const phrase="Dictation preferences do not change the interface. This preview does not use your microphone.";
@@ -112,7 +112,7 @@ if(chatOrigin) {
 const start=html.indexOf('            <section id="mic-inline"');
 const end=html.indexOf("          </form>",start);
 if(start<0 || end<=start) throw Error("Missing private audio controls");
-html=html.slice(0,start)+(micMode?readFileSync(join(root,"public-preview/public-mic.html"),"utf8").replaceAll("\r\n","\n"):"")+html.slice(end);
+html=html.slice(0,start)+(micMode?readFileSync(join(root,"guest/public-preview/public-mic.html"),"utf8").replaceAll("\r\n","\n"):"")+html.slice(end);
 if(micMode) {
   replaceOnce('<body class="sidebar-closed">','<body class="sidebar-closed" data-public-mic-mode="'+micMode+'">');
   replaceOnce('<link rel="stylesheet" href="./styles/oxygen.css">',

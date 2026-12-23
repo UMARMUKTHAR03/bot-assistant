@@ -170,7 +170,7 @@ def configured_entry(root, accounts, env=None):
             generate=lambda address: auth.generate_email_verification_link(address,app=provider),
             deliver=brevo_sender(env.get("OXYGEN_VERIFICATION_MAIL_BREVO_KEY","")),allow_signup=signup is not None,fresh_signup_only=fresh,reply_to=env.get("OXYGEN_VERIFICATION_MAIL_REPLY_TO", ""))
     # Only independently reviewed transport and API modules are copied into this build.
-    sys.path.insert(0, str(root / "public-text-backend"))
+    sys.path.insert(0, str(root / "guest/public-text-backend"))
     from guest_api import GuestAPI  # Loads the guest server and its transport path.
     from groq_adapter import GroqAdapter
     from public_mic import MAX_BODY, MAX_DRAFT_BODY, MIN_BODY, transcribe
@@ -202,7 +202,7 @@ def configured_entry(root, accounts, env=None):
         mic=(MIN_BODY, MAX_BODY, MAX_DRAFT_BODY, lambda body, interim: transcribe(body,key,draft=interim)),
         draft_enabled=True, files_enabled=files_enabled, trusted_https_proxy=env.get("RENDER")=="true")
 
-    login = root / "unified-auth-ui"
+    login = root / "guest/unified-auth-ui"
     page = {
         "/auth/firebase/login": ("text/html; charset=utf-8", (login / "login.html").read_bytes()),
         "/auth/firebase/login.js": ("text/javascript; charset=utf-8", (login / "login.mjs").read_bytes()),

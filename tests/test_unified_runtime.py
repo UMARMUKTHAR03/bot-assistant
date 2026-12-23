@@ -19,7 +19,8 @@ class UnifiedRuntimeTest(unittest.TestCase):
             from backend.unified_runtime import configured_entry
 
             root, test_root = map(Path, sys.argv[1:])
-            for name in ("public-text-backend", "unified-auth-ui"):
+            (test_root / "guest").mkdir()
+            for name in ("guest/public-text-backend", "guest/unified-auth-ui"):
                 (test_root / name).symlink_to(root / name, target_is_directory=True)
             dist = test_root / "public-preview-dist"
             (dist / "oxygen-app").mkdir(parents=True)

@@ -10,7 +10,7 @@ from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 
 import httpx
 
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"public-text-backend"))
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"guest/public-text-backend"))
 from guest_api import GuestAPI
 from guest_features import GuestFeatureError
 from guest_search import TavilySearch,configured_search,search_results,news_window,MAX_JSON

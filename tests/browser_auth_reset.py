@@ -5,7 +5,7 @@ from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright, expect
 
 ROOT=Path(__file__).resolve().parents[1]
-UI=ROOT/"unified-auth-ui"
+UI=ROOT/"guest/unified-auth-ui"
 ORIGIN="https://oxygen.example"
 BRIDGE="""import {nativeFirebaseFlow} from '/auth/firebase/flow.mjs';
   export function createOxygenFirebaseBridge(config) {

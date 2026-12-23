@@ -2,7 +2,7 @@ import http.client, json, sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
 from pathlib import Path
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"public-text-backend"))
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"guest/public-text-backend"))
 from guest_api import GuestAPI
 from groq_adapter import payload as groq_payload
 

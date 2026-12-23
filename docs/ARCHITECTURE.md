@@ -4,7 +4,7 @@ See the [hosted and local architecture diagram](../README.md#architecture) for b
 
 ## Hosted guest and sign-in
 
-- [Guest runtime wiring](../backend/unified_runtime.py) enables only matching built/runtime feature flags. The public [guest handlers](../public-text-backend/) route guest chat and dictation to Groq, optional image prompts to Cloudflare Workers AI, optional source queries to Tavily, and consented file bytes to an in-process or bounded subprocess parser. A research brief returns source excerpts even without AI synthesis; optional interpretation is scoped to the question and selected excerpts.
+- [Guest runtime wiring](../backend/unified_runtime.py) enables only matching built/runtime feature flags. The public [guest handlers](../guest/public-text-backend/) route guest chat and dictation to Groq, optional image prompts to Cloudflare Workers AI, optional source queries to Tavily, and consented file bytes to an in-process or bounded subprocess parser. A research brief returns source excerpts even without AI synthesis; optional interpretation is scoped to the question and selected excerpts.
 - The Firebase client obtains an ID token; the server verifies it and establishes an Oxygen session for the linked account. Browser possessing a token alone is not authorization to open another workspace. Email returns and QR approval have separate checks. [Auth details](reference/next-auth-diagnosis.md).
 - The [storage router](../backend/storage.py) uses local SQLite by default. Its explicitly configured durable libSQL mode obtains a registry and per-owner database slots; startup checks the expected durable configuration. Do not infer which storage mode a running deployment uses from the homepage or the live URL.
 

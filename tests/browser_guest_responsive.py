@@ -23,7 +23,7 @@ MATRIX = [(320, 568, True), (390, 844, True), (667, 375, True),
 def run():
     with TemporaryDirectory() as tmp, sync_playwright() as pw:
         work = Path(tmp)
-        for directory in ("public-preview", "before-login", "oxygen-private-preview/ui", "scripts"):
+        for directory in ("guest/public-preview", "guest/before-login", "guest/oxygen-private-preview/ui", "scripts"):
             shutil.copytree(ROOT / directory, work / directory)
         subprocess.run(["node", str(work / "scripts/build_unified_guest.mjs"), str(work)], check=True)
         dist = work / "public-preview-dist/oxygen-app"

@@ -75,7 +75,7 @@ def render(slug, background, ink):
 def main():
     for slug,(background,ink) in COLORS.items():
         im = render(slug, background, ink)
-        for folder in ('before-login/assets/plugin-category-icons','web/icons/plugin-category-icons'):
+        for folder in ('guest/before-login/assets/plugin-category-icons','web/icons/plugin-category-icons'):
             dest=ROOT/folder/f'{slug}.png';dest.parent.mkdir(parents=True,exist_ok=True)
             im.save(dest,format='PNG',optimize=True)
 

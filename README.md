@@ -180,11 +180,34 @@ Run integration/browser fixtures against **disposable local data**, not producti
 
 ## Source map
 
+The repository keeps application entry points and Docker configuration at the root, with related sources grouped by responsibility.
+
+```text
+bot-assistant/
+├── app.py              # Python server entry point
+├── backend/            # Accounts, inference, storage, assistant and tools
+├── web/                # Signed-in workspace UI
+├── guest/              # Guest, sign-in and public-preview source families
+│   ├── before-login/           # Guest UI and catalog source
+│   ├── public-preview/         # Static build and public browser adapters
+│   ├── public-text-backend/    # Public API adapters
+│   ├── oxygen-private-preview/ # Reviewed overlay and pilot transports
+│   └── unified-auth-ui/        # Firebase sign-in, QR and provider artwork
+├── desktop/            # Local desktop helper
+├── deploy/             # Hosting launcher
+├── docs/               # Guides, screenshots and QA references
+├── scripts/            # Build, setup and maintenance tools
+└── tests/              # Automated and browser acceptance tests
+```
+
+The generated `public-preview-dist/` directory stays at the root for packaging; it is ignored by Git. The internal source relocation does not alter public links or API routes.
+
+
 | Code | Responsibility |
 | --- | --- |
-| [Guest UI](before-login/), [guest build](scripts/build_unified_guest.mjs), [browser adapters](public-preview/) | Public navigation, composer, asset assembly and guest actions |
-| [Guest API](public-text-backend/), [unified entry](backend/unified_entry.py) | Feature gates, bounded requests, files, providers and sign-in handoff |
-| [Auth UI](unified-auth-ui/), [runtime wiring](backend/unified_runtime.py), [storage routing](backend/storage.py) | Firebase session exchange, configured providers, account storage |
+| [Guest UI](guest/before-login/), [guest build](scripts/build_unified_guest.mjs), [browser adapters](guest/public-preview/) | Public navigation, composer, asset assembly and guest actions |
+| [Guest API](guest/public-text-backend/), [unified entry](backend/unified_entry.py) | Feature gates, bounded requests, files, providers and sign-in handoff |
+| [Auth UI](guest/unified-auth-ui/), [runtime wiring](backend/unified_runtime.py), [storage routing](backend/storage.py) | Firebase session exchange, configured providers, account storage |
 | [Python server](app.py), [backend](backend/), [workspace UI](web/) | Workspace chats, files, local models, voice and optional personal API connections |
 | [Checks](tests/), [scripts](scripts/), [Render packaging](Dockerfile.render) | Automated verification, readiness tools, build and deployment inputs |
 
