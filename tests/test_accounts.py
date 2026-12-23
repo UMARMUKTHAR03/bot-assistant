@@ -19,6 +19,7 @@ class HostedTests(unittest.TestCase):
         self.root = Path(d.name)
         server = ThreadingHTTPServer(("127.0.0.1", 0), partial(Handler, chat=None, transcriber=TranscriptionJobs(TestTranscriptionAdapter())))
         server.accounts = Accounts(self.root, lambda path: Chat(path, MockAdapter()))
+        self.server = server
         self.accounts = server.accounts
         self.origin = f"http://127.0.0.1:{server.server_port}"
         threading.Thread(target=server.serve_forever, daemon=True).start()

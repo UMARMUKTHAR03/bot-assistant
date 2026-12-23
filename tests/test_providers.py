@@ -9,6 +9,7 @@ from uuid import uuid4
 import httpx
 
 from backend import providers, research
+from app import local_personal_keys_allowed
 from backend.model import ModelError
 from tests import test_accounts
 
@@ -31,7 +32,11 @@ class FakeResponse(httpx.Response):
 
 
 class ProviderTests(unittest.TestCase):
-    setUp = test_accounts.HostedTests.setUp
+    def setUp(self):
+        test_accounts.HostedTests.setUp(self)
+        # These are genuine positive-path tests for the local account-mode adapter.
+        self.server.local_personal_keys = local_personal_keys_allowed("127.0.0.1", {})
+
     client = test_accounts.HostedTests.client
     signup = test_accounts.HostedTests.signup
 

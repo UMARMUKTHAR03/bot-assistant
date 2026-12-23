@@ -16,7 +16,7 @@ import httpx
 
 from PIL import Image
 
-from app import HOST, Chat, Handler
+from app import HOST, Chat, Handler, local_personal_keys_allowed
 from backend.assistant_state import AssistantState
 from backend.connectors import plugin_catalog, send_slack_message
 from backend.model import HybridRouterAdapter, detect_auto_memory
@@ -45,6 +45,7 @@ class DotFullBackendTests(unittest.TestCase):
         self.chat = Chat(self.db, DummyAdapter())
         handler = partial(Handler, chat=self.chat, transcriber=TranscriptionJobs(TestTranscriptionAdapter()))
         self.server = ThreadingHTTPServer((HOST, 0), handler)
+        self.server.local_personal_keys = local_personal_keys_allowed(HOST, {})
         self.port = self.server.server_port
         Thread(target=self.server.serve_forever, daemon=True).start()
         self.addCleanup(self.chat.browser.close)

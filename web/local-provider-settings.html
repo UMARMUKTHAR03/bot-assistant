@@ -1,0 +1,52 @@
+    <dialog id="settings-dialog" class="settings-dialog settings-wide" aria-labelledby="settings-title">
+        <h2 id="settings-title">Settings, Models &amp; Plugins</h2>
+        <form id="settings-form" class="settings-form" data-local-personal-keys="true">
+            <fieldset class="settings-group">
+                <legend>AI Model &amp; Provider</legend>
+                <label for="cfg-provider">Active provider</label>
+                <select id="cfg-provider">
+                    <option value="ollama">Ollama (Local private default)</option>
+                    <option value="gemini">Google Gemini API</option>
+                    <option value="openai">OpenAI / Compatible API</option>
+                </select>
+                <label for="cfg-ollama-model">Local Ollama model tag</label>
+                <input id="cfg-ollama-model" type="text" list="ollama-models-list" placeholder="qwen3:1.7b">
+                <datalist id="ollama-models-list"></datalist>
+                <label for="cfg-gemini-key">Gemini API key <span id="cfg-gemini-status" class="key-badge"></span></label>
+                <input id="cfg-gemini-key" type="password" autocomplete="off" placeholder="Leave blank to keep existing key">
+                <label for="cfg-gemini-model">Gemini model</label>
+                <input id="cfg-gemini-model" type="text" placeholder="gemini-2.5-flash">
+                <label for="cfg-openai-key">OpenAI API key <span id="cfg-openai-status" class="key-badge"></span></label>
+                <input id="cfg-openai-key" type="password" autocomplete="off" placeholder="Leave blank to keep existing key">
+                <label for="cfg-openai-model">OpenAI model</label>
+                <input id="cfg-openai-model" type="text" placeholder="gpt-4o-mini">
+                <label class="checkbox-row"><input id="cfg-auto-memory" type="checkbox"> Auto-save explicit memory preferences during chats</label>
+            </fieldset>
+            <fieldset class="settings-group">
+                <legend>Voice Calls (TTS) &amp; Search</legend>
+                <label for="cfg-tts-mode">Call speech engine</label>
+                <select id="cfg-tts-mode">
+                    <option value="auto">Hybrid Auto (Edge/OpenAI Neural if ready, else Windows Local)</option>
+                    <option value="local">Windows Local TTS only (Offline)</option>
+                    <option value="openai">OpenAI TTS (Natural Tamil &amp; English, uses OpenAI key)</option>
+                </select>
+                <p id="cfg-tts-caps" class="profile-meta"></p>
+                <label for="cfg-search-provider">Web Search engine</label>
+                <select id="cfg-search-provider">
+                    <option value="builtin">Built-in (BBC News/Cricket + English/Tamil Wikipedia)</option>
+                    <option value="tavily">Tavily Web Search API</option>
+                    <option value="brave">Brave Web Search API</option>
+                    <option value="serper">Serper Google Search API</option>
+                </select>
+                <label for="cfg-search-key">Search API key <span id="cfg-search-status" class="key-badge"></span></label>
+                <input id="cfg-search-key" type="password" autocomplete="off" placeholder="Optional API key for full web search">
+                <label for="cfg-slack-url">Slack Webhook URL <span id="cfg-slack-status" class="key-badge"></span></label>
+                <input id="cfg-slack-url" type="url" autocomplete="off" placeholder="https://hooks.slack.com/services/...">
+            </fieldset>
+            <p id="settings-save-status" class="turn-status" role="status"></p>
+            <div class="assistant-dialog-actions">
+                <button type="button" id="settings-close-btn">Close</button>
+                <button type="submit">Save settings</button>
+            </div>
+        </form>
+    </dialog>

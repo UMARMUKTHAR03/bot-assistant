@@ -70,6 +70,9 @@ def fixture(guest, browser, touch, enabled):
             expect(p.locator("#sidebar")).to_have_js_property("inert", True)
 
     p.goto(APP)
+    expect(p.locator("#demo-auth,#demo-email-form,[data-demo-method]")).to_have_count(0)
+    assert "scripts/demo-auth.js" not in guest.assets and "scripts/chooser-preview.js" not in guest.assets
+    assert "scripts/unified-guest-router.js" in guest.assets
     nav("plans")
     expect(p.locator("#panel")).to_contain_text("does not sell subscriptions or take payments")
     expect(p.locator("#panel")).not_to_contain_text("sign-in and tools are off")
@@ -105,12 +108,14 @@ def fixture(guest, browser, touch, enabled):
     gate(p.locator("#panel").get_by_role("link", name="Log in", exact=True))
     p.goto(APP)
     nav("plugins")
-    row = p.locator(".reference-entry-connect").first
-    expect(row).not_to_have_attribute("aria-haspopup", "dialog")
-    gate(row)
-    p.go_back()
+    expect(p.locator("#reference-results .reference-entry-connect")).to_have_count(0)
+    expect(p.locator("#reference-results a[href*='/auth/']")).to_have_count(0)
+    auth_count = len(auth)
     p.locator("a.directory-card").first.click()
-    gate(p.locator("#plugin-detail-connect"))
+    expect(p.locator("#panel-title")).to_be_focused()
+    expect(p.locator("#panel")).to_contain_text("Independent directory listing")
+    expect(p.locator("#panel a[href*='/auth/']")).to_have_count(0)
+    assert len(auth) == auth_count
     p.goto(APP + "#?panel=plugins&category=connectors")
     p.locator("button.directory-card").first.click()
     expect(p.locator("#info")).to_be_visible()

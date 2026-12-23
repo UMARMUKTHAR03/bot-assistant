@@ -840,7 +840,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.personal.status(self.chat.state.get_config().get("reasoning", "fast"))
         return self.chat.adapter.status()
 
+    def _allows_personal_keys(self):
+        # Set once from launch configuration, never from Host, Origin, or client data.
+        return getattr(self.server, "local_personal_keys", False) is True
+
     def _provider_change(self):
+        if not self._allows_personal_keys():
+            self.close_connection = True  # no need to read any credential-bearing body
+            return self._json(403, {"error": "Personal API keys are available only in a local Oxygen installation."})
         accounts = getattr(self.server, "accounts", None)
         if not accounts:
             return self._json(400, {"error": "Use local model settings in single-user mode."})
@@ -879,7 +886,14 @@ class Handler(BaseHTTPRequestHandler):
             if not (ROOT / "web" / STATIC_ROUTES[path_only][0]).is_file():
                 return self._json(404, {"error": "Asset unavailable."})
             filename, content_type = STATIC_ROUTES[path_only]
-            self._send(HTTPStatus.OK, (ROOT / "web" / filename).read_bytes(), content_type)
+            body = (ROOT / "web" / filename).read_bytes()
+            if path_only == "/" and self._allows_personal_keys():
+                # Public HTML contains no personal key form. Add it ONLY to local responses.
+                prefix, start, rest = body.partition(b"<!-- local-provider-dialog:start -->")
+                _, end, suffix = rest.partition(b"<!-- local-provider-dialog:end -->")
+                if start and end:
+                    body = prefix + (ROOT / "web/local-provider-settings.html").read_bytes() + suffix
+            self._send(HTTPStatus.OK, body, content_type)
         elif path_only == "/manifest.webmanifest":
             manifest = {
                 "name": "Oxygen — Dot",
@@ -1549,7 +1563,7 @@ class Handler(BaseHTTPRequestHandler):
     def _update_settings(self):
         try:
             data = self._read_json_body(64000)
-            if getattr(self.server, "accounts", None):
+            if getattr(self.server, "accounts", None) or not self._allows_personal_keys():
                 from backend.assistant_state import SECRET_KEYS
                 restricted = SECRET_KEYS | {"provider", "openai_base_url",
                                             "gemini_model", "openai_model", "search_provider"}
@@ -1704,15 +1718,25 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Permissions-Policy", "microphone=(self)")
+        # Manual connector tokens only exist on a locally launched workspace.
+        workspace_connect = "'self'" + (" https://api.github.com https://www.googleapis.com https://graph.microsoft.com"
+                                          if self._allows_personal_keys() else "")
         self.send_header(
             "Content-Security-Policy",
             ("default-src 'none'; frame-ancestors 'self'; worker-src blob:; script-src 'self'; connect-src 'none'"
              if self.path == "/runner.html" else
-            "default-src 'self'; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; connect-src 'self' https://api.github.com https://www.googleapis.com https://graph.microsoft.com; img-src 'self' blob: data:; media-src 'self' blob:; frame-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"),
+            f"default-src 'self'; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; connect-src {workspace_connect}; img-src 'self' blob: data:; media-src 'self' blob:; frame-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"),
         )
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(body)
+
+
+def local_personal_keys_allowed(bind_host, env):
+    # Local account installs (including loopback-published Compose) also set BOT_HOSTED.
+    # Render/unified public entry always takes precedence over other environment settings.
+    return (not env.get("RENDER") and not env.get("OXYGEN_UNIFIED_ENTRY")
+            and visitor_workspace(bind_host, env.get("BOT_ORIGIN", "")))
 
 
 def main():
@@ -1765,6 +1789,7 @@ def main():
     handler = partial(Handler, chat=chat, transcriber=TranscriptionJobs(transcriber))
     with ThreadingHTTPServer((args.host, args.port), handler) as server:
         server.accounts = accounts
+        server.local_personal_keys = local_personal_keys_allowed(args.host, os.environ)
         if os.getenv("OXYGEN_UNIFIED_ENTRY") == "pilot":
             from backend.unified_runtime import configured_entry
             server.oxygen_unified = configured_entry(ROOT, accounts)

@@ -1,4 +1,4 @@
-"""Exercise real hosted account, model selection, chat and install routes in Chromium."""
+"""Exercise local account-mode BYOK, chat and install routes in Chromium."""
 from pathlib import Path
 import secrets
 import shutil
@@ -7,12 +7,12 @@ from unittest.mock import patch
 
 import httpx
 from playwright.sync_api import expect, sync_playwright
-from tests import test_accounts
+from tests import test_accounts, test_providers
 from tests.test_providers import stream
 
 
 class ConnectionFlow(unittest.TestCase):
-    setUp = test_accounts.HostedTests.setUp
+    setUp = test_providers.ProviderTests.setUp
     client = test_accounts.HostedTests.client
     signup = test_accounts.HostedTests.signup
 

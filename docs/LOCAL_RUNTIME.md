@@ -19,6 +19,8 @@ CPU chat targets `qwen3:1.7b` (about [1.4 GB](https://ollama.com/library/qwen3:1
 
 ### Connect your own key (optional)
 
+**The public hosted site does not accept personal model API keys or manual connector access tokens.** Hosted chat uses the operator-configured provider. The controls below are for your local installation, including Compose with its loopback-only port publication. Do not publish that local port through a reverse proxy or tunnel. A provider key is not your account password.
+
 Sign in to your **localhost** account. Open **Settings → General → Model & API**, choose OpenAI or Google Gemini, enter your own restricted key and select **Get models**. Fetching the list contacts that provider. Choose a model and search setting; only enable cloud speech if you want recordings sent separately. Select **Connect**. A selected key is kept in the local server's memory for this login for up to six hours and is not saved in the browser, Git or SQLite. **Disconnect**, logout and restart clear the connection; chat returns to the local default. No provider account or card is needed for local chat. Personal chat keys do not authorize image generation. In the local account workspace, inherited generic cloud keys are ignored for image creation: choose the local diffusion adapter or explicitly request an offline text poster. A separately configured nonlocal host keeps its operator-managed image policy. Legacy `python app.py` without `--accounts` is a different single-user mode with a different settings store.
 
 ## Optional native image generation (experimental)

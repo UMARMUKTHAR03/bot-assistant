@@ -526,7 +526,7 @@ document.querySelector("#slack-send-form")?.addEventListener("submit", async (ev
 const settingsDialog = document.querySelector("#settings-dialog");
 const settingsSaveStatus = document.querySelector("#settings-save-status");
 
-function populateSettingsUI(data) {
+function populateLocalProviderSettings(data) {
     const cfg = data.config || {};
     document.querySelector("#cfg-provider").value = cfg.provider || "ollama";
     document.querySelector("#cfg-ollama-model").value = cfg.ollama_model || "qwen3:1.7b";
@@ -559,6 +559,9 @@ function populateSettingsUI(data) {
         `Edge neural TTS: ${tts.edgeTtsInstalled ? "installed" : "not installed"} · ` +
         `OpenAI TTS: ${tts.openaiTtsReady ? "key saved" : "no key"}`;
 
+}
+function populateSettingsUI(data) {
+    if (document.querySelector("#settings-form")) populateLocalProviderSettings(data);
     const pluginsUl = document.querySelector("#plugins-status-list");
     pluginsUl.replaceChildren(...(data.plugins || []).map((pl) => {
         const li = document.createElement("li");
@@ -582,8 +585,9 @@ async function openSettingsDialog() {
     if (typeof closeMobileSidebar === "function") {
         closeMobileSidebar();
     }
-    settingsSaveStatus.textContent = "";
     settingsDialog.showModal();
+    if (!document.querySelector('#settings-form[data-local-personal-keys="true"]')) return;
+    settingsSaveStatus.textContent = "";
     try {
         populateSettingsUI(await request("/api/settings"));
     } catch (error) {
@@ -1475,6 +1479,10 @@ const directoryGroups = {
 };
 function openConnector(name) {
     const dlg = prefDialog(name);
+    if (!document.querySelector('#settings-form[data-local-personal-keys="true"]')) {
+        dlg.append("Manual connections are available only in a local Oxygen installation. Do not enter provider access tokens on this site.");
+        return;
+    }
     const spec = connectorSpecs[name];
     if (!spec) {
         dlg.append("Unsupported in this installation. This service needs a connector and provider authorization before it can access your data.");

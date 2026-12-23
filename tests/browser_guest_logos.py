@@ -64,7 +64,11 @@ def run():
             p.goto(APP+'#?panel=plugins&category=ref:all&q=Adobe')
             held=p.locator('.directory-card').filter(has_text='Adobe').first
             expect(held.locator('[data-logo-status]')).to_have_attribute('data-logo-status','placeholder')
-            expect(held.locator('..').locator('.reference-entry-connect')).to_have_attribute('href','/auth/firebase/login')
+            expect(held.locator('..')).to_contain_text('Not an Oxygen integration')
+            expect(held.locator('..').locator('.reference-entry-connect,.publisher-website')).to_have_count(0)
+            held.click()
+            expect(p.locator('#panel')).to_contain_text('Independent directory listing')
+            expect(p.locator('#panel a[href*="/auth/"],#panel .publisher-website')).to_have_count(0)
             assert not traffic and not errors,(traffic,errors)
             print(f"PASS {'phone' if touch else 'desktop'}: 5 exact local publisher marks, official direct links, disclaimer, back/focus, held placeholder, no external requests")
             ctx.close()

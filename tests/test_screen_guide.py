@@ -10,6 +10,7 @@ from uuid import uuid4
 
 from PIL import Image, ImageDraw, ImageFont
 
+from app import local_personal_keys_allowed
 from backend import screen_guide, screen_text
 from backend.attachments import _extract_text_file, AttachmentError
 from desktop.skydive import checked_position, locate
@@ -84,7 +85,11 @@ class ScreenApiTests(unittest.TestCase):
     setUp = test_accounts.HostedTests.setUp
     client = test_accounts.HostedTests.client
     signup = test_accounts.HostedTests.signup
-    connect = test_providers.ProviderTests.connect
+
+    def connect(self, *args, **kwargs):
+        # Only the two synthetic provider journeys opt into local visitor mode.
+        self.server.local_personal_keys = local_personal_keys_allowed("127.0.0.1", {})
+        test_providers.ProviderTests.connect(self, *args, **kwargs)
 
     def test_openai_visual_pin_filter_and_history(self):
         self.connect(search="always")

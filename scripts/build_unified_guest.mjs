@@ -1,5 +1,5 @@
 import {execFileSync} from "node:child_process";
-import {readFileSync, writeFileSync, readdirSync, lstatSync} from "node:fs";
+import {readFileSync, writeFileSync, readdirSync, lstatSync, copyFileSync, unlinkSync} from "node:fs";
 import {join, resolve} from "node:path";
 
 const root = resolve(process.argv[2] || ".");
@@ -31,6 +31,18 @@ if ((researchMode && (researchMode!=="brief" || !searchMode)) || (synthesis && (
 if (researchMode) replaceOnce("index.html",'<body class="sidebar-closed"', '<body class="sidebar-closed" data-guest-research="brief"');
 if (synthesis) replaceOnce("index.html",'<body class="sidebar-closed"', '<body class="sidebar-closed" data-guest-synthesis="groq-snippets"');
 const entryPage=join(guest,"index.html");
+// This is the production build, not the standalone offline UX fixture. Remove
+// the demo chooser and its handlers from the distribution for *all* visitors.
+const originalPage=readFileSync(entryPage,"utf8");
+const chooser=originalPage.match(/<dialog id="demo-auth"[^>]*>[\s\S]*?<\/dialog>/g);
+if (chooser?.length!==1 || !chooser[0].includes('id="demo-email-form"') ||
+    !chooser[0].includes('id="demo-auth-enter"')) throw Error("Unexpected demo chooser markup");
+replaceOnce("index.html",chooser[0],"");
+replaceOnce("index.html",'<script src="./scripts/demo-auth.js"></script>',
+  '<script src="./scripts/unified-guest-router.js"></script>');
+replaceOnce("index.html",'<script src="./scripts/chooser-preview.js"></script>',"");
+copyFileSync(join(root,"public-preview/unified-guest-router.js"),join(guest,"scripts/unified-guest-router.js"));
+for (const file of ["demo-auth.js","chooser-preview.js"]) unlinkSync(join(guest,"scripts",file));
 const markup=readFileSync(entryPage,"utf8");
 if (!markup.includes('href="#login"')) throw Error("Missing released login links");
 // Resolve literal gates in the HTML too: users can activate links before JS runs

@@ -155,7 +155,7 @@ class Accounts:
             h._json(429, {"error": "Too many requests. Try again in a minute."})
             return False
         h.session_id, h.owner = digest(token), uid
-        h.personal = self.providers.get(h.session_id)
+        h.personal = self.providers.get(h.session_id) if getattr(h.server, "local_personal_keys", False) is True else None
         if path in ("/api/skydive", "/api/chat", "/api/tts", "/api/transcribe", "/api/transcribe/preview") and h.command == "POST":
             if h.headers.get("X-Oxygen-Provider", "") != (h.personal.revision if h.personal else ""):
                 h._json(409, {"error": "API connection changed or expired. Refresh before sending."})

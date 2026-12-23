@@ -24,7 +24,7 @@
         return {label, select};
     };
     window.openProvider = async () => {
-        if (!window.account) return openSettingsDialog();
+        if (!document.querySelector('#settings-form[data-local-personal-keys="true"]') || !window.account) return openSettingsDialog();
         if (activeCall || capture || pendingTextTurns.size) {
             const wait = prefDialog("Model & API");
             wait.append(prefNode("p","Finish your call, recording or reply before switching models."));
