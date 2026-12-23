@@ -1,8 +1,19 @@
-# Oxygen
+# Oxygen — Multimodal AI Assistant
 
-**[Open the hosted demo](https://bot-assistant-umarmukthar03.onrender.com/) · [Run locally](#run-locally) · [Architecture](#architecture) · [Test evidence](#verification)**
+[![CI · Verify assistant](https://github.com/UMARMUKTHAR03/bot-assistant/actions/workflows/verify.yml/badge.svg)](https://github.com/UMARMUKTHAR03/bot-assistant/actions/workflows/verify.yml)
+[![License · MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Oxygen is a Python web assistant with two ways in: try a question in the public guest chat, or run a private workspace on your own computer. The guest can turn a spoken question into an editable draft, extract text from a small file, and show sources for a web search. The local workspace keeps chat and files on disk and can use Ollama and Whisper without a cloud inference key.
+**[Open the hosted demo](https://bot-assistant-umarmukthar03.onrender.com/) · [Run locally](#run-locally) · [Architecture](#architecture) · [Test evidence](#verification) · [About the creator](#about-the-creator)**
+
+Oxygen is an independent, responsive AI workspace for chat, voice, research, files, projects and personal assistant workflows. It offers a public hosted demo and a self-hosted workspace for visitors who want local inference and their own data.
+
+- **Chat and voice:** streamed replies, contextual history, editable dictation, calls and transcripts.
+- **Research and documents:** source links, evidence briefs, image or file inputs, projects, and Space for uploaded and generated files.
+- **Dot and Skydive:** reminders, scheduled tasks, scoped browser assistance, and explicitly selected screen or camera frames.
+- **Local-first option:** Ollama and Whisper on your own machine, or a personal OpenAI / Google Gemini API key in the local workspace.
+- **Responsive design:** desktop and compact mobile-web layouts with keyboard, touch and accessible navigation. Oxygen is a website, not the native ChatGPT iOS/Android app. See the [mobile web behavior and platform boundaries](docs/MOBILE_WEB.md).
+
+[**Launch Oxygen ↗**](https://bot-assistant-umarmukthar03.onrender.com/) · [GitHub source](https://github.com/UMARMUKTHAR03/bot-assistant)
 
 | Choose this | What you need | Who processes the request? |
 | --- | --- | --- |
@@ -17,19 +28,35 @@ Oxygen is a Python web assistant with two ways in: try a question in the public 
 - **Search:** run a web search and open a returned source. For Deep Research, ask a comparison question and inspect the numbered excerpts. They are evidence to check, not a guarantee of accuracy or recency.
 - **Files:** try a short, non-sensitive `.txt` file. In the guest parser, selecting the file is distinct from consenting to upload it. Don’t use confidential material to test a public demo.
 
-### Browser preview
+## Screenshots and example output
 
-Fresh local screenshots of the integrated guest and authentication UI, using synthetic fixtures (not live provider calls or physical devices):
+These are actual rendered Oxygen web screens, captured using disposable local fixtures; the phone examples are responsive Chromium browser viewports, not a physical phone or the native app. Inference and call media in the examples are synthetic. No production credentials or personal conversations are included.
 
-| Desktop guest | Phone login | Tablet supported tools |
+### Guest and authentication
+
+| Desktop guest | Phone login | Tablet tools |
 | --- | --- | --- |
-| ![Desktop guest chat](docs/screens/release-desktop-home.webp) | ![Phone-sized sign-in showing Oxygen identity](docs/screens/release-phone-login.webp) | ![Tablet-sized supported tools catalog](docs/screens/release-tablet-plugins.webp) |
+| ![Desktop guest workspace](docs/screens/release-desktop-home.webp) | ![Phone-sized Oxygen sign-in](docs/screens/release-phone-login.webp) | ![Tablet-sized guest tools catalog](docs/screens/release-tablet-plugins.webp) |
 
-### An example output
+### Signed-in workspace
 
-![Oxygen workspace answering a weather question about Chennai with a dated Open-Meteo source](docs/screens/weather.webp)
+| Desktop workspace | Example generated chat response |
+| --- | --- |
+| ![Desktop Oxygen workspace](docs/screens/native-desktop-home.webp) | ![A sample release checklist rendered in Oxygen chat](docs/screens/native-desktop-output.webp) |
 
-This **signed-in workspace** screenshot comes from [local QA with a disposable account](docs/TEST_REPORT.md). It shows a historical result, not today's weather or the current guest screen. [Workspace controls and more examples](docs/WORKSPACE.md).
+| Phone workspace | Phone tools | Phone settings |
+| --- | --- | --- |
+| ![Compact Oxygen home](docs/screens/native-phone-home.webp) | ![Compact Oxygen More navigation](docs/screens/native-phone-more.webp) | ![Compact settings](docs/screens/native-phone-settings.webp) |
+
+### Dot, voice and calls
+
+| Desktop Dot | Phone Dot | Phone call |
+| --- | --- | --- |
+| ![Dot overview on desktop](docs/screens/native-desktop-dot.webp) | ![Dot overview on a phone-sized viewport](docs/screens/native-phone-dot.webp) | ![Dot call UI with simulated microphone](docs/screens/native-phone-call.webp) |
+
+More screenshots: [attachment controls](docs/screens/native-phone-tools.webp) · [standard Voice](docs/screens/native-phone-voice.webp) · [Dot profile](docs/screens/native-phone-profile.webp) · [minimized call](docs/screens/native-phone-call-minimized.webp) · [Skydive example](docs/screens/skydive.webp) · [Space](docs/screens/space.webp) · [source-backed output](docs/screens/weather.webp) (historical result, not today's weather).
+
+[Current screenshot capture procedure](docs/screens/README.md) · [Workspace guide](docs/WORKSPACE.md).
 
 ## Features and limits
 
@@ -45,7 +72,7 @@ This **signed-in workspace** screenshot comes from [local QA with a disposable a
 | Plugin directory | Listings, artwork and sign-in prompts are not proof of an installed connector or authorization to use it. Unconnected entries are informational; availability is explicit; publisher artwork is reviewed and other illustrations are Oxygen category artwork; see [connector scope](docs/CONNECTORS.md). |
 | Signed-in conversations | Separate threads, rename/pin/archive/restore/delete, private branches and message versions, Temporary Chat and Study, one-shot Plan first, code-reader search/copy/text download and actual source lists. Local fixture verification is not a claim of a specific model subscription. |
 | Workspace files and pages | Owner-scoped projects and files, search, private JSON/HTML text export, recoverable Trash, source-backed same-file editing, bounded version history, exact-revision passage notes and private child pages. Uploaded binaries use Edit copy; no public publishing or team coediting is implied. |
-| Assistant tools | Configured speech and call transcript/recap, scheduled tasks/activity, browser read-only policies and explicitly selected screen/camera frames, device capability diagnostics. No native system-wide automation, paid Live Video or mailbox service claimed. |
+| Assistant tools | Distinct Chat Voice and Dot call presentation over the configured speech pipeline, transcript/recap, scheduled tasks/activity, browser read-only policies and explicitly selected screen/camera frames, device capability diagnostics. No native system-wide automation, paid Live Video or mailbox service claimed. |
 
 
 See [verification](#verification) for the test workflow. Local browser tests use disposable Oxygen accounts and responsive viewports; they do not establish physical-device or live-provider availability. Oxygen is an independent project. Do not enter credentials if your browser reports a safety warning.
@@ -140,6 +167,17 @@ docker compose config -q
 
 Run integration/browser fixtures against **disposable local data**, not production accounts. Source and fixture checks establish behavior at the tested revision; real provider calls after cooldown, physical mobile sign-in/QR, microphone behavior and release-specific UI still need separate acceptance. A green test does not deploy anything. The [known limitations](docs/KNOWN_LIMITATIONS.md) describe workspace boundaries.
 
+## Technology stack
+
+| Layer | Technologies |
+| --- | --- |
+| Frontend | HTML, CSS, JavaScript, browser media APIs, responsive web UI |
+| Backend | Python HTTP server, bounded parser and model/speech adapters |
+| Model and speech | Ollama, whisper.cpp, configured Groq integration; optional personal OpenAI and Gemini connections in local mode |
+| Storage and identity | SQLite locally; configured Turso/libSQL durable hosted workspace; Firebase Authentication for hosted sign-in |
+| Research and images | Optional Tavily, Cloudflare Workers AI, local image generation worker |
+| Delivery and quality | Docker / Compose, GitHub Actions, Playwright browser tests, Render |
+
 ## Source map
 
 | Code | Responsibility |
@@ -150,4 +188,12 @@ Run integration/browser fixtures against **disposable local data**, not producti
 | [Python server](app.py), [backend](backend/), [workspace UI](web/) | Workspace chats, files, local models, voice and optional personal API connections |
 | [Checks](tests/), [scripts](scripts/), [Render packaging](Dockerfile.render) | Automated verification, readiness tools, build and deployment inputs |
 
-Oxygen is independent of OpenAI and other providers. [Application license: MIT](LICENSE). Model weights, provider terms and third-party artwork have separate licenses or restrictions.
+## About the creator
+
+**Umar Mukthar** is an AI/ML and software developer interested in building practical multimodal assistants, document intelligence and full-stack web applications.
+
+[GitHub](https://github.com/UMARMUKTHAR03) · [Portfolio](https://umar-mukthar.is-a.dev/)
+
+This project explores an independent assistant across hosted and self-hosted environments, with a focus on responsive interaction, transparent provider limits and account privacy. It is not affiliated with OpenAI or other listed providers.
+
+**License:** [MIT](LICENSE) for the application code. Model weights, provider terms and third-party artwork have separate licenses or restrictions.

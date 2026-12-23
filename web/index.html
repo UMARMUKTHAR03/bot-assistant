@@ -289,7 +289,7 @@
                 <div id="call-bar" class="call-bar" hidden>
                     <button id="call-restore" type="button" aria-label="Expand call">
                         <svg class="cloud-avatar" aria-hidden="true"><use data-assistant-avatar href="#icon-cloud"/></svg>
-                        <span><strong data-assistant-name>Dot</strong><time id="bar-timer">0:00</time>
+                        <span><strong><span data-assistant-name class="dot-call-name">Dot</span><span class="standard-voice-name" hidden>Voice</span></strong><time id="bar-timer">0:00</time>
                             <span class="assistant-thinking" hidden><svg class="ui-icon" aria-hidden="true"><use href="#icon-bulb"/></svg>Thinking…</span>
                         </span>
                     </button>
@@ -535,9 +535,10 @@
                         <div class="call-identity">
                             <button type="button" id="profile-avatar" class="avatar-picker call-avatar-ring" data-avatar-picker aria-label="Choose assistant avatar">
                                 <svg class="cloud-avatar" aria-hidden="true"><use data-assistant-avatar href="#icon-cloud"/></svg>
+                                <span class="voice-orb" aria-hidden="true" hidden></span>
                             </button>
                             <div class="call-identity-text">
-                                <h2 id="call-title" data-assistant-name tabindex="-1">Dot</h2>
+                                <h2 id="call-title" tabindex="-1"><span data-assistant-name class="dot-call-name">Dot</span><span class="standard-voice-name" hidden>Voice</span></h2>
                                 <time id="call-timer" hidden>0:00</time>
                                 <p id="profile-last-active" class="profile-meta" hidden></p>
                                 <span class="assistant-thinking" hidden><svg class="ui-icon" aria-hidden="true"><use href="#icon-bulb"/></svg>Thinking…</span>
@@ -569,9 +570,10 @@
                                 <span class="call-control-icon"><svg class="ui-icon" aria-hidden="true"><use id="call-mute-icon" href="#icon-mic"/></svg></span><span class="mute-btn-text" id="call-mute-label">Mute</span>
                             </button>
                             <button id="call-end" class="end-call" type="button" aria-label="End call">
-                                <span class="call-control-icon"><svg class="ui-icon" aria-hidden="true"><use href="#icon-end"/></svg></span><span class="end-btn-text sr-only-desktop">End Call</span>
+                                <span class="call-control-icon"><svg class="ui-icon" aria-hidden="true"><use id="call-end-icon" href="#icon-end"/></svg></span><span class="end-btn-text sr-only-desktop">End Call</span>
                             </button>
                         </div>
+                        <button id="voice-open-chat" type="button" hidden>Send a message in chat</button>
                         <p id="call-output" class="audio-guidance" role="status" hidden></p>
                         <section id="profile-details" hidden>
                             <button id="browser-entry" type="button" aria-controls="browser-pane" aria-expanded="false">Your Dot's browser</button>
@@ -762,9 +764,17 @@
     </dialog>
 
     <dialog id="tasks-dialog" class="settings-dialog" aria-labelledby="tasks-title">
-        <h2 id="tasks-title">Reminders &amp; Background Tasks</h2>
+        <div class="tasks-heading"><h2 id="tasks-title">Scheduled</h2><button id="tasks-add-btn" type="button" aria-label="Add scheduled task">＋</button><button id="tasks-close-btn" type="button">Close</button></div>
         <p class="profile-meta">Results appear in Dot while the server is running. Times use your device’s time zone.</p>
-        <ul id="tasks-list" class="tasks-list"></ul>
+        <nav id="tasks-filters" aria-label="Filter scheduled tasks">
+            <button type="button" data-task-filter="All" aria-pressed="true">All</button>
+            <button type="button" data-task-filter="Active" aria-pressed="false">Active</button>
+            <button type="button" data-task-filter="Paused" aria-pressed="false">Paused</button>
+            <button type="button" data-task-filter="Completed" aria-pressed="false">Completed</button>
+            <button type="button" data-task-filter="Failed" aria-pressed="false">Failed</button>
+        </nav>
+        <input id="tasks-search" type="search" placeholder="Search tasks" aria-label="Search tasks">
+        <ul id="tasks-list" class="tasks-list" aria-live="polite"></ul>
         <form id="tasks-form" class="tasks-form">
             <label>Task type
                 <select id="task-kind">
@@ -784,7 +794,6 @@
             <div class="assistant-dialog-actions">
                 <button type="button" id="tasks-run-now">Check due now</button>
                 <button type="submit">Schedule</button>
-                <button type="button" id="tasks-close-btn">Close</button>
             </div>
         </form>
     </dialog>

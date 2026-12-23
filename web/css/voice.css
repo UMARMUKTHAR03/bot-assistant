@@ -204,3 +204,89 @@
     right:min(calc(66vw + 1rem),calc(100vw - 17rem))
   }
 }
+
+/* One real media pipeline, two deliberately different surfaces. The orb is a
+   decoration only: phase, captions and mute come from the actual call state. */
+#call-panel[data-mode="voice"] #profile-avatar .cloud-avatar {display:none}
+#call-panel[data-mode="voice"] .voice-orb {
+    display:block;flex:none;width:2.25rem;aspect-ratio:1;border-radius:50%;
+    background:radial-gradient(ellipse at 33% 25%,#16c4f4 5%,#4ad0ff 35%,#d0f7ff 76%,#93e0ff 100%);
+    box-shadow:inset 0 -.45rem .8rem #0072bb24,0 0 .65rem #14a7dd38;
+}
+#call-panel[data-mode="voice"][data-phase="Speaking"] .voice-orb {
+    background:radial-gradient(ellipse at 33% 23%,#a9e8ff 0%,#3eaaf3 42%,#176add 75%,#79d4ed 100%);
+}
+#call-panel[data-mode="voice"][data-phase="Muted"] .voice-orb {filter:saturate(.25)}
+#call-panel[data-mode="voice"] #profile-avatar {padding:0;max-width:100%;pointer-events:none}
+#call-panel[data-mode="voice"] #call-title {font-weight:550}
+#call-panel[data-mode="voice"] #call-end {background:var(--ink);color:var(--page)}
+#call-panel[data-mode="voice"] #call-end:hover {background:var(--muted)}
+#call-panel[data-mode="voice"] #voice-open-chat {display:none}
+#call-bar[data-mode="voice"] #call-restore .cloud-avatar {display:none}
+#call-bar[data-mode="voice"] #call-restore::before {
+    content:"";display:block;flex:none;width:2.2rem;aspect-ratio:1;border-radius:50%;
+    background:radial-gradient(ellipse at 30% 20%,#22bde6,#d9f6ff 85%);
+}
+
+@media(max-width:42rem) {
+    /* Phone-style surface: character and timer above, familiar Audio/End/Mute. */
+    body.call-active #side-rail #call-panel[data-mode="dot"] {
+        color:#fff;background:radial-gradient(ellipse at 38% 0%,#30abdf66,transparent 45%),linear-gradient(160deg,#176b9c,#123d82 80%);
+        --call-control:#ffffff24;--ink:#fff;--muted:#d9edff;--page:#164f8b;
+    }
+    body.call-active #call-panel[data-mode="dot"] .call-identity .cloud-avatar {width:min(5rem,18dvh)}
+    body.call-active #call-panel[data-mode="dot"] #call-timer {font-size:clamp(1.65rem,7vw,2.4rem)}
+    body.call-active #call-panel[data-mode="dot"] .call-controls {gap:clamp(.7rem,7vw,1.65rem)}
+    #call-panel[data-mode="dot"] .call-controls #call-end {order:1}
+    #call-panel[data-mode="dot"] .call-controls #call-mute {order:2}
+    #call-panel[data-mode="dot"] .call-controls #call-end .call-control-icon {background:#d92e46}
+    #call-panel[data-mode="dot"] #call-status {color:#e2f2ff}
+    #call-panel[data-mode="dot"] #call-cc[aria-pressed=true] {color:#144681}
+    /* Standard Voice: dark canvas, animated-by-real-mic orb, text remains in
+       its own thread. Sharing stays explicit and the same safe browser picker. */
+    body.call-active #side-rail #call-panel[data-mode="voice"] {
+        color:#fff;background:#0a0b0c;--call-control:#28282d;--ink:#fff;--muted:#c9c9ca;--page:#0a0b0c;
+    }
+    body.call-active #call-panel[data-mode="voice"] .call-panel-content {
+        display:flex;flex-direction:column;align-items:center;justify-content:center;
+        height:100%;min-height:0;overflow:auto;gap:.65rem;
+        padding:max(4.5rem,calc(env(safe-area-inset-top) + 3.5rem)) 1rem max(1.2rem,env(safe-area-inset-bottom));
+    }
+    #call-panel[data-mode="voice"] #call-minimize {position:absolute;top:max(1rem,env(safe-area-inset-top));left:1rem}
+    #call-panel[data-mode="voice"] .call-identity {flex:1 1 auto;min-height:0;justify-content:center}
+    #call-panel[data-mode="voice"] #profile-avatar {max-width:unset;width:auto}
+    #call-panel[data-mode="voice"] .voice-orb {width:min(44vw,12rem,24dvh);min-width:4.5rem}
+    #call-panel[data-mode="voice"] #call-timer {font-size:.95rem}
+    #call-panel[data-mode="voice"] .call-identity-text {display:grid;gap:.2rem}
+    #call-panel[data-mode="voice"] .call-state {flex:none;width:100%;max-height:20dvh}
+    #call-panel[data-mode="voice"] .call-controls {align-self:center;gap:clamp(.75rem,6vw,1.6rem);flex:none}
+    #call-panel[data-mode="voice"] .call-controls #call-end {order:1;background:none;color:white}
+    #call-panel[data-mode="voice"] #call-end .call-control-icon {background:#fff;color:#080809}
+    #call-panel[data-mode="voice"] #voice-open-chat:not([hidden]) {
+        display:block;background:var(--call-control);color:var(--ink);padding:.6rem 1rem;
+        border-radius:1.7rem;min-height:44px;min-width:min(18rem,100%);flex:none
+    }
+    #call-panel[data-mode="voice"]:has(.call-preview:not([hidden])) .call-identity {flex:0 0 auto;flex-direction:row}
+    #call-panel[data-mode="voice"]:has(.call-preview:not([hidden])) .voice-orb {width:3.5rem;min-width:0}
+    @media(max-height:32rem) {
+        #call-panel[data-mode="voice"] .voice-orb {width:4rem;min-width:0}
+        #call-panel[data-mode="voice"] .call-identity {flex-direction:row}
+        #call-panel[data-mode="voice"] .call-panel-content {gap:.3rem}
+    }
+}
+
+@media(prefers-reduced-motion:no-preference) {
+    :root:not([data-motion="off"]) #call-panel[data-mode="voice"][data-phase="Listening"] .voice-orb {
+        transform:scale(calc(1 + .1 * var(--level,0)));transition:transform .1s
+    }
+}
+
+/* Keep recording confirmation distinct from Send: stopping a recording only
+   puts the transcript in the draft. A subsequent explicit send is required. */
+@media(max-width:42rem) {
+    #dictation-bar {gap:.3rem;padding:.15rem;min-width:0}
+    #dictation-bar :is(#dictation-cancel,#dictation-confirm) {min-width:44px;min-height:44px;flex:none}
+    #dictation-bar #dictation-confirm:not(:disabled) {background:#1484d8;color:#fff}
+    #dictation-wave {min-width:0;max-width:100%;height:2rem}
+    #attachment-menu :is(#dot-attach-camera,#dot-attach-photos) {min-height:44px}
+}

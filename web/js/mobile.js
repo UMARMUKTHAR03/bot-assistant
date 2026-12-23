@@ -46,7 +46,8 @@
         Scheduled:["clock","#9956eb",()=>$("#more-tasks-btn").click()],
         Codex:["code","#3074ff",()=>$("#more-coding-btn").click()],
         Plugins:["plugins","#10b99a",()=>sidebarPluginsBtn.click()],
-        Sites:["sidebar","#f07945",()=>openSpaceView("Sites")],
+        Customize:["sliders","#9956eb",()=>showPreferences("personalization")],
+        Sites:["sidebar","#17a8ed",()=>openSpaceView("Sites")],
         Memory:["bulb","#e09521",()=>$("#more-memory-btn").click()],
         Slides:["slides","#f05948",()=>openSpaceView("Slides")],
         Sheets:["space","#19ad6b",()=>openSpaceView("Sheets")],
@@ -65,14 +66,14 @@
     const top = node("header","");
     top.append(control("Close More","menu",()=>leave()),control("Settings","gear",()=>run(()=>showPreferences("general"))));
     const grid = node("div","phone-grid");
-    const hint = node("p","","Choose Edit favorites or touch and hold a tool to pin it.");
+    const hint = node("p","phone-pin-hint","Touch and hold a tool to pin it.");
     const finder = node("label","phone-finder");
     const query = node("input","");
     query.type = "search";
     query.placeholder = "Search";
     query.setAttribute("aria-label","Search tools");
     finder.append(svg("search"),query);
-    more.append(top,hint,grid,finder);
+    more.append(top,grid,hint,finder);
     const editTabs=node("button","phone-edit-tabs","Edit favorites");
     editTabs.type="button"; editTabs.onclick=()=>void editFavorites(); top.append(editTabs);
     document.body.append(more,nav);
@@ -186,15 +187,17 @@
         if (!grid.children.length) grid.append(node("p","","No tools found"));
     }
     query.oninput=tiles;
+    function toggleMore() {
+        closeMobileSidebar();
+        more.hidden=!more.hidden;
+        query.value="";
+        tiles();
+        renderTabs();
+    }
     function renderTabs() {
         const home=control("Home","home",()=>run(()=>{if(activeThreadId==="dot") newChatBtn.click();}));
         const dot=control(assistantName,"dot",()=>run(()=>dotModeBtn.click()));
-        const browse=control("More","more",()=>{
-            more.hidden=!more.hidden;
-            query.value="";
-            tiles();
-            renderTabs();
-        });
+        const browse=control("More","more",toggleMore);
         const selected=!more.hidden ? browse : activeThreadId==="dot" ? dot : home;
         selected.setAttribute("aria-current","page");
         nav.replaceChildren(home,dot);
@@ -206,15 +209,23 @@
         }
         nav.append(browse);
     }
+    const threadMore=control("Chat actions","more",event=>{
+        event.stopPropagation();
+        const meta=threadListData.find(c=>c.id===activeThreadId);
+        if(meta)openThreadContextMenu(meta,threadMore);
+    });
+    threadMore.id="phone-chat-more";
+    threadMore.hidden=true;
+    threadMore.setAttribute("aria-controls","thread-context-menu");
+    threadMore.setAttribute("aria-expanded","false");
+    $(".header-actions").append(threadMore);
     const startVoice=control("Start Voice","voice",()=>callOpen.click());
     startVoice.id="phone-voice";
     $(".header-actions").append(startVoice);
     const intro=node("section","phone-intro");
     $(".chat").append(intro);
-    const time=new Date().getHours();
-    const greeting=time<12 ? "Good morning" : time<18 ? "Good afternoon" : "Good evening";
-    const title=node("h1","",greeting+" 👋");
-    const subtitle=node("p","","What are we tackling today?");
+    const title=node("h1","","Happy "+new Intl.DateTimeFormat(undefined,{weekday:"long"}).format(new Date()));
+    const subtitle=node("p","","What’s on your mind today?");
     const tips=node("div","phone-tips");
     intro.append(title,subtitle,tips);
     const toggle=$("#sidebar-toggle");
@@ -227,6 +238,16 @@
         const expanded=document.activeElement===input || holdingExpandedTap || !!input.value || !!selectedFiles.length ||
             !$("#dictation-bar").hidden || !$("#reply-preview").hidden || !$(".model-select").hidden;
         stack.classList.toggle("phone-expanded",expanded);
+        const keyboardOpen=window.visualViewport && window.visualViewport.scale===1 &&
+            innerHeight-window.visualViewport.height>120;
+        // Keep the saved chat's bottom navigation only while the keyboard
+        // and composer controls are inactive. Recompute padding after state
+        // changes, including desktop viewport and mobile keyboard rotation.
+        const inComposer=document.activeElement===input || holdingExpandedTap || keyboardOpen ||
+            !$("#dictation-bar").hidden || !$(".model-select").hidden || !$("#attachment-menu").hidden;
+        const changed=document.body.classList.contains("phone-composer-engaged")!==Boolean(inComposer);
+        document.body.classList.toggle("phone-composer-engaged",Boolean(inComposer));
+        if(changed)requestAnimationFrame(resizeComposer);
         if (phone.matches && activeThreadId==="__draft__" && !input.disabled) input.placeholder="Ask anything";
         document.body.classList.toggle("editing-draft", expanded && activeThreadId==="__draft__");
         startVoice.disabled=!chatReady || input.disabled;
@@ -249,13 +270,16 @@
     },true);
     window.addEventListener("pointercancel",releaseTap,true);
     stack.addEventListener("click",()=>requestAnimationFrame(releaseTap));
+    window.visualViewport?.addEventListener("resize",syncInput);
     input.addEventListener("input",syncInput);
     stack.addEventListener("focusin",syncInput);
     stack.addEventListener("focusout",()=>requestAnimationFrame(syncInput));
     new MutationObserver(syncInput).observe(stack,{attributes:true,attributeFilter:["hidden","disabled"],subtree:true});
     window.refreshPhone=()=>{
         document.body.classList.toggle("phone-home",activeThreadId==="__draft__" && workMode!=="work");
+        threadMore.hidden=!phone.matches || !threadListData.some(c=>c.id===activeThreadId) || activeThreadId==="dot";
         if (phone.matches) {
+            title.textContent="Happy "+new Intl.DateTimeFormat(undefined,{weekday:"long"}).format(new Date())+(window.prefs?.nickname?.trim()?", "+window.prefs.nickname.trim():"");
             tips.replaceChildren();
             for (const [index,source] of [...$("#home-suggestions").children].entries()) {
                 const name=source.lastChild.textContent;

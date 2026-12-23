@@ -53,9 +53,9 @@
         const {message,due,interval} = existing
             ? {message:existing.prompt,due:new Date(existing.nextRunAt),interval:existing.intervalMinutes}
             : proposal(text);
-        const proposalEpoch = threadEpoch;
+        const proposalEpoch = threadEpoch,scheduledEpoch=window.scheduledViewGeneration?.();
         const d = prefDialog(existing ? "Edit task" : "Review task");
-        d.classList.add("dot-form");
+        d.classList.add("dot-form","scheduled-task-editor");
         const kind = choice(d, "Task", [
             ["reminder", "Reminder"],
             ["summary", "Summarize recent Dot messages"],
@@ -111,6 +111,7 @@
         const save = button(
             existing ? "Save changes" : "Schedule",
             async () => {
+                if(scheduledEpoch!==window.scheduledViewGeneration?.())return;
                 const prompt = body.value.trim();
                 const delay = Math.ceil((Date.parse(time.value) - Date.now()) / minute);
                 const repeat = Number(repeats.value === "-1" ? custom.value : repeats.value);
@@ -129,7 +130,7 @@
                 save.disabled = true;
                 try {
                     const data = await prefPost("/api/tasks", {
-                        action: existing ? "edit" : "add",
+                        action: existing ? "edit" : "add",generation:assistantGeneration,
                         ...(existing ? {id:existing.id,revision:existing.revision,nextRunAt:keepTime ? existing.nextRunAt : new Date(time.value).toISOString()} : {}),
                         title: title ? title.value.trim() : prompt.slice(0, 90),
                         prompt,
@@ -137,8 +138,9 @@
                         delayMinutes: Math.max(1, delay),
                         intervalMinutes: repeat,
                     });
+                    if(scheduledEpoch!==window.scheduledViewGeneration?.())return;
                     d.close();
-                    renderTasks(data.tasks);
+                    renderTasks(data.tasks,scheduledEpoch);
                     void loadProfileTasks();
                     if (fromChat && proposalEpoch === threadEpoch && activeThreadId === "dot" && input.value.trim() === text) {
                         input.value = "";
@@ -152,7 +154,7 @@
                         .sort((a, b) => b.id - a.id)[0];
                     if (proposalEpoch === threadEpoch) showTurnStatus(task ? "Scheduled for " + displayTime(task.nextRunAt) : "Task scheduled.");
                 } catch (error) {
-                    status.textContent = error.message;
+                    if(scheduledEpoch===window.scheduledViewGeneration?.())status.textContent = error.message;
                 } finally {
                     save.disabled = false;
                 }

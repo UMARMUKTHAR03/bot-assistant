@@ -46,6 +46,8 @@ def _forget(db,source,fid):
     if source=="generated" and db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='space_draft_notes'").fetchone():
         db.execute("DELETE FROM space_draft_notes WHERE file_id=?",(fid,))
     db.execute("DELETE FROM space_recent WHERE source=? AND id=?",(source,fid))
+    if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='space_favorites'").fetchone():
+        db.execute("DELETE FROM space_favorites WHERE source=? AND id=?",(source,fid))
     db.execute("DELETE FROM chat_project_files WHERE source=? AND file_id=?",(source,fid))
     file_privacy.clear(db,source,fid)
 
@@ -109,6 +111,8 @@ def move_exclusive_chat_origins(db, thread):
                 (thread, fid, fid, fid, fid)).fetchone():
             continue
         if "space_meta" in tables and db.execute("SELECT 1 FROM space_meta WHERE id=?", (fid,)).fetchone():
+            continue
+        if "space_favorites" in tables and db.execute("SELECT 1 FROM space_favorites WHERE source=? AND id=?", (source,fid)).fetchone():
             continue
         if source == "generated":
             if "space_page_links" in tables and db.execute(

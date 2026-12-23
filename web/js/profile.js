@@ -60,6 +60,10 @@ function applyProfile(data, recordCall = true) {
     profile = data;
     const changedSession = data.generation !== assistantGeneration;
     assistantGeneration = data.generation;
+    if (changedSession) {
+        clearProfileTaskCache();
+        if (recordCall && profileTasks.getClientRects().length) void loadProfileTasks();
+    }
     assistantPaused = data.paused;
     assistantName = data.name;
     syncThinking();
@@ -114,9 +118,10 @@ function applyProfile(data, recordCall = true) {
         const time = document.createElement("time");
         time.dateTime = at;
         time.textContent = displayTime(at);
-        const detail = prefButton(label, () => {
+        const detail = prefButton(label, (event) => {
+            event.stopPropagation();
             const dlg = prefDialog(label);
-            dlg.append(prefNode("p", "Completed · " + displayTime(at)));
+            dlg.append(prefNode("p", "Recorded · " + displayTime(at)));
             if (label.startsWith("Reminder")) dlg.append(prefButton("Manage reminders", () => {
                 dlg.close(); document.querySelector("#more-tasks-btn").click();
             }));
@@ -156,6 +161,8 @@ async function saveProfile(action, values = {}) {
         });
         applyProfile(data, action !== "delete");
         if (action === "delete") {
+            // Delete success is authoritative even when no generation changed.
+            clearProfileTaskCache();
             savedCallCards = [];
             callCardNodes.clear();
             activeThreadId = "dot";
@@ -965,15 +972,57 @@ document.querySelector("#settings-form")?.addEventListener("submit", async (even
 const tasksDialog = document.querySelector("#tasks-dialog");
 const tasksListEl = document.querySelector("#tasks-list");
 const tasksStatusEl = document.querySelector("#tasks-status");
+const taskFilters = document.querySelector("#tasks-filters");
+const taskSearch = document.querySelector("#tasks-search");
+let scheduledRows = [], scheduledFilter = "All", scheduledGeneration=0, scheduledReadSerial=0;
+window.scheduledViewGeneration=()=>scheduledGeneration;
+window.clearScheduledTaskCache=window.resetScheduledView=()=>{
+    scheduledGeneration++;scheduledReadSerial++;
+    scheduledRows=[];scheduledFilter="All";
+    if(taskSearch)taskSearch.value="";
+    for(const id of ["#task-title-input","#task-prompt-input"]){const field=document.querySelector(id);if(field)field.value="";}
+    tasksStatusEl.textContent="";
+    renderTasks([],scheduledGeneration);
+    if(tasksDialog.open)tasksDialog.close();
+    for(const editor of document.querySelectorAll("dialog.scheduled-task-editor[open]"))editor.close();
+};
+function scheduledCurrent(generation){return generation===scheduledGeneration;}
+function taskStatus(task) {
+    if (task.enabled) return "Active";
+    const terminal=task.runs?.[0]?.status;
+    // A finished one-shot has nextRunAt==lastRunAt. Editing a paused
+    // task to a future date must not falsely classify it as completed.
+    const finished=!task.intervalMinutes && task.lastRunAt && task.nextRunAt===task.lastRunAt;
+    if (finished && ["Completed","Unchanged"].includes(terminal))return "Completed";
+    if (finished && terminal==="Failed")return "Failed";
+    return "Paused";
+}
+taskSearch?.addEventListener("input",()=>renderTasks(scheduledRows));
+taskFilters?.addEventListener("click",event=>{
+    const option=event.target.closest("[data-task-filter]");
+    if(!option)return;
+    scheduledFilter=option.dataset.taskFilter;
+    renderTasks(scheduledRows);
+});
+document.querySelector("#tasks-add-btn")?.addEventListener("click",()=>{
+    document.querySelector("#task-title-input")?.focus();
+});
 
-function renderTasks(tasks) {
-    if (!tasksListEl) {
+function renderTasks(tasks,generation=scheduledGeneration) {
+    if (!tasksListEl || !scheduledCurrent(generation)) {
         return;
     }
+    scheduledRows=tasks;
+    for(const option of taskFilters?.querySelectorAll("[data-task-filter]")||[]){
+        option.setAttribute("aria-pressed",String(scheduledFilter===option.dataset.taskFilter));
+    }
+    const needle=taskSearch?.value.trim().toLocaleLowerCase()||"";
+    tasks=tasks.filter(t=>(scheduledFilter==="All"||taskStatus(t)===scheduledFilter)&&
+        (!needle||(t.title+" "+t.prompt).toLocaleLowerCase().includes(needle)));
     if (!tasks.length) {
         const li = document.createElement("li");
         li.className = "profile-meta";
-        li.textContent = "No scheduled tasks yet.";
+        li.textContent = scheduledRows.length ? "No matching tasks." : "No scheduled tasks yet.";
         tasksListEl.replaceChildren(li);
         return;
     }
@@ -984,7 +1033,7 @@ function renderTasks(tasks) {
         title.textContent = t.title;
         const sub = document.createElement("div");
         sub.className = "profile-meta";
-        sub.textContent = `${t.prompt} · ${t.enabled ? "Active" : "Done/Paused"} · Next: ${displayTime(t.nextRunAt)}`;
+        sub.textContent = `${t.prompt} · ${taskStatus(t)} · ${t.enabled ? "Next: "+displayTime(t.nextRunAt) : t.lastRunAt ? "Last run: "+displayTime(t.lastRunAt) : "Not run yet"}`;
         meta.append(title, sub);
         if (t.runs?.length) {
             const history = prefNode("details");
@@ -998,17 +1047,22 @@ function renderTasks(tasks) {
         del.textContent = "Delete";
         del.addEventListener("click", async () => {
             if (!confirm("Delete this task and its history?")) return;
-            const res = await request("/api/tasks", {
-                method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({action: "delete", id: t.id}),
-            });
-            renderTasks(res.tasks);
+            const generation=scheduledGeneration;
+            try{
+                const res = await request("/api/tasks", {
+                    method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({action: "delete", id: t.id,generation:assistantGeneration}),
+                });
+                renderTasks(res.tasks,generation);
+                if(scheduledCurrent(generation))void loadProfileTasks();
+            }catch(error){if(scheduledCurrent(generation))tasksStatusEl.textContent=error.message;}
         });
         const toggle = prefButton(t.enabled ? "Pause" : "Resume", async () => {
             toggle.disabled=true;
+            const generation=scheduledGeneration;
             try {
-                const res = await prefPost("/api/tasks", {action:"toggle",id:t.id,enabled:!t.enabled});
-                renderTasks(res.tasks); void loadProfileTasks();
-            } catch(error) {tasksStatusEl.textContent=error.message; toggle.disabled=false;}
+                const res = await prefPost("/api/tasks", {action:"toggle",id:t.id,enabled:!t.enabled,generation:assistantGeneration});
+                renderTasks(res.tasks,generation); if(scheduledCurrent(generation))void loadProfileTasks();
+            } catch(error) {if(scheduledCurrent(generation)){tasksStatusEl.textContent=error.message;toggle.disabled=false;}}
         });
         actions.append(prefButton("Edit",()=>window.editDotTask(t)),toggle,del);
         li.append(meta, actions);
@@ -1023,23 +1077,29 @@ document.querySelector("#more-tasks-btn")?.addEventListener("click", async () =>
     if (typeof closeMobileSidebar === "function") {
         closeMobileSidebar();
     }
-    tasksStatusEl.textContent = "";
+    tasksStatusEl.textContent = "Loading scheduled tasks…";
+    scheduledRows=[];scheduledFilter="All";if(taskSearch)taskSearch.value="";
+    tasksListEl.replaceChildren();
     tasksDialog.showModal();
+    const generation=scheduledGeneration,read=++scheduledReadSerial;
+    const current=()=>scheduledCurrent(generation)&&read===scheduledReadSerial&&tasksDialog.open;
     try {
-        renderTasks((await request("/api/tasks")).tasks);
+        const data=await request("/api/tasks");
+        if(current()){renderTasks(data.tasks,generation);tasksStatusEl.textContent="";}
     } catch (error) {
-        tasksStatusEl.textContent = error.message;
+        if(current())tasksStatusEl.textContent = error.message;
     }
 });
 document.querySelector("#tasks-close-btn")?.addEventListener("click", () => tasksDialog?.close());
 document.querySelector("#tasks-form")?.addEventListener("submit", async (event) => {
     event.preventDefault();
+    const generation=scheduledGeneration;
     try {
         const res = await request("/api/tasks", {
             method: "POST",
             headers: {"Content-Type": "application/json"},
             body: JSON.stringify({
-                action: "add",
+                action: "add", generation:assistantGeneration,
                 kind: document.querySelector("#task-kind").value,
                 title: document.querySelector("#task-title-input").value,
                 prompt: document.querySelector("#task-prompt-input").value,
@@ -1047,26 +1107,29 @@ document.querySelector("#tasks-form")?.addEventListener("submit", async (event) 
                 intervalMinutes: Number(document.querySelector("#task-interval-input").value || 0),
             }),
         });
-        renderTasks(res.tasks);
+        if(!scheduledCurrent(generation))return;
+        renderTasks(res.tasks,generation);
         document.querySelector("#task-title-input").value = "";
         document.querySelector("#task-prompt-input").value = "";
         tasksStatusEl.textContent = "Task scheduled.";
     } catch (error) {
-        tasksStatusEl.textContent = error.message;
+        if(scheduledCurrent(generation))tasksStatusEl.textContent = error.message;
     }
 });
 document.querySelector("#tasks-run-now")?.addEventListener("click", async () => {
+    const generation=scheduledGeneration;
     try {
         const res = await request("/api/tasks", {
-            method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({action: "run-due"}),
+            method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({action: "run-due",generation:assistantGeneration}),
         });
-        renderTasks(res.tasks);
+        if(!scheduledCurrent(generation))return;
+        renderTasks(res.tasks,generation);
         if (activeThreadId === "dot") {
             await switchThread("dot");
         }
-        tasksStatusEl.textContent = "Checked due tasks.";
+        if(scheduledCurrent(generation))tasksStatusEl.textContent = "Checked due tasks.";
     } catch (error) {
-        tasksStatusEl.textContent = error.message;
+        if(scheduledCurrent(generation))tasksStatusEl.textContent = error.message;
     }
 });
 
@@ -1103,7 +1166,7 @@ const prefPost = (path, values) => request(path, {
 });
 window.prefs = {
     skyKey:"Space",skyRules:"",skySpeech:false,classicTabs:false, autoEffort:true, turnPause:"Natural", handsFree:false, suggestions:true, sendShortcut:"Enter", workspace:"Chat", theme:matchMedia("(max-width:42rem)").matches ? "light" : "black", accent:"Blue",
-    language:"", voice:"", speechLanguage:"", dictation:true, liveTranscript:true, microphone:"", speaker:"",
+    language:"", voice:"", dotVoice:"", activityOrder:"status", nickname:"", speechLanguage:"", dictation:true, liveTranscript:true, microphone:"", speaker:"",
     contrast:"System", background:"", foreground:"", typeface:"System", motion:true, memory:true, personality:"Default", communication:"Default", replyLanguage:"Auto detect", skills:[], mobileTabs:null, compactMobileTabs:true, hideProjectRecents:false, temporaryPersonalized:false, customInstructionsEnabled:true, warmth:"Default", enthusiasm:"Default", structure:"Default", emojis:"Default",
 };
 const prefAccents = {Blue:"#039de4",Green:"#10825a",Purple:"#7951ce",Orange:"#ce6016",Pink:"#ca3881",Red:"#d43e43"};
@@ -1124,21 +1187,25 @@ function applyPreferences() {
     localizePreferences();
     window.dispatchEvent(new Event("prefchange"));
 }
-window.prefsReady = request("/api/settings").then(({config}) => {
-    const saved = JSON.parse(config.ui_prefs || "{}");
+function applySavedPreferences(saved) {
     for (const key of Object.keys(window.prefs)) {
         if (typeof saved[key] === typeof window.prefs[key]) window.prefs[key] = saved[key];
     }
+    // In older accounts the Chat voice setting applied to Dot as well.
+    // An explicitly empty Dot voice is independent System default.
+    if (!Object.hasOwn(saved,"dotVoice")) {
+        window.prefs.dotVoice = typeof saved.voice==="string" ? saved.voice : "";
+    }
+}
+window.prefsReady = request("/api/settings").then(({config}) => {
+    applySavedPreferences(JSON.parse(config.ui_prefs || "{}"));
 }).catch(() => {}).finally(applyPreferences);
 let prefQueue = Promise.resolve();
 async function savePreferences(changes) {
     const save = prefQueue.then(async () => {
         await window.prefsReady;
         const {config} = await prefPost("/api/settings", {ui_prefs_patch:changes});
-        const saved = JSON.parse(config.ui_prefs || "{}");
-        for (const key of Object.keys(window.prefs)) {
-            if (typeof saved[key] === typeof window.prefs[key]) window.prefs[key] = saved[key];
-        }
+        applySavedPreferences(JSON.parse(config.ui_prefs || "{}"));
         applyPreferences();
     });
     prefQueue = save.catch(err => {
@@ -1433,35 +1500,74 @@ function exportConversations() {
     d.addEventListener("close",()=>{controller?.abort();if(url)URL.revokeObjectURL(url);},{once:true});
     scope.focus();
 }
-function chooseVoice() {
-    const dlg = prefDialog("Voice");
-    let choice = window.prefs.voice;
+function chooseVoice(key="voice") {
+    const title = key === "dotVoice" ? "Dot voice" : "Chat voice";
+    const dlg = prefDialog(title);
+    let choice = window.prefs[key];
+    let saving = false, ownsPreview = false;
     const options = prefNode("div",null,"voice-choices");
+    const status = prefNode("p",null,"profile-meta");
+    status.setAttribute("role","status");
     function fill() {
         const voices = window.speechSynthesis?.getVoices() || [];
+        const focused = options.contains(document.activeElement) ? document.activeElement.dataset.voiceUri : null;
         options.replaceChildren();
-        for (const voice of [null,...voices]) {
+        const add = (voice) => {
             const uri = voice?.voiceURI || "";
-            const option = prefButton((uri === choice ? "✓  ":"")+(voice ? voice.name+" · "+voice.lang:"System default"), () => {
+            const option = prefButton(voice ? voice.name+" · "+voice.lang : "System default", () => {
+                if (saving) return;
                 choice = uri;
-                if (window.speechSynthesis) {
-                    const demo = new SpeechSynthesisUtterance("Hello, I'm "+assistantName+". How can I help?");
+                for (const btn of options.querySelectorAll("[data-voice-uri]")) {
+                    btn.setAttribute("aria-pressed",String(btn.dataset.voiceUri === choice));
+                }
+                if (typeof activeCall!=="undefined" && activeCall) {
+                    status.textContent="Voice selected. End the active call to listen to a preview.";
+                } else if (window.speechSynthesis) {
+                    const demo = new SpeechSynthesisUtterance("Hello, I’m "+(key==="dotVoice"?assistantName:"Oxygen")+". How can I help?");
                     if (voice) {demo.voice = voice; demo.lang = voice.lang}
                     speechSynthesis.cancel();
                     speechSynthesis.speak(demo);
+                    ownsPreview=true;
+                    status.textContent="";
                 }
-                fill();
             });
+            option.dataset.voiceUri = uri;
+            option.setAttribute("aria-label",voice ? voice.name+" · "+voice.lang : "System default");
+            option.setAttribute("aria-pressed",String(uri===choice));
             options.append(option);
+            if (focused === uri) option.focus({preventScroll:true});
+        };
+        add(null);
+        const byLanguage = new Map();
+        for (const voice of voices) {
+            if (!byLanguage.has(voice.lang)) byLanguage.set(voice.lang,[]);
+            byLanguage.get(voice.lang).push(voice);
+        }
+        let displayNames;
+        try {displayNames=new Intl.DisplayNames([navigator.language],{type:"language"});} catch {}
+        for (const [lang, group] of [...byLanguage].sort(([a],[b])=>a.localeCompare(b))) {
+            let label=lang;
+            try {label=displayNames?.of(lang)||lang;} catch {}
+            options.append(prefNode("h3",label));
+            for (const voice of group) add(voice);
         }
         if (!voices.length) options.append(prefNode("p","No selectable voices reported by this browser."));
+        else if (choice && !voices.some(v=>v.voiceURI===choice)) options.append(prefNode("p","Saved voice is not available on this device. Choose an available voice or System default."));
     }
     fill();
     window.speechSynthesis?.addEventListener("voiceschanged",fill);
-    dlg.addEventListener("close",()=>{window.speechSynthesis?.removeEventListener("voiceschanged",fill);window.speechSynthesis?.cancel()});
-    dlg.append(options,prefButton("Cancel",()=>dlg.close()),prefButton("Done",async()=>{
-        await savePreferences({voice:choice});dlg.close();void renderFullSettings("voice");
-    }));
+    dlg.addEventListener("close",()=>{
+        window.speechSynthesis?.removeEventListener("voiceschanged",fill);
+        if(ownsPreview && !activeCall)window.speechSynthesis?.cancel();
+    });
+    const cancel=prefButton("Cancel",()=>dlg.close());
+    const done=prefButton("Done",async()=>{
+        if(saving)return;
+        saving=true;done.disabled=cancel.disabled=true;
+        try {await savePreferences({[key]:choice});if(dlg.open)dlg.close();if(!fullSettingsViewEl.hidden)void renderFullSettings("voice");}
+        catch(err) {status.textContent=err.message;done.disabled=cancel.disabled=false;saving=false;}
+    });
+    dlg.append(prefNode("p","Choose and preview a browser voice. Provider-managed voice may be used instead when required.", "profile-meta"),options,status,cancel,done);
 }
 async function renderFullSettings(cat = activeSettingsCat) {
     activeSettingsCat = cat;
@@ -1491,7 +1597,29 @@ async function renderFullSettings(cat = activeSettingsCat) {
                 navigationPrefRow("hideProjectRecents","Hide project chats from Recents","Keep pinned chats visible. Find other project chats in Projects, search or the sidebar filters."));
             row("Separate Chat and Work tabs",prefSwitch("classicTabs"),"Show the two workspaces on the new chat screen.");
             row("Automatic effort",prefSwitch("autoEffort"),"Use more detail for complex requests on Instant.");
-            row("Default workspace",prefSelect("workspace",["Chat","Work","Dot","Space"]));
+            row("Start screen",prefSelect("workspace",["Chat","Work","Dot","Space"]),"Used when opening Oxygen without a specific conversation link.");
+            const nicknameForm=prefNode("form",null,"settings-nickname");
+            const nicknameInput=prefNode("input");
+            nicknameInput.type="text";nicknameInput.maxLength=40;
+            nicknameInput.value=window.prefs.nickname;
+            nicknameInput.placeholder="Nickname";
+            nicknameInput.setAttribute("aria-label","Preferred nickname");
+            const nicknameSave=prefButton("Save nickname",()=>{});
+            nicknameSave.type="submit";
+            const nicknameStatus=prefNode("span",null,"profile-meta");
+            nicknameStatus.setAttribute("role","status");
+            nicknameForm.append(nicknameInput,nicknameSave,nicknameStatus);
+            nicknameForm.onsubmit=async event=>{
+                event.preventDefault();
+                nicknameInput.disabled=nicknameSave.disabled=true;
+                try {
+                    await savePreferences({nickname:nicknameInput.value.trim()});
+                    nicknameInput.value=window.prefs.nickname;
+                    nicknameStatus.textContent=window.prefs.nickname?"Nickname saved.":"Default greeting restored.";
+                } catch(err) {nicknameStatus.textContent=err.message;}
+                finally {nicknameInput.disabled=nicknameSave.disabled=false;}
+            };
+            row("Nickname",nicknameForm,"Used for home greetings only. Does not change your account name.");
             row("Reply language",prefSelect("replyLanguage",["Auto detect","English","Tamil","Hindi","French","Spanish","German","Arabic","Japanese"]));
             const {config,modelStatus} = await request("/api/settings");
             if (modelStatus?.capabilities?.includes("thinking")) {
@@ -1542,8 +1670,10 @@ async function renderFullSettings(cat = activeSettingsCat) {
                 renderFullSettings("appearance");
             }));
         } else if (cat === "voice") {
-            const voice = window.speechSynthesis?.getVoices().find(v=>v.voiceURI===window.prefs.voice);
-            row("Voice",link(voice?.name || "System default",chooseVoice),"Select and preview a browser voice.");
+            for (const [label,key] of [["Chat voice","voice"],["Dot voice","dotVoice"]]) {
+                const voice = window.speechSynthesis?.getVoices().find(v=>v.voiceURI===window.prefs[key]);
+                row(label,link(voice?.name || (window.prefs[key]?"Saved voice unavailable":"System default"),()=>chooseVoice(key)),"Select and preview a browser voice for "+(key==="dotVoice"?"Dot calls.":"chat replies and Voice mode."));
+            }
             row("Speech language",prefSelect("speechLanguage",[["","Auto detect"],["en-US","English (US)"],["en-GB","English (UK)"],["ta-IN","Tamil"],["hi-IN","Hindi"],["es-ES","Spanish"],["fr-FR","French"],["de-DE","German"]]));
             row("Pause before sending",prefSelect("turnPause",["Short","Natural","Long"]),"Wait for a pause of 0.55, 0.9, or 1.6 seconds.");
             row("Interrupt by speaking",prefSwitch("handsFree"),"While replies play, listen for your voice to stop playback. Headphones recommended.");
@@ -1921,60 +2051,135 @@ profileTools.append(prefButton("•••",()=>{
 profileTools.firstChild.setAttribute("aria-label","Assistant actions");
 profileTools.lastChild.setAttribute("aria-label","Close profile");
 document.querySelector(".call-panel-content").prepend(profileTools);
+const activityToolbar = prefNode("div",null,"profile-activity-toolbar");
+const activityOrder = prefNode("select");
+activityOrder.setAttribute("aria-label","Activity order");
+activityOrder.title="Sort scheduled tasks by status or last run / creation time";
+activityOrder.add(new Option("By status","status"));
+activityOrder.add(new Option("By recency","recency"));
+activityOrder.addEventListener("change",async event=>{
+    event.stopPropagation();
+    activityOrder.disabled=true;
+    try {await savePreferences({activityOrder:activityOrder.value});}
+    catch {activityOrder.value=window.prefs.activityOrder;}
+    finally {activityOrder.disabled=false;}
+});
+const activityFeedback=prefNode("p",null,"profile-meta");
+activityFeedback.setAttribute("role","status");
+const activityMore=prefButton("•••",event=>{
+    event.stopPropagation();
+    const dlg=prefDialog("Dot actions");
+    const leaveProfile = (action) => {
+        dlg.close();
+        document.querySelector("#mobile-profile[open]")?.close();
+        action();
+    };
+    dlg.append(
+        prefButton("View browser",()=>leaveProfile(()=>document.querySelector("#browser-entry").click())),
+        prefButton("Scheduled",()=>leaveProfile(()=>document.querySelector("#more-tasks-btn").click())));
+    const start=prefButton(window.prefs.workspace==="Dot"?"Dot is your start screen":"Set as start screen",async()=>{
+        start.disabled=true;
+        try {await savePreferences({workspace:"Dot"});dlg.close();activityFeedback.textContent="Dot is now your start screen.";}
+        catch {start.disabled=false;}
+    });
+    start.disabled=window.prefs.workspace==="Dot";
+    const remove=prefButton("Delete assistant data",()=>leaveProfile(()=>assistantMenu.querySelector('[data-assistant-action="delete"]').click()),"danger-text");
+    dlg.append(start,
+        prefButton(pauseAction.textContent,()=>leaveProfile(()=>pauseAction.click())),remove);
+});
+activityMore.setAttribute("aria-label","Dot activity actions");
+activityToolbar.append(activityOrder,activityMore);
+const activityRegion=document.querySelector("#profile-tab-activity");
+activityRegion.prepend(activityToolbar,activityFeedback);
 const profileTasks = prefNode("section");
 profileTasks.setAttribute("aria-label", "Scheduled tasks");
-document.querySelector("#profile-tab-activity").prepend(profileTasks);
+activityFeedback.after(profileTasks);
+profileTasks.after(prefNode("h3","Recent activity"));
 let profileTasksRequest = 0;
-async function loadProfileTasks() {
-    const serial = ++profileTasksRequest;
-    try {
-        const {tasks} = await request("/api/tasks");
-        if (serial !== profileTasksRequest) return;
-        profileTasks.replaceChildren(...tasks.map(task => {
-            const action = prefButton(task.title, (event) => {
-                // Open a detail above Activity. The mobile profile normally dismisses on tool navigation.
-                event.stopPropagation();
-                const detail = prefDialog(task.title);
-                detail.append(prefNode("p", task.prompt), prefNode("p", task.enabled ?
-                    "Next run · " + displayTime(task.nextRunAt) : "Not scheduled"));
-                if (task.enabled) detail.append(prefButton("Add to calendar", () => window.downloadCalendar(task)));
-                detail.append(prefNode("h3", "Recent runs"));
-                if (task.runs?.length) {
-                    const list = prefNode("ol");
-                    list.setAttribute("aria-label", "Recent runs, newest first");
-                    for (const run of task.runs) {
-                        const item = prefNode("li");
-                        const time = prefNode("time", displayTime(run.time));
-                        time.dateTime = run.time;
-                        item.append(prefNode("strong", run.status), " · ", time, prefNode("p", run.detail));
-                        list.append(item);
-                    }
-                    detail.append(list);
-                } else {
-                    detail.append(prefNode("p", "No runs recorded yet."));
-                }
-                const feedback = prefNode("p");
-                feedback.setAttribute("role", "status");
-                const edit = prefButton("Edit task", () => {
-                    detail.close();
-                    window.editDotTask(task);
-                });
-                const toggle = prefButton(task.enabled ? "Pause" : "Resume", async () => {
-                    toggle.disabled = edit.disabled = true;
-                    try {
-                        await prefPost("/api/tasks", {action:"toggle", id:task.id, enabled:!task.enabled});
-                        if (detail.open) detail.close();
-                        void loadProfileTasks();
-                    } catch (error) {
-                        feedback.textContent = error.message;
-                        toggle.disabled = edit.disabled = false;
-                    }
-                });
-                detail.append(edit, toggle, feedback);
-            });
-            action.append(prefNode("small", task.enabled ? "Scheduled" : "Inactive"));
-            return action;
-        }));
-    } catch (err) {if (serial === profileTasksRequest) profileTasks.textContent = err.message;}
+let profileTaskData=[];
+function clearProfileTaskCache() {
+    // In-flight old-generation GETs may still resolve after a reset.
+    // Invalidate their serials before replacing any cached private task text.
+    profileTasksRequest++;
+    profileTaskData=[];
+    window.clearScheduledTaskCache?.();
+    renderProfileTasks();
+    document.querySelectorAll("dialog.profile-task-detail[open]").forEach(dialog=>dialog.close());
 }
+function activityTimestamp(task) {
+    return Date.parse(task.lastRunAt||task.createdAt)||0;
+}
+function renderProfileTasks() {
+    const recency=window.prefs.activityOrder==="recency";
+    activityOrder.value=recency?"recency":"status";
+    const tasks=[...profileTaskData].sort((a,b)=> recency ?
+        activityTimestamp(b)-activityTimestamp(a) || b.id-a.id :
+        Number(b.enabled)-Number(a.enabled) || Date.parse(a.nextRunAt)-Date.parse(b.nextRunAt) || a.id-b.id);
+    profileTasks.replaceChildren();
+    if(!tasks.length) {profileTasks.append(prefNode("p","No scheduled tasks yet.","profile-meta")); return;}
+    let group="";
+    for(const task of tasks) {
+        const status=task.enabled?"Scheduled":"Inactive";
+        if(!recency&&status!==group){group=status;profileTasks.append(prefNode("h3",status));}
+        profileTasks.append(profileTaskButton(task,recency));
+    }
+}
+function profileTaskButton(task, recency) {
+    const action = prefButton(task.title, (event) => {
+        // Open a detail above Activity. The mobile profile normally dismisses on tool navigation.
+        event.stopPropagation();
+        const detail = prefDialog(task.title);
+        detail.classList.add("profile-task-detail");
+        detail.append(prefNode("p", task.prompt), prefNode("p", task.enabled ?
+            "Next run · " + displayTime(task.nextRunAt) : "Not scheduled"));
+        if (task.enabled) detail.append(prefButton("Add to calendar", () => window.downloadCalendar(task)));
+        detail.append(prefNode("h3", "Recent runs"));
+        if (task.runs?.length) {
+            const list = prefNode("ol");
+            list.setAttribute("aria-label", "Recent runs, newest first");
+            for (const run of task.runs) {
+                const item = prefNode("li");
+                const time = prefNode("time", displayTime(run.time));
+                time.dateTime = run.time;
+                item.append(prefNode("strong", run.status), " · ", time, prefNode("p", run.detail));
+                list.append(item);
+            }
+            detail.append(list);
+        } else {
+            detail.append(prefNode("p", "No runs recorded yet."));
+        }
+        const feedback = prefNode("p");
+        feedback.setAttribute("role", "status");
+        const edit = prefButton("Edit task", () => {
+            detail.close();
+            window.editDotTask(task);
+        });
+        const toggle = prefButton(task.enabled ? "Pause" : "Resume", async () => {
+            toggle.disabled = edit.disabled = true;
+            try {
+                await prefPost("/api/tasks", {action:"toggle", id:task.id, enabled:!task.enabled});
+                if (detail.open) detail.close();
+                void loadProfileTasks();
+            } catch (error) {
+                feedback.textContent = error.message;
+                toggle.disabled = edit.disabled = false;
+            }
+        });
+        detail.append(edit, toggle, feedback);
+    });
+    action.append(prefNode("small", (task.enabled ? "Scheduled" : "Inactive") +
+        (recency && activityTimestamp(task) ? " · "+displayTime(task.lastRunAt||task.createdAt):"")));
+    action.dataset.taskId=String(task.id);
+    return action;
+}
+async function loadProfileTasks() {
+    const serial=++profileTasksRequest;
+    try {
+        const {tasks}=await request("/api/tasks");
+        if(serial!==profileTasksRequest)return;
+        profileTaskData=tasks;
+        renderProfileTasks();
+    } catch(err) {if(serial===profileTasksRequest)profileTasks.textContent=err.message;}
+}
+window.addEventListener("prefchange",renderProfileTasks);
 for (const el of document.querySelectorAll("#profile-open,#profile-identity,[data-profile-tab=activity]")) el.addEventListener("click",loadProfileTasks);

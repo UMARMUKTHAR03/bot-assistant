@@ -203,10 +203,12 @@ def space(chat, d):
                                       createdAt=created, source=source, fileKind=kinds.get((source,fid),"unknown"), url=f"/api/{url}/{fid}"))
             files.sort(key=lambda item: item["createdAt"] or "", reverse=True)
             recent=recent_space_files(db)
+            favorites={tuple(row) for row in db.execute("SELECT source,id FROM space_favorites")}
             for f in files:
                 f["folder"], f["modified"], has_source = meta.get(f["id"], ("", f["createdAt"], False))
                 f["editable"]=space_drafts.eligible(f["source"],f["name"],has_source)
                 f["openedAt"]=recent.get((f["source"],f["id"]))
+                f["favorite"]=(f["source"],f["id"]) in favorites
             return {"files": files, "folders": [r[0] for r in db.execute("SELECT name FROM space_folders ORDER BY name")]}
         if action == "folder":
             validate_filename(folder)
@@ -231,6 +233,17 @@ def space(chat, d):
         check(source in ("uploaded", "generated"), "Unknown file source.")
         table = "attachment_blobs" if source == "uploaded" else "generated_files"
         check(not file_privacy.hidden(db,source,fid), "File not found. Unlock the original chat.")
+        if action in {"favorite","favorite-state"}:
+            check(db.execute(f"SELECT 1 FROM {table} WHERE id=?", (fid,)).fetchone(),"File no longer exists.")
+            if action=="favorite-state":
+                return {"favorite":bool(db.execute("SELECT 1 FROM space_favorites WHERE source=? AND id=?",(source,fid)).fetchone())}
+            flag=d.get("favorite")
+            check(type(flag) is bool,"Choose a favorite or remove it.")
+            if flag:
+                db.execute("INSERT OR IGNORE INTO space_favorites(source,id) VALUES(?,?)",(source,fid))
+            else:
+                db.execute("DELETE FROM space_favorites WHERE source=? AND id=?",(source,fid))
+            return {"favorite":flag}
         row = db.execute(f"SELECT filename,data FROM {table} WHERE id=?", (fid,)).fetchone()
         check(row, "File no longer exists.")
         name, raw = row

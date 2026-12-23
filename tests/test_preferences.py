@@ -93,6 +93,38 @@ class PreferenceTests(unittest.TestCase):
             state.update_config({"ui_prefs_patch": {"temporaryPersonalized": "false"}})
         self.assertEqual(prefs, json.loads(state.get_config()["ui_prefs"]))
 
+    def test_native_reference_preferences_are_validated_and_independent(self):
+        state = self.chat.state
+        state.update_config({"ui_prefs_patch": {"workspace": "Dot", "activityOrder": "recency",
+                                                "voice": "Browser voice", "dotVoice": "Dot browser voice",
+                                                "nickname": "Umar fixture"}})
+        expected = json.loads(state.get_config()["ui_prefs"])
+        self.assertEqual(expected["voice"], "Browser voice")
+        self.assertEqual(expected["dotVoice"], "Dot browser voice")
+        for key, values in (("workspace", ("Fake", None, 1)),
+                            ("activityOrder", ("Fake", None, True)),
+                            ("nickname", (None, True, "x"*41, "a\nb")),
+                            ("dotVoice", ([], True, None, "x"*513, "hello\x00world"))):
+            for value in values:
+                with self.assertRaises(ValueError):
+                    state.update_config({"ui_prefs_patch": {key: value}})
+                self.assertEqual(json.loads(state.get_config()["ui_prefs"]), expected)
+        state.update_config({"ui_prefs_patch": {"dotVoice": ""}})
+        current = json.loads(state.get_config()["ui_prefs"])
+        self.assertEqual(current["voice"], "Browser voice")
+        self.assertEqual(current["dotVoice"], "")
+
+    def test_legacy_shared_voice_migrates_on_chat_voice_change(self):
+        state = self.chat.state
+        state.update_config({"ui_prefs": '{"voice":"Legacy voice"}'})
+        state.update_config({"ui_prefs_patch":{"voice":"New chat voice"}})
+        prefs = json.loads(state.get_config()["ui_prefs"])
+        self.assertEqual(prefs["dotVoice"], "Legacy voice")
+        self.assertEqual(prefs["voice"], "New chat voice")
+        state.update_config({"ui_prefs_patch":{"dotVoice":""}})
+        state.update_config({"ui_prefs_patch":{"voice":"Other chat voice"}})
+        self.assertEqual(json.loads(state.get_config()["ui_prefs"])["dotVoice"], "")
+
     def test_avatar(self):
         state = self.chat.state
         profile = state.change({"action":"identity", "avatar":"bot-yellow", "name":"Aurora"})

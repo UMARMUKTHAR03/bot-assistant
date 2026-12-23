@@ -51,7 +51,7 @@ class DotScheduler:
     def list_tasks(self):
         with self.state.lock, closing(storage.connect(self.database)) as conn:
             rows = conn.execute(
-                """SELECT id, title, prompt, kind, interval_minutes, next_run_at, last_run_at, enabled
+                """SELECT id, title, prompt, kind, interval_minutes, next_run_at, last_run_at, enabled, created_at
                    FROM scheduled_tasks ORDER BY enabled DESC, next_run_at ASC"""
             ).fetchall()
             return [
@@ -63,16 +63,23 @@ class DotScheduler:
                     "intervalMinutes": interval,
                     "nextRunAt": next_run,
                     "lastRunAt": last_run,
+                    "createdAt": created,
                     "enabled": bool(enabled),
                     "revision": _revision((tid,title,prompt,kind,interval,next_run,last_run,enabled)),
                     "runs": [{"time":stamp,"status":status,"detail":detail}
                              for stamp,status,detail in conn.execute(
                                  "SELECT occurred,status,detail FROM task_runs WHERE task=? ORDER BY id DESC LIMIT 10",(tid,))],
                 }
-                for tid, title, prompt, kind, interval, next_run, last_run, enabled in rows
+                for tid, title, prompt, kind, interval, next_run, last_run, enabled, created in rows
             ]
 
-    def add_task(self, title, prompt, *, delay_minutes=5, interval_minutes=0, kind="reminder"):
+    def _check_generation(self,generation):
+        # Caller holds the same workspace state lock used by destructive reset.
+        # Legacy local/API callers without this optional marker remain supported.
+        if generation is not None and (type(generation) is not int or generation!=self.state.generation):
+            raise ValueError("Assistant session changed. Reopen Scheduled and try again.")
+
+    def add_task(self, title, prompt, *, delay_minutes=5, interval_minutes=0, kind="reminder",generation=None):
         clean_title = " ".join(str(title or "").split())[:100]
         clean_prompt = " ".join(str(prompt or "").split())[:500]
         if not clean_title or not clean_prompt:
@@ -86,6 +93,7 @@ class DotScheduler:
         now = datetime.now(timezone.utc)
         next_run = (now + timedelta(minutes=delay)).isoformat()
         with self.state.lock, closing(storage.connect(self.database)) as conn, conn:
+            self._check_generation(generation)
             conn.execute(
                 """INSERT INTO scheduled_tasks (title, prompt, kind, interval_minutes, next_run_at, enabled, created_at)
                    VALUES (?, ?, ?, ?, ?, 1, ?)""",
@@ -94,7 +102,7 @@ class DotScheduler:
         self._wake.set()
         return self.list_tasks()
 
-    def edit_task(self, task_id, revision, title, prompt, *, kind, interval_minutes, next_run_at):
+    def edit_task(self, task_id, revision, title, prompt, *, kind, interval_minutes, next_run_at,generation=None):
         if type(task_id) is not int or not (0 < task_id <= 2**63-1) or not isinstance(revision,str):
             raise ValueError("Choose a saved task to edit.")
         if not isinstance(title,str) or not isinstance(prompt,str):
@@ -111,6 +119,7 @@ class DotScheduler:
         if not isinstance(next_run_at,str) or len(next_run_at)>64:
             raise ValueError("Choose a valid next run.")
         with self.state.lock, closing(storage.connect(self.database)) as conn, conn:
+            self._check_generation(generation)
             conn.execute("BEGIN IMMEDIATE")
             row = conn.execute("SELECT id,title,prompt,kind,interval_minutes,next_run_at,last_run_at,enabled FROM scheduled_tasks WHERE id=?",(task_id,)).fetchone()
             if row is None:
@@ -131,8 +140,9 @@ class DotScheduler:
         self._wake.set()
         return self.list_tasks()
 
-    def toggle_task(self, task_id, enabled=None):
+    def toggle_task(self, task_id, enabled=None,*,generation=None):
         with self.state.lock, closing(storage.connect(self.database)) as conn, conn:
+            self._check_generation(generation)
             row = conn.execute("SELECT enabled FROM scheduled_tasks WHERE id = ?", (int(task_id),)).fetchone()
             if row is None:
                 raise ValueError("Scheduled task not found.")
@@ -140,19 +150,21 @@ class DotScheduler:
             conn.execute("UPDATE scheduled_tasks SET enabled = ? WHERE id = ?", (next_val, int(task_id)))
         return self.list_tasks()
 
-    def delete_task(self, task_id):
+    def delete_task(self, task_id,*,generation=None):
         with self.state.lock, closing(storage.connect(self.database)) as conn, conn:
+            self._check_generation(generation)
             conn.execute("DELETE FROM scheduled_tasks WHERE id = ?", (int(task_id),))
         return self.list_tasks()
 
-    def run_due_once(self):
+    def run_due_once(self,*,generation=None):
         # One active executor per workspace. Work stays due on crash until the
         # message and schedule advance commit in the same SQLite transaction.
         if not self._busy.acquire(blocking=False):
             return 0
         try:
             now = datetime.now(timezone.utc).isoformat()
-            with closing(storage.connect(self.database)) as conn:
+            with self.state.lock, closing(storage.connect(self.database)) as conn:
+                self._check_generation(generation)
                 jobs = conn.execute("""SELECT id,title,prompt,kind,interval_minutes,next_run_at
                     FROM scheduled_tasks WHERE enabled=1 AND next_run_at<=? ORDER BY next_run_at""",(now,)).fetchall()
             return sum(self._execute(job) for job in jobs)

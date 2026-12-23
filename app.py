@@ -1760,21 +1760,21 @@ class Handler(BaseHTTPRequestHandler):
             if action == "edit":
                 tasks = self.chat.scheduler.edit_task(data.get("id"), data.get("revision"),
                     data.get("title"), data.get("prompt"), kind=data.get("kind"),
-                    interval_minutes=data.get("intervalMinutes"), next_run_at=data.get("nextRunAt"))
+                    interval_minutes=data.get("intervalMinutes"), next_run_at=data.get("nextRunAt"),generation=data.get("generation"))
             elif action == "add":
                 tasks = self.chat.scheduler.add_task(
                     data.get("title"),
                     data.get("prompt"),
                     kind=data.get("kind","reminder"),
                     delay_minutes=data.get("delayMinutes", 5),
-                    interval_minutes=data.get("intervalMinutes", 0),
+                    interval_minutes=data.get("intervalMinutes", 0),generation=data.get("generation"),
                 )
             elif action == "toggle":
-                tasks = self.chat.scheduler.toggle_task(data.get("id"), data.get("enabled"))
+                tasks = self.chat.scheduler.toggle_task(data.get("id"), data.get("enabled"),generation=data.get("generation"))
             elif action == "delete":
-                tasks = self.chat.scheduler.delete_task(data.get("id"))
+                tasks = self.chat.scheduler.delete_task(data.get("id"),generation=data.get("generation"))
             elif action == "run-due":
-                self.chat.scheduler.run_due_once()
+                self.chat.scheduler.run_due_once(generation=data.get("generation"))
                 tasks = self.chat.scheduler.list_tasks()
             else:
                 raise ValueError("Choose add, edit, toggle, delete, or run-due.")

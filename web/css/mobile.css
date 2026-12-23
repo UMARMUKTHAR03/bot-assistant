@@ -130,3 +130,57 @@
   body.temp-home .header-actions .temp-options:not([hidden]) {min-height:44px;max-width:50vw;white-space:nowrap}
   .thread-row .thread-more-btn {opacity:1;width:44px;height:44px}
 }
+
+/* Native-reference compact navigation: primary grid, contextual header
+   actions, safe areas and larger touch targets without changing desktop. */
+#phone-chat-more {display:none}
+.chat-contents-dialog .chat-contents-results {display:grid;gap:.4rem;max-height:50dvh;overflow:auto}
+.chat-contents-dialog .chat-contents-result {white-space:normal;text-align:start;overflow-wrap:anywhere}
+.chat-contents-dialog input {width:100%;padding:.65rem}
+@media (max-width:42rem){
+  .phone-more {padding-inline:max(.75rem,env(safe-area-inset-left)) max(.75rem,env(safe-area-inset-right))}
+  .phone-more header {margin-bottom:.65rem}
+  .phone-grid {gap:.65rem;align-content:start;padding:.2rem .15rem .5rem;min-height:0}
+  .phone-grid button {height:clamp(5.5rem,14dvh,7rem);border-radius:1.2rem;padding:.9rem;font-size:1rem}
+  .phone-more>p.phone-pin-hint {margin:.35rem 0 .7rem}
+  .phone-finder {flex:none}
+  .phone-tips {border-top:0;padding-top:0;display:grid;gap:.35rem}
+  .phone-tips button {border-radius:1.2rem;background:var(--float);border:1px solid var(--border);padding:.6rem .9rem;min-height:52px}
+  body.chat-thread-mode .header-actions #phone-chat-more:not([hidden]) {display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--float)}
+  body.chat-thread-mode .header-actions:has(#phone-chat-more:not([hidden])) button[aria-label="Share conversation"] {display:none}
+  #thread-context-menu {max-height:min(72dvh,calc(100dvh - 12px));width:min(18rem,calc(100vw - 12px));border-radius:1rem;padding:.3rem}
+  #thread-context-menu button:not([hidden]) {min-height:44px}
+  #thread-context-menu kbd {display:none}
+  .chat-contents-dialog {max-width:calc(100vw - 1rem);max-height:85dvh}
+  .chat-contents-dialog button {min-height:44px}
+  .chat-contents-dialog input {min-height:44px}
+}
+
+/* Scheduled tasks: tabs/search backed by actual owner-local scheduler state. */
+#tasks-dialog .tasks-heading{display:flex;align-items:center;gap:.35rem}
+#tasks-dialog .tasks-heading h2{flex:1;margin:0}
+#tasks-filters{display:flex;gap:.35rem;overflow:auto;margin:.5rem 0}
+#tasks-filters button{flex:none;border-radius:2rem;padding:.5rem .75rem}
+#tasks-filters button[aria-pressed=true]{background:var(--subtle);color:var(--ink);box-shadow:inset 0 0 0 1px var(--border)}
+#tasks-search{width:100%;padding:.65rem .85rem;border:1px solid var(--border);border-radius:1.5rem;background:var(--composer-bg);color:var(--ink);font:inherit;margin-bottom:.55rem}
+@media(max-width:42rem){
+ #tasks-dialog{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;border-radius:0;margin:0;padding:max(.8rem,env(safe-area-inset-top)) max(1rem,env(safe-area-inset-right)) max(1rem,env(safe-area-inset-bottom)) max(1rem,env(safe-area-inset-left))}
+ #tasks-dialog button,#tasks-search{min-height:44px}
+ #tasks-dialog .tasks-heading button{min-width:44px}
+ #tasks-dialog .tasks-list li{align-items:start;flex-direction:column;padding:.8rem;border-radius:1rem;overflow-wrap:anywhere}
+ #tasks-dialog .tasks-list li>div:last-child{display:flex;flex-wrap:wrap;gap:.35rem}
+ #tasks-dialog .tasks-timing-row{flex-wrap:wrap}
+}
+
+@media(max-width:42rem) {
+  /* The native app keeps Home/Dot/More under a saved chat with its keyboard
+     closed. Match this resting state, but never overlay a focused composer,
+     media surface, or a user who turned compact tabs off. */
+  body:not(.compact-tabs-off,.call-active,.transcript-open,.browser-open,.phone-composer-engaged,.temp-home,.work-home):has(.chat:not([hidden])).chat-thread-mode:not(.is-empty-home) .phone-tabs {
+    display:flex;justify-content:space-around;align-items:center;position:fixed;bottom:0;left:0;right:0;z-index:15;
+    height:var(--tabs-height);padding:0 max(2vw,calc(50% - 15rem)) env(safe-area-inset-bottom);background:var(--chat-backdrop)
+  }
+  body:not(.compact-tabs-off,.call-active,.transcript-open,.browser-open,.phone-composer-engaged,.temp-home,.work-home):has(.chat:not([hidden])).chat-thread-mode:not(.is-empty-home) .composer-wrap {
+    padding-bottom:calc(var(--tabs-height) + .45rem)
+  }
+}

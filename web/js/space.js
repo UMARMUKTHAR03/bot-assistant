@@ -34,7 +34,7 @@ function modal(title){
     d.showModal();
     return d;
 }
-const categories=['Suggested','All','Spaces','Pages','Slides','Sheets','Images','Sites','Audio','Videos','Trash'];
+const categories=['Suggested','Favorites','Images','All','Spaces','Pages','Slides','Sheets','Sites','Audio','Videos','Trash'];
 let state={files:[],folders:[]},trash={files:[],retentionDays:30},category='Suggested',folder='',grid=false,order='Recently modified',q='',imageOrigin='all',fileOrigin='all';
 const ext=f=>f.name.split('.').pop().toLowerCase();
 function kind(f){
@@ -124,7 +124,7 @@ function render(){
     }else{
         if(folder)btn(results,'‹ Spaces  /  '+folder,()=>{folder='';render()});
         const files=state.files.filter(f=>match(f.name)&&(folder?f.folder===folder:
-            category==='Suggested'?Boolean(f.openedAt):['All',kind(f)].includes(category)) &&
+            category==='Suggested'?Boolean(f.openedAt):category==='Favorites'?f.favorite===true:['All',kind(f)].includes(category)) &&
             (category==='Images'?(imageOrigin==='all'||imageKind(f)===imageOrigin):(fileOrigin==='all'||imageKind(f)===fileOrigin)));
         const opened=f=>Date.parse(f.openedAt)||0;
         files.sort((a,b)=>category==='Suggested'||order==='Last opened'?opened(b)-opened(a):
@@ -138,15 +138,18 @@ function render(){
             const detail=el('span',f.name,open);
             el('small',[kind(f),imageLabel(f),f.folder,new Date(f.modified).toLocaleDateString()].filter(Boolean).join(' · '),detail);
             el('small','You  ·  '+Math.ceil(f.size/1024)+' KB',row);
-            btn(row,'•••',()=>preview(f,true),'More options for '+f.name,'ws-file-options');
+            const controls=el('div',null,row,'ws-row-controls');
+            const favorite=btn(controls,f.favorite?'★':'☆',async()=>{await api('favorite',{...fileKey(f),favorite:!f.favorite});await changed();},(f.favorite?'Remove favorite ':'Favorite ')+f.name,'ws-file-favorite');
+            favorite.setAttribute('aria-pressed',String(f.favorite===true));
+            btn(controls,'•••',()=>preview(f,true),'More options for '+f.name,'ws-file-options');
         }
     }
     if(!results.childElementCount){
         const empty=el('div',null,results,'ws-empty');
         el('span','▤',empty);
-        el('p',q?'No results':category==='Suggested'?'No recently opened files yet':'No '+(category==='All'?'files':category.toLowerCase())+' yet',empty);
+        el('p',q?'No results':category==='Suggested'?'No recently opened files yet':category==='Favorites'?'No favorite files yet':'No '+(category==='All'?'files':category.toLowerCase())+' yet',empty);
         if(!q && (category==='Images'?imageOrigin==='all':fileOrigin==='all')){
-            if(category==='Suggested')btn(empty,'Browse all files',()=>{category='All';render()});
+            if(['Suggested','Favorites'].includes(category))btn(empty,'Browse all files',()=>{category='All';render()});
             else btn(empty,category==='Spaces'?'＋ Create space':'＋ Create',()=>category==='Spaces'?newFolder():createMenu());
         }
     }
@@ -166,8 +169,14 @@ window.openSpaceView=guard(async target=>{
         folder=q=search.value='';
     }
     show(space);
+    results.setAttribute('role','status');
     results.textContent='Loading…';
-    await refresh();
+    try{await refresh();results.removeAttribute('role');}
+    catch(error){
+        results.replaceChildren();
+        el('p','Could not load Space: '+error.message,results);
+        btn(results,'Retry',()=>window.openSpaceView(category));
+    }
 });
 async function newFolder(){
     const name=prompt('Name your space');
@@ -525,6 +534,22 @@ async function pageFamily(f,previewDialog){
 async function preview(f,optionsOnly=false){
     const d=modal(f.name);
     const bar=el('nav',null,d);
+    const showFavorite=()=>{mark.textContent=f.favorite?'Remove favorite':'Add to favorites';
+        mark.setAttribute('aria-label',mark.textContent);mark.setAttribute('aria-pressed',String(f.favorite));};
+    const mark=btn(bar,'Checking favorite…',async()=>{
+        mark.disabled=true;
+        try{
+            const current=await api('favorite',{...fileKey(f),favorite:!f.favorite});
+            f.favorite=current.favorite;showFavorite();
+            if(!space.hidden)await changed();
+        }finally{mark.disabled=false;}
+    });
+    mark.disabled=true;
+    // Preview may be reached from global search or projects; obtain current
+    // owner-local state, not a guessed flag from different metadata sources.
+    api('favorite-state',fileKey(f)).then(current=>{
+        if(d.open){f.favorite=current.favorite;showFavorite();mark.disabled=false;}
+    }).catch(()=>{if(d.open){mark.textContent='Favorite unavailable';mark.setAttribute('aria-label',mark.textContent);}});
     let file,url;
     const get=async()=>url ||= URL.createObjectURL(file ||= await asFile(f));
     d.addEventListener('close',()=>{if(url)URL.revokeObjectURL(url);if(!space.hidden)refresh().catch(()=>{});});

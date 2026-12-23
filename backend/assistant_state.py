@@ -120,6 +120,10 @@ class AssistantState:
                     source TEXT NOT NULL, id TEXT NOT NULL, opened TEXT NOT NULL,
                     PRIMARY KEY(source,id)
                 );
+                CREATE TABLE IF NOT EXISTS space_favorites (
+                    source TEXT NOT NULL CHECK(source IN ('generated','uploaded')), id TEXT NOT NULL,
+                    PRIMARY KEY(source,id)
+                );
                 CREATE TABLE IF NOT EXISTS assistant_config (
                     key TEXT PRIMARY KEY,
                     value TEXT NOT NULL
@@ -325,6 +329,11 @@ class AssistantState:
                 current = json.loads(saved[0] if saved else "{}")
                 if not isinstance(current, dict):
                     raise ValueError("Invalid saved preferences.")
+                # Prior versions used one browser voice for both surfaces. Preserve
+                # the last shared selection before changing Chat's voice alone.
+                if "voice" in delta and "dotVoice" not in current and "dotVoice" not in delta:
+                    legacy = current.get("voice", "")
+                    current["dotVoice"] = legacy if isinstance(legacy, str) and len(legacy)<=512 and "\x00" not in legacy else ""
                 payload = {k:v for k,v in payload.items() if k != "ui_prefs_patch"}
                 payload["ui_prefs"] = json.dumps({**current, **delta}, ensure_ascii=False)
             for key, raw in payload.items():
@@ -346,11 +355,21 @@ class AssistantState:
                     for style_key in ("warmth", "enthusiasm", "structure", "emojis"):
                         if style_key in prefs and prefs[style_key] not in ("Default", "Less", "More"):
                             raise ValueError(f"Invalid {style_key} preference.")
+                    if "activityOrder" in prefs and prefs["activityOrder"] not in ("status", "recency"):
+                        raise ValueError("Choose status or recency for activity order.")
+                    if "workspace" in prefs and prefs["workspace"] not in ("Chat", "Work", "Dot", "Space"):
+                        raise ValueError("Choose a supported start screen.")
+                    if "nickname" in prefs and (not isinstance(prefs["nickname"], str) or
+                            len(prefs["nickname"]) > 40 or any(ord(ch)<32 or ord(ch)==127 for ch in prefs["nickname"])):
+                        raise ValueError("Use a nickname of up to 40 characters, without control characters.")
+                    if "dotVoice" in prefs and (not isinstance(prefs["dotVoice"], str) or
+                            len(prefs["dotVoice"]) > 512 or "\x00" in prefs["dotVoice"]):
+                        raise ValueError("Choose a valid browser voice.")
                     for nav_key in ("compactMobileTabs", "hideProjectRecents"):
                         if nav_key in prefs and type(prefs[nav_key]) is not bool:
                             raise ValueError(f"Choose on or off for {nav_key}.")
                     tabs = prefs.get("mobileTabs")
-                    mobile_tools = {"Space", "Projects", "Images", "Scheduled", "Codex", "Plugins", "Sites",
+                    mobile_tools = {"Space", "Projects", "Images", "Scheduled", "Codex", "Plugins", "Customize", "Sites",
                                     "Memory", "Slides", "Sheets", "Voice", "Search", "Skydive", "Diagnostics", "Model & API", "Install"}
                     if tabs is not None and (not isinstance(tabs,list) or len(tabs)>2 or
                             any(not isinstance(t,str) or t not in mobile_tools for t in tabs) or len(set(tabs))!=len(tabs)):
@@ -658,7 +677,7 @@ class AssistantState:
             connection.execute("DELETE FROM conversations WHERE id != 'dot'")
             connection.execute("UPDATE conversations SET title = ? WHERE id = 'dot'", (DEFAULT_NAME,))
             for extra_table in ("attachment_blobs", "generated_files", "message_versions",
-                                "space_page_links", "space_meta", "space_folders", "space_recent", "space_trash", "space_draft_versions", "space_draft_notes", "scheduled_tasks", "chat_project_files", "chat_file_origins", "chat_projects"):
+                                "space_page_links", "space_meta", "space_folders", "space_recent", "space_favorites", "space_trash", "space_draft_versions", "space_draft_notes", "scheduled_tasks", "chat_project_files", "chat_file_origins", "chat_projects"):
                 if connection.execute(
                     "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (extra_table,)
                 ).fetchone():

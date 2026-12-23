@@ -1340,6 +1340,7 @@ function messageElement(message, index) {
     const { id, role, content, attachments, sources, files } = message;
     const item = document.createElement("li");
     item.classList.add("message", role);
+    if (id != null) item.dataset.savedMessageId = String(id);
 
     const author = document.createElement("strong");
     author.textContent = role === "user" ? "You" : assistantName;
@@ -1705,7 +1706,7 @@ function formatCallDuration(seconds) {
     return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-function callEndedCard({session, duration, voice, typed, recap}) {
+function callEndedCard({session, duration, voice, typed, recap, recapPending}) {
     if (callCardNodes.has(session)) {
         return callCardNodes.get(session);
     }
@@ -1743,8 +1744,8 @@ function callEndedCard({session, duration, voice, typed, recap}) {
     recapText.className = "call-recap";
     recapText.dir = "auto";
     recapText.setAttribute("aria-label", "Call recap");
-    recapText.hidden = !recap;
-    recapText.textContent = recap || "";
+    recapText.hidden = !recap && !recapPending;
+    recapText.textContent = recap || (recapPending ? "Summarizing…" : "");
 
     card.append(head, chevSvg, recapText);
     const open = () => {
@@ -1774,9 +1775,9 @@ function setCallCards(cards) {
         added ||= !previous;
         bySession.set(card.session, card);
         const recap = callCardNodes.get(card.session)?.querySelector(".call-recap");
-        if (recap && card.recap !== previous?.recap) {
-            recap.hidden = !card.recap;
-            recap.textContent = card.recap || "";
+        if (recap && (card.recap !== previous?.recap || card.recapPending !== previous?.recapPending)) {
+            recap.hidden = !card.recap && !card.recapPending;
+            recap.textContent = card.recap || (card.recapPending ? "Summarizing…" : "");
         }
     }
     savedCallCards = [...bySession.values()].sort((left, right) => left.order - right.order);
@@ -1992,9 +1993,10 @@ function setAttachmentMenu(open) {
     attachmentMenu.hidden = !open;
     attach.setAttribute("aria-expanded", String(open));
     if (open) {
+        window.syncAttachmentChoices?.();
         window.fitTools?.(attachmentMenu);
         attachmentMenu.scrollTop = 0;
-        attachFiles.focus({preventScroll:true});
+        attachmentMenu.querySelector("button:not([hidden]):not(:disabled)")?.focus({preventScroll:true});
     }
 }
 
@@ -2037,9 +2039,9 @@ document.addEventListener("pointerdown", (event) => {
         setAttachmentMenu(false);
     }
 });
-attachmentPicker.addEventListener("change", () => {
-    const files = [...selectedFiles, ...attachmentPicker.files];
-    attachmentPicker.value = "";
+function appendDraftFiles(chosen) {
+    if (!chosen.length || assistantPaused || readingFiles || input.readOnly || input.disabled) return;
+    const files = [...selectedFiles, ...chosen];
     try {
         validateFiles(files);
         selectedFiles = files;
@@ -2048,6 +2050,62 @@ attachmentPicker.addEventListener("change", () => {
     } catch (error) {
         showTurnStatus(error.message, true);
     }
+}
+
+// A file chooser is an asynchronous operation; the result belongs to the
+// draft that actually opened it, never to whichever thread is later visible.
+const draftPickerOrigin = () => ({thread:activeThreadId, epoch:threadEpoch, generation:assistantGeneration, paused:assistantPaused});
+const matchesDraftPicker = origin => !origin.paused && !assistantPaused
+    && origin.thread === activeThreadId && origin.epoch === threadEpoch
+    && origin.generation === assistantGeneration;
+let attachmentPickerOrigin = null;
+attachmentPicker.addEventListener("click", () => {
+    attachmentPickerOrigin = draftPickerOrigin();
+});
+attachmentPicker.addEventListener("cancel", () => {
+    attachmentPickerOrigin = null;
+});
+attachmentPicker.addEventListener("change", () => {
+    const chosen = [...attachmentPicker.files];
+    attachmentPicker.value = "";
+    const origin = attachmentPickerOrigin;
+    attachmentPickerOrigin = null;
+    if (origin && !matchesDraftPicker(origin)) return;
+    appendDraftFiles(chosen);
+});
+
+let quickPicker = null;
+function chooseQuickAttachment(kind) {
+    setAttachmentMenu(false);
+    attach.focus({preventScroll:true});
+    quickPicker?.remove();
+    const picker = quickPicker = document.createElement("input");
+    picker.type = "file";
+    picker.hidden = true;
+    picker.accept = "image/jpeg,image/png,image/webp,image/gif,image/bmp,.jpg,.jpeg,.png,.webp,.gif,.bmp";
+    if (kind === "camera") picker.setAttribute("capture", "environment");
+    else picker.multiple = true;
+    const origin = draftPickerOrigin();
+    const current = () => quickPicker === picker && matchesDraftPicker(origin);
+    const remove = () => {
+        if (quickPicker === picker) quickPicker = null;
+        picker.remove();
+    };
+    picker.addEventListener("change", () => {
+        const files = current() ? [...picker.files] : [];
+        remove();
+        appendDraftFiles(files);
+    }, {once:true});
+    picker.addEventListener("cancel", remove, {once:true});
+    form.append(picker);
+    try { picker.click(); }
+    catch (error) {remove();showTurnStatus(error.message,true);}
+}
+window.addEventListener("threadchange", () => {
+    const picker = quickPicker;
+    quickPicker = null;
+    picker?.remove();
+    setAttachmentMenu(false);
 });
 
 function fitComposerToViewport() {
@@ -2159,6 +2217,7 @@ function closeSidebarPopovers() {
     }
     if (threadContextMenu) {
         threadContextMenu.hidden = true;
+        document.querySelector("#phone-chat-more")?.setAttribute("aria-expanded","false");
         contextTargetConv = null;
         contextTargetRow = null;
     }
@@ -2277,13 +2336,16 @@ function openThreadContextMenu(conv, anchorRow) {
         delBtn.disabled = Boolean(conv.locked);
     }
     threadContextMenu.querySelector('[data-ctx="archive"] span').textContent = conv.archived ? "Restore" : "Archive";
+    const isCurrentHeader = conv.id === activeThreadId && (anchorRow === threadHeaderTitle || anchorRow?.id === "phone-chat-more");
+    for (const action of threadContextMenu.querySelectorAll("[data-current-chat]")) action.hidden = !isCurrentHeader;
     const rect = anchorRow.getBoundingClientRect();
     threadContextMenu.hidden = false;
+    if(anchorRow?.id==="phone-chat-more")anchorRow.setAttribute("aria-expanded","true");
     const menuRect = threadContextMenu.getBoundingClientRect();
     const viewportW = window.visualViewport?.width || innerWidth;
     const viewportH = window.visualViewport?.height || innerHeight;
     threadContextMenu.style.top = Math.max(6, Math.min(viewportH - menuRect.height - 6, rect.bottom + 4)) + "px";
-    threadContextMenu.style.left = Math.max(6, Math.min(viewportW - menuRect.width - 6, anchorRow === threadHeaderTitle ? rect.left : rect.right - 24)) + "px";
+    threadContextMenu.style.left = Math.max(6, Math.min(viewportW - menuRect.width - 6, anchorRow === threadHeaderTitle ? rect.left : anchorRow?.id === "phone-chat-more" ? rect.right-menuRect.width : rect.right - 24)) + "px";
 }
 
 function confirmChatDeletion(conv) {
@@ -2581,6 +2643,72 @@ organizeMenu?.addEventListener("click", (event) => {
     closeSidebarPopovers();
 });
 
+// These actions operate only on messages already visible in the current saved
+// conversation. Uploaded attachment metadata deliberately lacks download IDs;
+// show the original message location, never guess or bypass file privacy checks.
+function currentChatContents(attachmentsOnly) {
+    const ownerThread = activeThreadId, epoch = threadEpoch;
+    const dialog = document.createElement("dialog");
+    dialog.className = "shell-dialog chat-contents-dialog";
+    dialog.setAttribute("aria-label", attachmentsOnly ? "Uploaded files" : "Find in chat");
+    const heading = document.createElement("h2");
+    heading.textContent = attachmentsOnly ? "Uploaded files" : "Find in chat";
+    const query = document.createElement("input");
+    query.type="search"; query.placeholder=attachmentsOnly?"Search attachments":"Search messages";
+    query.setAttribute("aria-label",query.placeholder);
+    const help=document.createElement("p");
+    help.className="profile-meta";
+    help.textContent=attachmentsOnly?"Attachment names from this chat. Open the message to see the original context.":"Search only the messages in this saved chat.";
+    const results=document.createElement("div");results.className="chat-contents-results";results.setAttribute("aria-live","polite");
+    const button=document.createElement("button");button.textContent="Close";button.onclick=()=>dialog.close();
+    function render(){
+        results.replaceChildren();
+        if(ownerThread!==activeThreadId||epoch!==threadEpoch){dialog.close();return;}
+        const needle=query.value.trim().toLocaleLowerCase();
+        let count=0;
+        const append=(message,text)=>{
+            const opt=document.createElement("button");
+            opt.type="button"; opt.className="chat-contents-result";
+            opt.textContent=text;
+            opt.onclick=()=>{
+                if(ownerThread!==activeThreadId||threadEpoch!==epoch){dialog.close();return;}
+                const item=[...messageList.querySelectorAll("[data-saved-message-id]")].find(el=>el.dataset.savedMessageId===String(message.id));
+                dialog.close();
+                if(item){item.scrollIntoView({block:"center",behavior:"auto"});item.tabIndex=-1;item.focus({preventScroll:true});}
+            };
+            results.append(opt); count++;
+        };
+        for(const msg of visibleMessages){
+            if(msg.id==null)continue;
+            if(attachmentsOnly){
+                for(const {name} of msg.attachments||[])if(name.toLocaleLowerCase().includes(needle))append(msg,name);
+            }else if(needle){
+                const raw=msg.content||"", index=raw.toLocaleLowerCase().indexOf(needle);
+                if(index>=0){
+                    const start=Math.max(0,index-50);
+                    append(msg,(msg.role==="user"?"You: ":"Assistant: ")+(start?"…":"")+raw.slice(start,index+Math.max(needle.length,1)+85));
+                }
+            }
+        }
+        if(!count){const empty=document.createElement("p");empty.textContent=attachmentsOnly?(needle?"No matching attachments.":"No uploaded attachments in this chat."):(needle?"No matching messages.":"Enter a word or phrase.");results.append(empty);}
+    }
+    const closeOnThread=()=>{if(dialog.open)dialog.close();};
+    dialog.addEventListener("close",()=>{window.removeEventListener("threadchange",closeOnThread);dialog.remove();},{once:true});
+    window.addEventListener("threadchange",closeOnThread);
+    query.addEventListener("input",render);
+    dialog.append(heading,query,help,results,button);
+    document.body.append(dialog);dialog.showModal();render();query.focus();
+}
+
+for(const [label,action,symbol] of [["New chat","new","newchat"],["Uploaded files","attachments","space"],["Find in chat","find","search"]]){
+    const button=document.createElement("button");button.type="button";button.dataset.ctx=action;button.dataset.currentChat="true";button.hidden=true;
+    const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");svg.classList.add("ui-icon");svg.setAttribute("aria-hidden","true");
+    const use=document.createElementNS("http://www.w3.org/2000/svg","use");use.setAttribute("href","#icon-"+symbol);svg.append(use);
+    const text=document.createElement("span");text.textContent=label;button.append(svg,text);
+    const target=action==="new"?threadContextMenu.firstElementChild:threadContextMenu.querySelector('[data-ctx="archive"]');
+    threadContextMenu.insertBefore(button,target);
+}
+
 threadContextMenu?.addEventListener("click", async (event) => {
     const btn = event.target.closest("button[data-ctx]");
     const conv = contextTargetConv;
@@ -2591,7 +2719,11 @@ threadContextMenu?.addEventListener("click", async (event) => {
     const ctx = btn.dataset.ctx;
     closeSidebarPopovers();
     try {
-        if (ctx === "pin") {
+        if (ctx === "new" && conv.id===activeThreadId) {
+            await createAndOpenNewChat();
+        } else if (["find","attachments"].includes(ctx) && conv.id===activeThreadId) {
+            currentChatContents(ctx==="attachments");
+        } else if (ctx === "pin") {
             await runThreadAction("pin", conv, { pinned: !conv.pinned });
         } else if (ctx === "lock") {
             await runThreadAction("lock", conv, { locked: !conv.locked });

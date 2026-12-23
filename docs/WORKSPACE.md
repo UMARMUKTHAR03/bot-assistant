@@ -14,9 +14,11 @@ Open **Skydive** beside your profile, in the composer **+** menu or in **More** 
 
 Read the [guide to setup, screen capture and data sharing](SKYDIVE.md).
 
-## Connect your model
+## Connect your model (local installation only)
 
-1. Sign in to Oxygen with an Oxygen account. Open **Settings → General → Model & API**. You can also use **More → Model & API** on a phone or the model menu in the composer.
+The hosted public site does **not** accept personal model API keys or manual connector access tokens. It uses the operator-configured service. The steps below apply to a trusted loopback self-hosted installation, including Compose. See [local visitor modes](LOCAL_RUNTIME.md).
+
+1. Sign in to your local Oxygen workspace with an Oxygen account. Open **Settings → General → Model & API**. You can also use **More → Model & API** on a phone or the model menu in the composer.
 2. Select **OpenAI** or **Google Gemini**. Paste a restricted API key in the password field and choose **Get models**. Choose a model returned for the key. Availability depends on the provider and project.
 3. Choose **Auto** for detected current questions, **Always** for web research on each model reply, or **Off**. OpenAI users can opt into paid transcription and an AI-generated voice. Select **Connect**. Check the model name in the composer before sending.
 4. **Disconnect** restores the host model. The server holds a connected key in memory for this login for up to six hours after connecting or updating it. Logout and server restarts remove it. Use a trusted host, set provider limits and keep keys out of messages and Git.

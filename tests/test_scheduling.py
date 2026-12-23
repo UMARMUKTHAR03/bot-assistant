@@ -75,3 +75,19 @@ class TaskTests(unittest.TestCase):
             with self.subTest(delta=delta),self.assertRaises(ValueError):
                 self.jobs.edit_task(**{**base,**delta})
         self.assertEqual(self.jobs.list_tasks()[0],item)
+
+    def test_stale_task_generation_cannot_resurrect_reset_prompts(self):
+        old=self.chat.state.generation
+        task=self.jobs.add_task("Private prior task","Private prior prompt",generation=old)[0]
+        self.chat.state.change({"action":"delete","confirmation":"DELETE"})
+        current=self.chat.state.generation
+        self.assertNotEqual(current,old)
+        for call in (lambda:self.jobs.add_task("Old","Restore prior text",generation=old),
+                     lambda:self.jobs.edit_task(task["id"],task["revision"],"Old","Restore prior text",kind="reminder",interval_minutes=0,next_run_at=task["nextRunAt"],generation=old),
+                     lambda:self.jobs.toggle_task(task["id"],True,generation=old),
+                     lambda:self.jobs.delete_task(task["id"],generation=old),
+                     lambda:self.jobs.run_due_once(generation=old)):
+            with self.assertRaisesRegex(ValueError,"session changed"):call()
+        self.assertEqual(self.jobs.list_tasks(),[])
+        self.jobs.add_task("New","Current request",generation=current)
+        self.assertEqual(self.jobs.list_tasks()[0]["title"],"New")

@@ -146,3 +146,17 @@
     #space-view .grid {grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr))}
     #space-view .grid .ws-row {grid-template-columns:minmax(0,1fr) auto}
 }
+#space-view .ws-row-controls{display:flex;align-items:center;gap:.25rem}
+#space-view .ws-file-favorite{min-width:36px;min-height:36px;color:var(--muted);font-size:1.2rem}
+#space-view .ws-file-favorite[aria-pressed=true]{color:light-dark(#8a5900,#ffd26e)}
+#space-view .ws-tabs button.chosen{border-radius:2rem;background:var(--subtle)}
+@media(max-width:42rem){
+ #space-view{padding:max(.8rem,env(safe-area-inset-top)) max(.8rem,env(safe-area-inset-right)) max(.8rem,env(safe-area-inset-bottom)) max(.8rem,env(safe-area-inset-left))}
+ #space-view header button,#space-view .ws-row-controls button{min-width:44px;min-height:44px}
+ #space-view header h2{font-size:1.1rem}
+ #space-view .ws-row{gap:.5rem}
+ #space-view .ws-file-open{gap:.5rem;min-height:44px}
+ #space-view .grid .ws-row{grid-template-columns:1fr}
+ #space-view .grid .ws-row-controls{justify-self:end}
+ #space-view .ws-row-controls{gap:0}
+}

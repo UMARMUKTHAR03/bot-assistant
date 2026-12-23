@@ -598,6 +598,20 @@
     attachmentMenu.replaceChildren();
     tool("Add photos & files", "Upload from computer", "plus", null, attachFiles);
     attachFiles.append(make("kbd",modifier + "+U"));
+    const cameraQuick = tool("Camera", "Take a photo (if your browser supports it)", "video", () => chooseQuickAttachment("camera"));
+    const photosQuick = tool("Photos", "Choose photos from your device", "images", () => chooseQuickAttachment("photos"));
+    cameraQuick.id = "dot-attach-camera";
+    photosQuick.id = "dot-attach-photos";
+    attachmentMenu.prepend(cameraQuick, photosQuick);
+    window.syncAttachmentChoices = () => {
+        const phoneDot = activeThreadId === "dot" && matchMedia("(max-width:42rem)").matches;
+        cameraQuick.hidden = photosQuick.hidden = !phoneDot;
+        attachFiles.querySelector(".tool-name").textContent = phoneDot ? "Files" : "Add photos & files";
+        attachFiles.querySelector("small").textContent = phoneDot ? "Choose a document or media file" : "Upload from computer";
+    };
+    window.syncAttachmentChoices();
+    window.addEventListener("threadchange", window.syncAttachmentChoices);
+    window.addEventListener("resize", window.syncAttachmentChoices);
     tool("Skydive", "Get help with your screen", "skydive", () => window.openSkydive());
     tool("Add Space files", "Browse your account library", "space", pick);
     const projectFileTool = tool("Project files", "Link, remove or attach files in this project", "space", () => {
@@ -1012,7 +1026,7 @@
         projectBtn.prepend(icon("space"));
         label.textContent = work && label.dataset.id ? label.dataset.id : label.dataset.effort || "Instant";
         if (!input.disabled || !chatReady) input.placeholder = work ? "Work with Oxygen" : dot ? "Send a message" : "Ask Oxygen";
-        const name = window.account?.name?.split(" ")[0];
+        const name = window.prefs?.nickname?.trim() || window.account?.name?.split(" ")[0];
         const greetings = name ? ["What’s on your mind today?", "How can I help, " + name + "?", "Good to see you, " + name + "."] :
             ["What’s on your mind today?", "Where should we begin?", "How can I help?"];
         $("#home-hero-title").textContent = temporary ? "Temporary chat" : work ? "What should we work on?" : greetings[greeting % greetings.length];

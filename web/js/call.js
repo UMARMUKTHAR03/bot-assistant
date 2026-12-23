@@ -172,6 +172,16 @@ function syncCallSurface() {
         document.body.classList.remove("rail-expanded");
     }
     callPanel.hidden = !(expanded || (!mobileCall.matches && (activeCall || fullProfile)));
+    const voiceMode = activeCall?.mode === "voice";
+    callPanel.dataset.mode = activeCall?.mode || "dot";
+    callBar.dataset.mode = activeCall?.mode || "dot";
+    for (const node of document.querySelectorAll(".standard-voice-name,.voice-orb")) node.hidden = !voiceMode;
+    for (const node of document.querySelectorAll(".dot-call-name")) node.hidden = voiceMode;
+    document.querySelector("#call-end-icon").setAttribute("href", voiceMode ? "#icon-close" : "#icon-end");
+    const callEnd = document.querySelector("#call-end");
+    callEnd.setAttribute("aria-label", voiceMode ? "Exit Voice" : "End call");
+    callEnd.querySelector(".end-btn-text").textContent = voiceMode ? "Exit Voice" : "End Call";
+    document.querySelector("#voice-open-chat").hidden = !(voiceMode && expanded);
     const details = document.querySelector("#profile-details");
     if (!details.closest("dialog[open]")) {
         const target = activeDock ? dockedProfile.querySelector(".call-docked-profile-body") : callPanel.querySelector(".call-panel-content");
@@ -530,11 +540,19 @@ function detectLanguageInfo(text) {
     return { code: "en", label: "English" };
 }
 
+function voicePreference() {
+    // One real browser voice per surface. Unknown/unavailable voices still use
+    // the existing language-aware server/local fallback; no invented provider.
+    const dotMode = activeCall ? activeCall.mode === "dot" : activeThreadId === "dot";
+    return dotMode ? (window.prefs?.dotVoice ?? window.prefs?.voice) : window.prefs?.voice;
+}
+
 function callVoice(text) {
     const { code } = detectLanguageInfo(text);
+    const preferred = voicePreference();
     const voices = speech?.getVoices().filter((voice) =>
-        (voice.localService === true || voice.voiceURI === window.prefs?.voice) && voice.lang.toLowerCase().split("-")[0] === code) ?? [];
-    return voices.find((voice) => voice.voiceURI === window.prefs?.voice)
+        (voice.localService === true || voice.voiceURI === preferred) && voice.lang.toLowerCase().split("-")[0] === code) ?? [];
+    return voices.find((voice) => voice.voiceURI === preferred)
         ?? voices.find((voice) => voice.lang === window.prefs?.speechLanguage)
         ?? voices.find((voice) => voice.default) ?? voices[0];
 }
@@ -657,7 +675,8 @@ async function speakCallSentence(text, voice, signal, onStart, prefetchedPromise
         return "";
     }
     try {
-        if (window.personalProvider?.speech || !voice || !window.prefs?.voice || voice.voiceURI !== window.prefs.voice) {
+        const preferred = voicePreference();
+        if (window.personalProvider?.speech || !voice || !preferred || voice.voiceURI !== preferred) {
             const notice = await speakViaServerTts(text, signal, onStart, prefetchedPromise);
             if (!notice || !voice || signal.aborted) return notice;
         }
@@ -939,7 +958,13 @@ function endCall(restoreFocus = true, record = true) {
     callOpen.setAttribute("aria-label", "Start a call");
     callOpen.title = "Start a call";
     if (restoreFocus) {
-        callOpen.focus();
+        if (call.mode === "voice") {
+            // Let the composer reveal Voice after syncVoiceButton's observer.
+            window.syncVoiceButton?.();
+            const control = document.querySelector("#voice-shortcut");
+            if (control && !control.hidden && control.offsetWidth) control.focus();
+            else if (!input.disabled) input.focus();
+        } else callOpen.focus();
     }
     if (record) {
         void saveEndedCall(call, Math.floor((performance.now() - call.startedAt) / 1000));
@@ -1037,7 +1062,8 @@ callOpen.addEventListener("click", async () => {
         showTurnStatus("");
         const call = {
             player, muted: false, minimized: false, queuedText: null, notice: "", startedAt: performance.now(),
-            id: crypto.randomUUID(), threadId: activeThreadId, lines: [], typedTurns: 0, completedVoiceTurns: [],
+            id: crypto.randomUUID(), threadId: activeThreadId, mode: activeThreadId === "dot" ? "dot" : "voice",
+            lines: [], typedTurns: 0, completedVoiceTurns: [],
         };
         activeCall = call;
         handleCallText = (turn) => submitCallText(call, turn);
@@ -1112,6 +1138,11 @@ document.querySelector("#profile-identity").addEventListener("click", () => {
 });
 document.querySelector("#profile-call").addEventListener("click", () => callOpen.click());
 document.querySelector("#call-minimize").addEventListener("click", minimizeCall);
+document.querySelector("#voice-open-chat").addEventListener("click", () => {
+    if (activeCall?.mode !== "voice" || !mobileCall.matches) return;
+    minimizeCall();
+    if (!input.disabled && !input.readOnly) input.focus({preventScroll:true});
+});
 callRestore.addEventListener("click", () => {
     if (!activeCall) return;
     activeCall.minimized = false;
@@ -1191,7 +1222,7 @@ window.addEventListener("threadchange", () => {
     syncCallSurface();
 });
 callPanel.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && mobileCall.matches) {
+    if (event.key === "Escape" && mobileCall.matches && activeCall) {
         event.preventDefault();
         minimizeCall();
     }
