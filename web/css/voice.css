@@ -187,3 +187,20 @@
   /* The initial floating card must not obscure the main header controls. */
   body.call-active #side-rail #call-panel:not([style*="top:"]) {top:3.75rem}
 }
+
+@media(min-width:42.01rem) {
+  /* Transcript and active call must remain independently operable. Keep the
+     default card beside the transcript rather than over its header; when a
+     user manually drags the card, the transcript header actions take priority. */
+  body.call-active.transcript-open #transcript-pane {padding-top:.85rem}
+  body.call-active.transcript-open #transcript-pane .side-pane-header {
+    position:relative;z-index:20;pointer-events:none
+  }
+  body.call-active.transcript-open #transcript-pane .side-pane-actions {pointer-events:auto}
+  body.call-active.transcript-open #side-rail #call-panel:not([style*="left:"]) {
+    right:min(calc(clamp(19rem,49vw,58rem) + 1rem),calc(100vw - 17rem))
+  }
+  body.call-active.transcript-open.rail-expanded #side-rail #call-panel:not([style*="left:"]) {
+    right:min(calc(66vw + 1rem),calc(100vw - 17rem))
+  }
+}

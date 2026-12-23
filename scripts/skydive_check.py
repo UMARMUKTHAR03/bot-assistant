@@ -34,9 +34,9 @@ def check(browser):
     page.click("#full-settings-back")
     page.keyboard.press("Escape")
     page.click("#sky-open")
-    page.set_input_files(
-        "#skydive input[type=file]", {"name": "sample.png", "mimeType": "image/png", "buffer": screenshot}
-    )
+    with page.expect_file_chooser() as chooser:
+        page.get_by_role("button", name="Image or video", exact=True).click()
+    chooser.value.set_files({"name": "sample.png", "mimeType": "image/png", "buffer": screenshot})
     page.wait_for_selector(".sky-frame img")
     ask.fill("Find Email")
     ask.press("Enter")

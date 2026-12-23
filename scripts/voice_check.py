@@ -24,7 +24,8 @@ def check(browser, url):
     page.wait_for_selector("#message:enabled")
     page.wait_for_selector("#mic:enabled")
     page.evaluate("window.prefs.speechLanguage = 'en-US'")
-    page.tap("#phone-voice")
+    page.locator("#voice-shortcut").wait_for(state="visible")
+    page.tap("#voice-shortcut")
     page.wait_for_selector("#call-panel[data-phase=Listening]")
     assert page.evaluate("activeThreadId === activeCall.threadId && activeThreadId !== 'dot'")
     assert page.locator("#thread-header-title").text_content() == "Voice chat"
