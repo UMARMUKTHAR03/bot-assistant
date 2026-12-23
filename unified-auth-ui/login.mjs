@@ -86,7 +86,7 @@ try {
     finally{checking=false;google.disabled=false;form.removeAttribute("aria-busy");}
   });
   const apple=document.querySelector("#apple-login");
-  apple.hidden=qrPhone;
+  apple.hidden=qrPhone||typeof flow.appleLogin!=="function";
   apple.addEventListener("click",async()=>{
     if(typeof flow.appleLogin!=="function"){status.textContent="Apple sign-in is not available yet. Choose another sign-in option.";return;}
     if(checking||apple.disabled)return;
@@ -96,7 +96,7 @@ try {
     finally{checking=false;apple.disabled=false;}
   });
   const phone=document.querySelector("#phone-login"), phonePanel=document.querySelector("#phone-panel"), codePanel=document.querySelector("#phone-code-panel"), number=document.querySelector("#phone-number"), code=document.querySelector("#phone-code"), requestCode=document.querySelector("#phone-request"), confirmCode=document.querySelector("#phone-confirm");
-  phone.hidden=qrPhone;
+  phone.hidden=qrPhone||typeof flow.requestPhoneCode!=="function";
   const clearPhoneUI=()=>{flow.cancelPhone?.();phonePanel.hidden=true;codePanel.hidden=true;number.value=code.value="";};
   phone.addEventListener("click",()=>{if(typeof flow.requestPhoneCode!=="function"){status.textContent="Phone OTP is not available yet. Choose another sign-in option.";return;}if(checking||phone.hidden)return;form.hidden=true;hidePassword();form.elements.password.value="";phonePanel.hidden=false;status.textContent="Requesting a code sends your number to Google Firebase for sign-in and abuse prevention. Google may store it. Text-message rates may apply.";number.focus();});
   document.querySelector("#phone-cancel").addEventListener("click",()=>{if(checking)return;clearPhoneUI();restore("Phone sign-in cancelled.");});

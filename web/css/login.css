@@ -86,6 +86,9 @@ body.oxygen-auth {
 .oxygen-auth .auth-column {width:min(100%,24rem);margin:auto 0;padding:clamp(.8rem,3vh,2rem) 0 1rem;min-width:0}
 .oxygen-auth h1 {font-size:clamp(1.6rem,5vw,1.875rem);line-height:1.2;font-weight:600;letter-spacing:-.045em;margin:0 0 1.25rem;text-wrap:balance}
 .oxygen-auth h2 {font-size:1.25rem;line-height:1.25;margin:.15rem 0 .8rem;letter-spacing:-.025em}
+.oxygen-auth .auth-project a {color:var(--ink);text-underline-offset:.2em}
+.oxygen-auth #auth-password-help {text-align:start;font-size:.875rem;line-height:1.4}
+.oxygen-auth #auth-email-mode {margin:.25rem 0;text-align:start}
 .oxygen-auth p {line-height:1.45;overflow-wrap:anywhere;margin:0 0 .85rem;color:var(--muted)}
 .oxygen-auth form,.oxygen-auth section {display:grid;gap:.55rem;min-width:0}
 .oxygen-auth section {padding:1rem; border:1px solid var(--line);border-radius:1.15rem;text-align:left}

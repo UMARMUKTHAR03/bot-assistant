@@ -43,7 +43,20 @@ writeFileSync(entryPage,markup
   .replaceAll("Try the demo sign-in flow. This preview does not browse, compare sources or save research reports.","Guest research briefs are off in this build. Signing in does not run research.")
   .replaceAll("Try a sample workspace without creating an account.","Sign in to open your Oxygen workspace.")
   .replace("Public Oxygen Chat and dictation preview. Accounts and search are off.","Public Oxygen guest chat, dictation and account sign-in.")
-  .replace("Limited public Chat and dictation. Voice calls, web search and accounts are off.","Limited guest chat and dictation. See Help for optional tools."));
+  .replace("Limited public Chat and dictation. Voice calls, web search and accounts are off.",'Independent Oxygen demo by Umar Mukthar. <a href="https://github.com/UMARMUKTHAR03/bot-assistant" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">About this project</a>. See Help for guest features.'));
+
+
+// Public ownership proof supplied by this deployment's owner. The unified guest
+// root sends a 303 to /oxygen-app/; the static distribution also has a root stub.
+// Add the marker only to these public entry documents, never auth or QR pages.
+const verification = '<meta name="google-site-verification" content="iFFlpB0a1oGagKmPK-S5Nhvbxm_atff78yzqtI_WcKU" />';
+for (const file of [join(dist,"index.html"), entryPage]) {
+  const html = readFileSync(file,"utf8");
+  const charset = '<meta charset="utf-8">';
+  if (html.split(charset).length !== 2 || html.includes('name="google-site-verification"'))
+    throw Error("Unexpected public entry metadata");
+  writeFileSync(file,html.replace(charset,charset+"\n"+verification));
+}
 
 const files=[];
 function walk(relative=""){
