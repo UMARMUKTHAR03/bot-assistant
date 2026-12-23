@@ -102,7 +102,7 @@ class Accounts:
             if path in ("/auth/register","/auth/login","/auth/logout") and h.command == "POST":
                 self.authenticate(h, db, token, path)
                 return False
-            account = db.execute("""SELECT id,name,email FROM sessions JOIN accounts ON owner=id
+            account = db.execute("""SELECT id,name,email,CASE WHEN length(salt)>0 THEN 1 ELSE 0 END FROM sessions JOIN accounts ON owner=id
                                     WHERE digest=? AND expires>?""", (digest(token), time.time())).fetchone()
         if not account:
             if path == "/" and h.command in ("GET", "HEAD"):
@@ -122,7 +122,7 @@ class Accounts:
             else:
                 h._json(401, {"error": "Sign in to continue."})
             return False
-        uid, name, email = account
+        uid, name, email, legacy_password = account
         if path in ("/auth/password", "/auth/logout-others") and h.command == "POST":
             if not self.allow("security:" + uid, 6):
                 return h._json(429, {"error": "Try again in a minute."})
@@ -148,7 +148,7 @@ class Accounts:
             h._json(200, {"ok":True})
             return False
         if path == "/account.js":
-            body = "window.account=" + json.dumps(dict(name=name, email=email, **({"storageKey":"phone-"+uid,"signInMethod":"phone"} if email is None else {}))) + ";"
+            body = "window.account=" + json.dumps(dict(name=name, email=email, passwordManagement="local" if legacy_password and not unified else "sign-in-provider", referenceCatalog=bool(unified), **({"storageKey":"phone-"+uid,"signInMethod":"phone"} if email is None else {}))) + ";"
             h._send(200, body.encode(), "text/javascript; charset=utf-8")
             return False
         if h.command == "POST" and not self.allow(uid, 100):

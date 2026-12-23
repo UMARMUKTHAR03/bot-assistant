@@ -38,6 +38,26 @@ const oxygenGlyphs = Object.freeze({
     plugin:'<path d="M8 8V4m8 4V4M5 8h14m-1 0v3a6 6 0 0 1-12 0V8m6 9v4"/>',
     skill:'<path d="M12 3c.7 4.8 3 7.1 8 9-5 1.9-7.3 4.2-8 9-.7-4.8-3-7.1-8-9 5-1.9 7.3-4.2 8-9Z"/>',
 });
+// Original Oxygen category artwork (not a publisher's logo). Only immutable,
+ // locally bundled names can enter the image URL; no per-listing remote fetch.
+const oxygenCategoryIcons = new Set(["featured","new-and-noteworthy","small-business","real-estate","productivity","creativity","developer-tools","sales-curated","marketing","legal","accounting","business-and-operations","data-and-analytics","communication","education-and-research","scientific-research","security","finance","healthcare","travel","other"]);
+window.oxygenCategoryMark = function(id, category) {
+    const mark = document.createElement("span");
+    mark.className = "provider-mark provider-mark-category";
+    mark.setAttribute("aria-hidden","true");
+    mark.dataset.provider = id || "generic";
+    mark.dataset.mark = "original-category";
+    const img=document.createElement("img");
+    img.alt="";
+    img.src="./assets/plugin-category-icons/"+(oxygenCategoryIcons.has(category)?category:"other")+".png";
+    mark.append(img);
+    img.addEventListener("error",()=>{
+        mark.textContent="i";
+        mark.dataset.mark="category-image-unavailable";
+    },{once:true});
+    return mark;
+};
+const oxygenToolCategories = Object.freeze({github:"developer-tools",folder:"productivity",mail:"communication",inbox:"communication",calendar:"productivity",globe:"education-and-research",panel:"developer-tools",clock:"productivity",voice:"communication",plugin:"business-and-operations",skill:"education-and-research"});
 window.oxygenDirectoryMark = function(entry, placement) {
     const mark = document.createElement("span");
     mark.className = "provider-mark";
@@ -48,6 +68,13 @@ window.oxygenDirectoryMark = function(entry, placement) {
     function generic() {
         mark.classList.remove("provider-mark-official");
         mark.dataset.mark = "original";
+        if (placement === "guest-catalog") {
+            const fallback=window.oxygenCategoryMark(entry?.id,oxygenToolCategories[entry?.icon] || "other");
+            mark.classList.add("provider-mark-category");
+            mark.dataset.mark=fallback.dataset.mark;
+            mark.replaceChildren(...fallback.childNodes);
+            return;
+        }
         const path = oxygenGlyphs[entry?.icon === "github" ? "info" : entry?.icon] || oxygenGlyphs.info;
         mark.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + path + '</svg>';
     }

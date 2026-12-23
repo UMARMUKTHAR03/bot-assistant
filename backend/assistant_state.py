@@ -2,7 +2,7 @@
 
 import json
 import sqlite3
-from backend import storage
+from backend import storage, projects, file_privacy, file_trash, space_drafts, space_pages
 from bisect import bisect_right
 from contextlib import closing
 from datetime import datetime, timezone
@@ -112,8 +112,13 @@ class AssistantState:
                     locked INTEGER NOT NULL DEFAULT 0,
                     archived INTEGER NOT NULL DEFAULT 0,
                     space TEXT NOT NULL DEFAULT 'General',
+                    study INTEGER NOT NULL DEFAULT 0,
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS space_recent (
+                    source TEXT NOT NULL, id TEXT NOT NULL, opened TEXT NOT NULL,
+                    PRIMARY KEY(source,id)
                 );
                 CREATE TABLE IF NOT EXISTS assistant_config (
                     key TEXT PRIMARY KEY,
@@ -128,6 +133,13 @@ class AssistantState:
                 connection.execute("ALTER TABLE conversations ADD COLUMN archived INTEGER NOT NULL DEFAULT 0")
             if "space" not in conv_cols:
                 connection.execute("ALTER TABLE conversations ADD COLUMN space TEXT NOT NULL DEFAULT 'General'")
+            if "study" not in conv_cols:
+                connection.execute("ALTER TABLE conversations ADD COLUMN study INTEGER NOT NULL DEFAULT 0")
+            projects.initialize(connection)
+            file_privacy.initialize(connection)
+            space_drafts.initialize(connection)
+            space_pages.initialize(connection)
+            file_trash.initialize(connection)
             columns = {row[1] for row in connection.execute("PRAGMA table_info(call_ends)")}
             if "interrupted" not in columns:
                 connection.execute("ALTER TABLE call_ends ADD COLUMN interrupted TEXT")
@@ -273,6 +285,15 @@ class AssistantState:
         for key in ("personality", "communication", "replyLanguage"):
             if prefs.get(key) and prefs[key] not in ("Default", "Auto detect"):
                 instructions.append(f"{key}: {str(prefs[key])[:80]}")
+        styles = {"warmth": ("Keep tone more neutral.", "Use a warmer, more considerate tone."),
+                  "enthusiasm": ("Keep enthusiasm understated.", "Express more enthusiasm when appropriate."),
+                  "structure": ("Prefer fewer headings and lists when practical.", "Use headings and lists when helpful."),
+                  "emojis": ("Prefer fewer emojis.", "Use more emojis when appropriate.")}
+        for key, (less, more) in styles.items():
+            if prefs.get(key) == "Less":
+                instructions.append(less)
+            elif prefs.get(key) == "More":
+                instructions.append(more)
         for skill in prefs.get("skills", []):
             if skill.get("enabled") is True:
                 instructions.append(skill["instructions"])
@@ -293,6 +314,19 @@ class AssistantState:
         if not isinstance(payload, dict):
             raise ValueError("Invalid configuration payload.")
         with self.lock, closing(storage.connect(self.database)) as connection, connection:
+            if "ui_prefs_patch" in payload:
+                delta = payload["ui_prefs_patch"]
+                if not isinstance(delta, dict) or "ui_prefs" in payload:
+                    raise ValueError("Choose a valid preference update.")
+                # Merge independent preference edits atomically so a second device cannot
+                # overwrite a newly chosen privacy setting with an old full snapshot.
+                connection.execute("BEGIN IMMEDIATE")
+                saved = connection.execute("SELECT value FROM assistant_config WHERE key='ui_prefs'").fetchone()
+                current = json.loads(saved[0] if saved else "{}")
+                if not isinstance(current, dict):
+                    raise ValueError("Invalid saved preferences.")
+                payload = {k:v for k,v in payload.items() if k != "ui_prefs_patch"}
+                payload["ui_prefs"] = json.dumps({**current, **delta}, ensure_ascii=False)
             for key, raw in payload.items():
                 if key not in CONFIG_KEYS:
                     continue
@@ -305,6 +339,22 @@ class AssistantState:
                     prefs = json.loads(val)
                     if not isinstance(prefs, dict) or not isinstance(prefs.get("skills", []), list):
                         raise ValueError("Invalid user preferences.")
+                    if "temporaryPersonalized" in prefs and type(prefs["temporaryPersonalized"]) is not bool:
+                        raise ValueError("Invalid Temporary chat personalization preference.")
+                    if "customInstructionsEnabled" in prefs and type(prefs["customInstructionsEnabled"]) is not bool:
+                        raise ValueError("Invalid custom instructions preference.")
+                    for style_key in ("warmth", "enthusiasm", "structure", "emojis"):
+                        if style_key in prefs and prefs[style_key] not in ("Default", "Less", "More"):
+                            raise ValueError(f"Invalid {style_key} preference.")
+                    for nav_key in ("compactMobileTabs", "hideProjectRecents"):
+                        if nav_key in prefs and type(prefs[nav_key]) is not bool:
+                            raise ValueError(f"Choose on or off for {nav_key}.")
+                    tabs = prefs.get("mobileTabs")
+                    mobile_tools = {"Space", "Projects", "Images", "Scheduled", "Codex", "Plugins", "Sites",
+                                    "Memory", "Slides", "Sheets", "Voice", "Search", "Skydive", "Diagnostics", "Model & API", "Install"}
+                    if tabs is not None and (not isinstance(tabs,list) or len(tabs)>2 or
+                            any(not isinstance(t,str) or t not in mobile_tools for t in tabs) or len(set(tabs))!=len(tabs)):
+                        raise ValueError("Choose up to two valid mobile favorites.")
                     for skill in prefs.get("skills", []):
                         if not isinstance(skill, dict) or not isinstance(skill.get("instructions"), str):
                             raise ValueError("Invalid skill instructions.")
@@ -328,26 +378,29 @@ class AssistantState:
     def list_conversations(self):
         with self.lock, closing(storage.connect(self.database)) as connection:
             rows = connection.execute(
-                """SELECT id, title, mode, pinned, locked, archived, space, created_at, updated_at
+                """SELECT id, title, mode, pinned, locked, archived, space, created_at, updated_at, study
                    FROM conversations ORDER BY CASE WHEN id='dot' THEN 0 ELSE 1 END, pinned DESC, updated_at DESC"""
             ).fetchall()
             return [
                 {
                     "id": cid, "title": title, "mode": mode, "pinned": bool(pinned),
                     "locked": bool(locked), "archived": bool(archived), "space": space,
-                    "createdAt": created, "updatedAt": updated,
+                    "createdAt": created, "updatedAt": updated, "studyMode": bool(study),
                 }
-                for cid, title, mode, pinned, locked, archived, space, created, updated in rows
+                for cid, title, mode, pinned, locked, archived, space, created, updated, study in rows
             ]
 
-    def create_conversation(self, title="New chat", mode="chat", space="General"):
+    def create_conversation(self, title="New chat", mode="chat", space="General", project_id=None):
         from uuid import uuid4
         cid = str(uuid4())
         clean_title = " ".join(str(title or "New chat").split())[:80] or "New chat"
         clean_mode = "dot" if mode == "dot" else "chat"
-        clean_space = " ".join(str(space or "General").split())[:40] or "General"
+        clean_space = projects.project_name(space or "General", general=True)
         now = datetime.now(timezone.utc).isoformat()
         with self.lock, closing(storage.connect(self.database)) as connection, connection:
+            connection.execute("BEGIN IMMEDIATE")
+            clean_space = (projects.require(connection, clean_space, project_id) if project_id is not None
+                           else projects.ensure(connection, clean_space))
             connection.execute(
                 """INSERT INTO conversations (id, title, mode, pinned, locked, archived, space, created_at, updated_at)
                    VALUES (?, ?, ?, 0, 0, 0, ?, ?, ?)""",
@@ -358,12 +411,24 @@ class AssistantState:
             "locked": False, "archived": False, "space": clean_space, "createdAt": now, "updatedAt": now,
         }
 
-    def update_conversation_meta(self, thread_id, *, pinned=None, locked=None, archived=None, space=None):
+    def set_study(self, thread_id, enabled):
+        if type(enabled) is not bool:
+            raise ValueError("Choose Study on or off.")
+        with self.lock, closing(storage.connect(self.database)) as db, db:
+            changed = db.execute("""UPDATE conversations SET study=? WHERE id=? AND mode='chat'
+                                    AND space='General' AND locked=0 AND archived=0""",
+                                 (int(enabled), str(thread_id)))
+            if changed.rowcount != 1:
+                raise ValueError("Study is available in an unlocked ordinary chat.")
+        return self.list_conversations()
+
+    def update_conversation_meta(self, thread_id, *, pinned=None, locked=None, archived=None, space=None, project_id=None):
         tid = str(thread_id)
         if tid == "dot":
             raise ValueError("Pinned primary workspace cannot be locked or archived.")
         now = datetime.now(timezone.utc).isoformat()
         with self.lock, closing(storage.connect(self.database)) as connection, connection:
+            connection.execute("BEGIN IMMEDIATE")
             if not connection.execute("SELECT 1 FROM conversations WHERE id = ?", (tid,)).fetchone():
                 raise ValueError("Conversation not found.")
             if pinned is not None:
@@ -373,8 +438,10 @@ class AssistantState:
             if archived is not None:
                 connection.execute("UPDATE conversations SET archived = ?, updated_at = ? WHERE id = ?", (int(bool(archived)), now, tid))
             if space is not None:
-                clean = " ".join(str(space or "General").split())[:40] or "General"
-                connection.execute("UPDATE conversations SET space = ?, updated_at = ? WHERE id = ?", (clean, now, tid))
+                clean = projects.project_name(space or "General", general=True)
+                clean = (projects.require(connection, clean, project_id) if project_id is not None
+                         else projects.ensure(connection, clean))
+                connection.execute("UPDATE conversations SET space = ?, updated_at = ?, study = CASE WHEN ? = 'General' THEN study ELSE 0 END WHERE id = ?", (clean, now, clean, tid))
         return self.list_conversations()
 
     def is_locked(self, thread_id):
@@ -395,19 +462,30 @@ class AssistantState:
                 raise ValueError("Conversation not found.")
         return self.list_conversations()
 
-    def delete_conversation(self, thread_id):
-        tid = str(thread_id)
+    def delete_conversation(self, thread_id, *, trash_origin_files=False):
+        if not isinstance(thread_id, str) or not thread_id or len(thread_id) > 64:
+            raise ValueError("Conversation not found.")
+        if type(trash_origin_files) is not bool:
+            raise ValueError("Choose whether to move eligible files to Trash.")
+        tid = thread_id
         if tid == "dot":
             raise ValueError("The pinned Slash conversation cannot be deleted directly; clear messages via Delete action.")
         with self.lock, closing(storage.connect(self.database)) as connection, connection:
+            connection.execute("BEGIN IMMEDIATE")
             row = connection.execute("SELECT locked FROM conversations WHERE id = ?", (tid,)).fetchone()
-            if row and row[0]:
+            if row is None:
+                raise ValueError("Conversation not found.")
+            if row[0]:
                 raise ValueError("This conversation is locked. Unlock it before deleting.")
+            if trash_origin_files:
+                file_trash.move_exclusive_chat_origins(connection, tid)
             has_messages = connection.execute(
                 "SELECT 1 FROM sqlite_master WHERE type='table' AND name='messages'"
             ).fetchone()
             if has_messages:
                 connection.execute("DELETE FROM messages WHERE thread_id = ?", (tid,))
+            if connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='message_versions'").fetchone():
+                connection.execute("DELETE FROM message_versions WHERE thread_id = ?", (tid,))
             connection.execute("DELETE FROM call_ends WHERE thread_id = ?", (tid,))
             connection.execute("DELETE FROM conversations WHERE id = ?", (tid,))
         return self.list_conversations()
@@ -580,7 +658,7 @@ class AssistantState:
             connection.execute("DELETE FROM conversations WHERE id != 'dot'")
             connection.execute("UPDATE conversations SET title = ? WHERE id = 'dot'", (DEFAULT_NAME,))
             for extra_table in ("attachment_blobs", "generated_files", "message_versions",
-                                "space_meta", "space_folders", "scheduled_tasks"):
+                                "space_page_links", "space_meta", "space_folders", "space_recent", "space_trash", "space_draft_versions", "space_draft_notes", "scheduled_tasks", "chat_project_files", "chat_file_origins", "chat_projects"):
                 if connection.execute(
                     "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (extra_table,)
                 ).fetchone():

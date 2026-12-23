@@ -6,25 +6,84 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 
+# Search stays within the account database. Both sqlite3 and the direct remote
+# libSQL adapter support this SQL; the latter cannot register Python functions.
+_THREAD_PAGE = 32
+_MESSAGE_PAGE = 16
+_SEARCH_LIMIT = 50
+
+
+def _excerpt(text, term):
+    """Match casefolded text but return the original spelling and offsets."""
+    start = text.casefold().find(term)
+    if start < 0:
+        return None
+    if not text.isascii():
+        # A source character may expand (ß → ss, ﬃ → ffi). Folded offsets
+        # are not indices in the original text; avoid a second full index map.
+        folded = 0
+        for index, char in enumerate(text):
+            folded += len(char.casefold())
+            if folded > start:
+                start = index
+                break
+    start = max(0, start - 32)
+    return text[start:start + 112]
+
+
 def search(state, query):
-    """Return one matching excerpt per unlocked thread, including archived chats."""
+    """Newest unlocked threads, including archived; exclude calls and other accounts."""
     if not isinstance(query, str) or not 1 <= len(query.strip()) <= 160:
         raise ValueError("Enter up to 160 characters.")
     term = query.strip().casefold()
+    results = []
     with state.lock, closing(storage.connect(state.database)) as db:
-        db.create_function("fold", 1, lambda s: s.casefold())
-        rows = db.execute("""
-            SELECT c.id, c.title, c.archived,
-                   (SELECT substr(m.content, max(1, instr(fold(m.content), ?)-32), 112)
-                    FROM messages m WHERE m.thread_id=c.id AND m.voice_session IS NULL
-                    AND instr(fold(m.content), ?) > 0 ORDER BY m.id DESC LIMIT 1) AS excerpt
-            FROM conversations c WHERE c.locked=0
-            AND (instr(fold(c.title), ?) > 0 OR excerpt IS NOT NULL)
-            ORDER BY c.updated_at DESC LIMIT 50
-        """, (term, term, term))
-        return [dict(id=cid, title=title, archived=bool(archived), excerpt=text)
-                for cid, title, archived, text in rows]
-
+        after = None
+        while True:
+            where = " AND (updated_at, id) < (?, ?)" if after else ""
+            threads = db.execute(
+                "SELECT id, title, archived, updated_at FROM conversations WHERE locked=0" +
+                where + " ORDER BY updated_at DESC, id DESC LIMIT ?",
+                (*after, _THREAD_PAGE) if after else (_THREAD_PAGE,),
+            ).fetchall()
+            if not threads:
+                return results
+            ids = {row[0] for row in threads}
+            excerpts = {}
+            before_id = None
+            while ids:
+                placeholders = ",".join("?" for _ in ids)
+                # Stock SQLite lower handles ASCII only: never discard a non-ASCII
+                # candidate based solely on it. No DB-wide transfer or persistent
+                # copy of transcript text; only bounded pages for unlocked threads.
+                parts = ["thread_id IN (" + placeholders + ")", "voice_session IS NULL",
+                         "(instr(lower(content), ?) > 0 OR length(CAST(content AS BLOB)) != length(content))"]
+                params = [*ids, term]
+                if before_id is not None:
+                    parts.append("id < ?")
+                    params.append(before_id)
+                page = db.execute(
+                    "SELECT id, thread_id, content FROM messages WHERE " +
+                    " AND ".join(parts) + " ORDER BY id DESC LIMIT ?", (*params, _MESSAGE_PAGE),
+                ).fetchall()
+                for mid, cid, body in page:
+                    if cid in ids:
+                        snippet = _excerpt(body, term)
+                        if snippet is not None:
+                            excerpts[cid] = snippet
+                            ids.remove(cid)
+                if len(page) < _MESSAGE_PAGE:
+                    break
+                before_id = page[-1][0]
+            for cid, title, archived, updated_at in threads:
+                if cid in excerpts or term in title.casefold():
+                    results.append(dict(id=cid, title=title, archived=bool(archived),
+                                        excerpt=excerpts.get(cid)))
+                    if len(results) == _SEARCH_LIMIT:
+                        return results
+            if len(threads) < _THREAD_PAGE:
+                return results
+            after = (threads[-1][3], threads[-1][0])
 
 def save_temporary(state, messages):
     """Explicitly promote a text transcript to ordinary history in one transaction."""
@@ -46,6 +105,35 @@ def save_temporary(state, messages):
         db.execute("""INSERT INTO conversations (id,title,mode,space,pinned,locked,archived,created_at,updated_at)
                       VALUES (?,?,'chat','General',0,0,0,?,?)""", (cid, title, now, now))
         db.executemany("INSERT INTO messages (thread_id,role,content,created_at) VALUES (?,?,?,?)", rows)
+    return cid
+
+
+def branch_at_reply(state, thread, reply_id):
+    """Snapshot this owner's active text turns through a saved assistant reply."""
+    if not isinstance(thread, str) or len(thread) != 36 or type(reply_id) is not int or not 0 < reply_id < 2**63:
+        raise ValueError("Choose a saved reply in an ordinary chat.")
+    now = datetime.now(timezone.utc).isoformat()
+    cid = str(uuid4())
+    with state.lock, closing(storage.connect(state.database)) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        source = db.execute("""SELECT c.title,c.space FROM conversations c JOIN messages m
+            ON m.thread_id=c.id WHERE c.id=? AND c.mode='chat' AND c.locked=0
+            AND m.id=? AND m.role='assistant' AND m.voice_session IS NULL""", (thread,reply_id)).fetchone()
+        if source is None:
+            raise ValueError("This reply cannot be branched. Open an unlocked chat and choose a saved reply.")
+        count, size = db.execute("""SELECT count(*),coalesce(sum(length(CAST(content AS BLOB)) +
+            length(CAST(attachments AS BLOB)) + length(CAST(sources AS BLOB)) +
+            length(CAST(files AS BLOB))),0) FROM messages
+            WHERE thread_id=? AND voice_session IS NULL AND id<=?""", (thread,reply_id)).fetchone()
+        if count > 400 or size > 1_048_576:
+            raise ValueError("This branch is too large. Choose an earlier reply or start a new chat.")
+        db.execute("""INSERT INTO conversations(id,title,mode,space,pinned,locked,archived,created_at,updated_at)
+            VALUES (?,?,'chat',?,0,0,0,?,?)""",(cid, ("Branch: " + source[0])[:80], source[1], now, now))
+        # Reuse same-owner file references; never copy raw blobs, request IDs,
+        # reactions, prior versions, call events or temporary conversations.
+        db.execute("""INSERT INTO messages(thread_id,role,content,attachments,sources,files,created_at)
+            SELECT ?,role,content,attachments,sources,files,created_at FROM messages
+            WHERE thread_id=? AND voice_session IS NULL AND id<=? ORDER BY id""", (cid,thread,reply_id))
     return cid
 
 

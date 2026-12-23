@@ -42,7 +42,13 @@ This **signed-in workspace** screenshot comes from [local QA with a disposable a
 | Sign-in and workspace handoff | The hosted flow supports verified email and configured Google sign-in; phone-to-laptop QR approval is a separate flow. Provider, email-action return and mobile handoff require deployment-specific checks. Production Apple and SMS sign-in are not claimed. |
 | Local chat, files and personal keys | Local accounts are separate from hosted accounts. Personal chat keys are held in the local server's memory per login, not committed to Git or saved in a chat. Logout/restart clears the connection. Web research and cloud speech are distinct opt-ins. |
 | Local image output | Offline text posters are built in. An optional, default-off native SD 1.5 worker can load separately licensed, locally staged weights. Test fixtures cover routing, output validation and cancellation; **real image inference on physical hardware is not verified**. Image understanding is a separate capability. |
-| Plugin directory | Listings, artwork and sign-in prompts are not proof of an installed connector or authorization to use it. Only reviewed artwork is included; see [connector scope](docs/CONNECTORS.md). |
+| Plugin directory | Listings, artwork and sign-in prompts are not proof of an installed connector or authorization to use it. Unconnected entries are informational; availability is explicit; publisher artwork is reviewed and other illustrations are Oxygen category artwork; see [connector scope](docs/CONNECTORS.md). |
+| Signed-in conversations | Separate threads, rename/pin/archive/restore/delete, private branches and message versions, Temporary Chat and Study, one-shot Plan first, code-reader search/copy/text download and actual source lists. Local fixture verification is not a claim of a specific model subscription. |
+| Workspace files and pages | Owner-scoped projects and files, search, private JSON/HTML text export, recoverable Trash, source-backed same-file editing, bounded version history, exact-revision passage notes and private child pages. Uploaded binaries use Edit copy; no public publishing or team coediting is implied. |
+| Assistant tools | Configured speech and call transcript/recap, scheduled tasks/activity, browser read-only policies and explicitly selected screen/camera frames, device capability diagnostics. No native system-wide automation, paid Live Video or mailbox service claimed. |
+
+
+See [verification](#verification) for the test workflow. Local browser tests use disposable Oxygen accounts and responsive viewports; they do not establish physical-device or live-provider availability. Oxygen is an independent project. Do not enter credentials if your browser reports a safety warning.
 
 ## Architecture
 

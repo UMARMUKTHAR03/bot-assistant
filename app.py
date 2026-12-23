@@ -23,7 +23,7 @@ from time import perf_counter
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 from uuid import uuid4
 
-from backend import conversations, providers, screen_guide
+from backend import conversations, content_search, projects, file_privacy, file_trash, providers, screen_guide
 from backend.local_images import visitor_workspace
 from backend.assistant_state import AssistantState, AssistantUnavailable, call_uuid, record_activity
 from backend.attachments import (
@@ -58,17 +58,37 @@ MAX_MESSAGE_LENGTH = 20_000
 MAX_REQUEST_BYTES = 256 * 1024
 MAX_ATTACHMENT_BYTES = MAX_TOTAL_ATTACHMENT_BYTES
 logger = logging.getLogger(__name__)
+STUDY_GUIDANCE = (
+    "Study mode is on for this chat. Tutor the learner using what they have said here. "
+    "If their level or goal is unclear, ask one focused question. Give a manageable hint or "
+    "worked step, then let them try. On a follow-up, give specific feedback before moving on. "
+    "Use their preferred language and available course material; distinguish an example from "
+    "an established fact. If they ask for a direct explanation, give it. Do not claim to "
+    "check their work, read a file, browse, or take an action that you did not perform."
+)
+PLAN_GUIDANCE = (
+    "Plan-first mode: return a proposed, concise plan with ordered steps, assumptions, dependencies, "
+    "verification criteria and decisions that need the user's approval. Ask a focused question when "
+    "required information is missing. Do not execute, search the web, create files, send messages, "
+    "schedule tasks, change settings, or claim a step happened. The user can send a separate request "
+    "when ready to proceed."
+)
 STATIC_ROUTES = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/sw.js": ("js/sw.js", "text/javascript; charset=utf-8"),
     **{f"/icon-{size}.png": (f"icons/icon-{size}.png", "image/png") for size in (180,192,512)},
+    **{f"/plugin-category/{slug}.png": (f"icons/plugin-category-icons/{slug}.png", "image/png")
+       for slug in ("featured", "new-and-noteworthy", "small-business", "real-estate", "productivity",
+                    "creativity", "developer-tools", "sales-curated", "marketing", "legal", "accounting",
+                    "business-and-operations", "data-and-analytics", "communication", "education-and-research",
+                    "scientific-research", "security", "finance", "healthcare", "travel", "other")},
     "/favicon.ico": ("dot.svg", "image/svg+xml"),
     "/runner.html": ("runner.html", "text/html; charset=utf-8"),
 }
 # Keep public URLs stable. Only serve these bundled scripts and styles.
 for folder, assets in {
     "js": ("account", "chat", "mic", "mic-capture", "call", "profile", "memory",
-           "space", "browser", "shell", "login", "runner", "mobile", "providers", "platform", "vision", "skydive", "dot"),
+           "space", "browser", "shell", "login", "runner", "mobile", "providers", "platform", "vision", "skydive", "media-diagnostics", "dot", "study", "reply-tools"),
     "css": ("styles", "profile", "voice", "space", "browser", "shell", "login", "mobile", "platform", "skydive"),
 }.items():
     for asset in assets:
@@ -291,26 +311,30 @@ class Chat:
             messages.append(message)
         return messages
 
-    def save_blob(self, filename, raw):
+    def save_blob(self, filename, raw, *, from_chat=False):
         blob_id = str(uuid4())
         mime_type = mimetypes.guess_type(filename)[0] or "application/octet-stream"
         now = datetime.now(timezone.utc).isoformat()
         with self.state.lock, closing(storage.connect(self.database)) as connection, connection:
             try:storage.check_blob(connection,len(raw))
             except ValueError as exc:raise AttachmentError(str(exc)) from None
-            used = connection.execute("SELECT coalesce(sum(length(data)),0) FROM attachment_blobs").fetchone()[0]
+            used = storage.retained_file_bytes(connection,"uploaded")
             if used + len(raw) > MAX_BLOB_BYTES:
-                raise AttachmentError("Attachment storage is full. Delete a file in Space first.")
+                raise AttachmentError("Attachment storage is full. Permanently remove unneeded files from Trash.")
             connection.execute(
                 "INSERT INTO attachment_blobs (id, filename, mime_type, data, created_at) VALUES (?, ?, ?, ?, ?)",
                 (blob_id, filename, mime_type, raw, now),
             )
+            if from_chat: file_privacy.pending_upload(connection,blob_id)
+            else: file_privacy.standalone(connection,"uploaded",blob_id,"uploaded")
         return blob_id
 
     def get_generated_file(self, file_id, *, uploaded=False):
         file_id = call_uuid(file_id)
         with self.state.lock, closing(storage.connect(self.database)) as connection:
             table = "attachment_blobs" if uploaded else "generated_files"
+            if file_privacy.hidden(connection,"uploaded" if uploaded else "generated",file_id):
+                return None
             return connection.execute(
                 f"SELECT filename, mime_type, data FROM {table} WHERE id = ?",
                 (file_id,),
@@ -341,25 +365,47 @@ class Chat:
             )
             return reactions
 
-    def switch_message_version(self, message_id, version):
-        if type(message_id) is not int or message_id <= 0 or type(version) is not int or version <= 0:
+    @staticmethod
+    def _version_info(connection, message_id, version, expected_thread):
+        if any(type(value) is not int or not 0 < value < 2**63 for value in (message_id, version)):
             raise ValueError("Invalid message version request.")
-        with self.state.lock, closing(storage.connect(self.database)) as connection, connection:
-            user_row = connection.execute(
-                "SELECT thread_id FROM messages WHERE id = ? AND role = 'user' AND voice_session IS NULL",
-                (message_id,),
-            ).fetchone()
-            if user_row is None:
-                raise ValueError("Message not found.")
-            thread_id = user_row[0]
-            versions = connection.execute(
-                """SELECT user_content, assistant_content, sources, files, created_at
-                   FROM message_versions WHERE root_user_id = ? ORDER BY id ASC""",
-                (message_id,),
-            ).fetchall()
-            if not versions or version > len(versions):
+        row = connection.execute("""SELECT m.thread_id, m.active_version FROM messages m
+            JOIN conversations c ON c.id=m.thread_id WHERE m.id=? AND m.role='user'
+            AND m.voice_session IS NULL AND c.locked=0""", (message_id,)).fetchone()
+        if not row or (expected_thread is not None and row[0] != expected_thread):
+            raise ValueError("This message is not available in this conversation.")
+        thread_id, active = row
+        total = connection.execute("SELECT COUNT(*) FROM message_versions WHERE thread_id=? AND root_user_id=?",
+                                   (thread_id, message_id)).fetchone()[0]
+        if version > total:
+            raise ValueError("Requested version does not exist.")
+        return thread_id, active, total
+
+    def preview_message_version(self, thread_id, message_id, version):
+        if not isinstance(thread_id, str) or not 1 <= len(thread_id) <= 64:
+            raise ValueError("Choose a saved conversation.")
+        with self.state.lock, closing(storage.connect(self.database)) as db:
+            tid, active, total = self._version_info(db, message_id, version, thread_id)
+            item = db.execute("""SELECT substr(user_content,1,20000), substr(assistant_content,1,64000),
+                          length(assistant_content)>64000 FROM message_versions
+                          WHERE thread_id=? AND root_user_id=? ORDER BY id LIMIT 1 OFFSET ?""",
+                              (tid, message_id, version-1)).fetchone()
+            if not item:
                 raise ValueError("Requested version does not exist.")
-            u_text, a_text, src_json, files_json, ts = versions[version - 1]
+            # Scope: an edited prompt + its associated reply only. No hidden tail, files or metadata.
+            return dict(version=version, active=active, total=total, prompt=item[0],
+                        reply=item[1], clipped=bool(item[2]))
+
+    def switch_message_version(self, message_id, version, *, expected_thread=None, expected_active=None):
+        with self.state.lock, closing(storage.connect(self.database)) as connection, connection:
+            connection.execute("BEGIN IMMEDIATE")
+            thread_id, active, _ = self._version_info(connection,message_id,version,expected_thread)
+            if expected_active is not None and (type(expected_active) is not int or expected_active != active):
+                raise ValueError("The active version changed. Reopen the preview first.")
+            u_text, a_text, src_json, files_json, ts = connection.execute(
+                """SELECT user_content, assistant_content, sources, files, created_at FROM message_versions
+                   WHERE thread_id=? AND root_user_id=? ORDER BY id LIMIT 1 OFFSET ?""",
+                (thread_id,message_id,version-1)).fetchone()
             connection.execute(
                 "UPDATE messages SET content = ?, active_version = ? WHERE id = ?",
                 (u_text, version, message_id),
@@ -387,6 +433,7 @@ class Chat:
             blob_id = item.get("blobId")
             name = item.get("name", "")
             if blob_id and Path(name).suffix.lower() in suffixes:
+                if file_privacy.hidden(connection,"uploaded",blob_id): continue
                 row = connection.execute(
                     "SELECT filename, mime_type, data FROM attachment_blobs WHERE id = ?",
                     (blob_id,),
@@ -395,7 +442,7 @@ class Chat:
                     return row
         return None
 
-    def _store_generated_files(self, connection, items):
+    def _store_generated_files(self, connection, items, *, origin_thread=None, file_kind="created"):
         now = datetime.now(timezone.utc).isoformat()
         stored = []
         for filename, mime_type, data in items:
@@ -406,6 +453,8 @@ class Chat:
                    VALUES (?, ?, ?, ?, ?, ?)""",
                 (file_id, filename, mime_type, len(data), data, now),
             )
+            if origin_thread is not None: file_privacy.generated(connection,file_id,origin_thread)
+            else: file_privacy.standalone(connection,"generated",file_id,file_kind)
             stored.append({"id": file_id, "name": filename, "mime": mime_type, "size": len(data)})
         return stored
 
@@ -504,12 +553,17 @@ class Chat:
 
     def turn(self, content, attachments=(), *, voice=(None, None), progress=None, disconnected=None,
              request_id=None, generation=None, timing=None, reuse_attachments_from=None,
-             edit_message_id=None, thread_id="dot", resolved_thread=None, temporary_context=None, personalized=False, personal=None, visual_frame=None):
+             edit_message_id=None, thread_id="dot", resolved_thread=None, temporary_context=None, personalized=False, personal=None, visual_frame=None, draft_project="General", draft_project_id=None, study_mode=None, plan_only=False):
         attachments = list(attachments)
         is_draft = (thread_id == "__draft__")
+        if is_draft:
+            try: draft_project = projects.project_name(draft_project or "General", general=True)
+            except ValueError as exc: raise AssistantUnavailable(str(exc)) from exc
         thread_id = "dot" if not thread_id else str(thread_id)[:64]
         generation = self.state.ensure_available(generation)
         voice_session = voice[0]
+        if plan_only and (voice_session or thread_id in ("dot", "__temp__") or visual_frame or edit_message_id):
+            raise AssistantUnavailable("Plan first is available for a new typed request in a saved or draft chat.")
         received_at = datetime.now(timezone.utc).isoformat() if voice_session else None
         cfg = self.state.get_config()
 
@@ -530,9 +584,9 @@ class Chat:
                 raise VoiceTurnCancelled
 
         reminder = voice_session and re.match(r"^(?:hey (?:dot|oxygen)[, ]+)?(?:please )?remind me\b", content, re.I)
-        topic = None if reminder or visual_frame or (voice_session is None and detect_file_action(content)) else topic_for(content)
+        topic = None if plan_only or reminder or visual_frame or (voice_session is None and detect_file_action(content)) else topic_for(content)
         # Personal web tools have their own, explicit per-session consent.
-        personal_search = bool(personal and personal.search != "off" and
+        personal_search = bool(not plan_only and personal and personal.search != "off" and
                                (topic or personal.search == "always"))
         if personal_search:
             topic = None
@@ -551,6 +605,9 @@ class Chat:
             with self.state.lock, closing(storage.connect(self.database)) as connection:
                 self.state.check_generation(generation)
                 check_voice(connection)
+                if is_draft:
+                    try: draft_project = projects.require(connection, draft_project, draft_project_id)
+                    except ValueError as exc: raise AssistantUnavailable(str(exc)) from exc
                 if not attachments and reuse_attachments_from is not None:
                     source_row = connection.execute(
                         "SELECT attachments FROM messages WHERE id = ? AND role = 'user' AND voice_session IS NULL",
@@ -558,6 +615,10 @@ class Chat:
                     ).fetchone()
                     if source_row is not None:
                         attachments = json.loads(source_row[0])
+                if any(f.get("blobId") and (file_privacy.hidden(connection,"uploaded",f["blobId"]) or
+                           not connection.execute("SELECT 1 FROM attachment_blobs WHERE id=?",(f["blobId"],)).fetchone())
+                       for f in attachments):
+                    raise AssistantUnavailable("File unavailable. Restore it from Trash, unlock the original chat, or attach it again.")
                 user = {"role": "user", "content": content}
                 if attachments:
                     user["attachments"] = attachments
@@ -574,6 +635,24 @@ class Chat:
                         return self._messages(connection, thread_id=thread_id)
                 _, _, instructions, _, context_after, _ = self.state.snapshot(connection)
                 prefs = json.loads(cfg.get("ui_prefs") or "{}")
+                if prefs.get("customInstructionsEnabled") is False:
+                    instructions = ""
+                project_context = projects.instruction_context(connection, thread_id, draft_project=draft_project)
+                if project_context[1]:
+                    # Explicit project guidance overrides global custom instructions.
+                    instructions = "Project instructions (only for this conversation’s current project):\n" + project_context[1]
+                if voice_session is not None:
+                    studying = False  # Live calls use their separate permission and turn flow.
+                elif thread_id in ("__draft__", "__temp__"):
+                    studying = study_mode is True
+                    if studying and (project_context[0] or (is_draft and draft_project != "General")):
+                        raise AssistantUnavailable("Study is available in ordinary and Temporary chats, not projects.")
+                else:
+                    mode_row = connection.execute("""SELECT study FROM conversations WHERE id=? AND mode='chat'
+                                                  AND space='General' AND locked=0 AND archived=0""", (thread_id,)).fetchone()
+                    studying = bool(mode_row and mode_row[0])
+                    if study_mode is not None and study_mode != studying:
+                        raise AssistantUnavailable("Study setting changed. Reopen this chat and retry.")
                 guidance = AssistantState.preference_prompt(cfg)
                 if guidance:
                     instructions = (instructions + "\n" + guidance).strip()
@@ -593,9 +672,23 @@ class Chat:
                         instructions, memory = "", []
                 else:
                     memory = self.state.relevant_memories(connection, content) if prefs.get("memory", True) else []
+                if plan_only:
+                    if studying:
+                        raise AssistantUnavailable("Turn off Study before choosing Plan first.")
+                    if not is_draft and not connection.execute("SELECT 1 FROM conversations WHERE id=? AND mode='chat' AND locked=0 AND archived=0", (thread_id,)).fetchone():
+                        raise AssistantUnavailable("Choose an active chat for Plan first.")
+                    instructions = (instructions + "\n" + PLAN_GUIDANCE).strip()
+                    topic = None
+                    personal_search = False
+                if studying:
+                    # Apply after stripping personal instructions in unpersonalized Temporary Chat.
+                    instructions = (instructions + "\n" + STUDY_GUIDANCE).strip()
+                    # Study mode uses the selected conversational model, not implicit file/online actions.
+                    topic = None
+                    personal_search = False
                 research_enabled = self.state.online_research(connection) and not personal
             try:
-                browser_source = self.browser.evidence(content) if voice_session is None and thread_id != "__temp__" else None
+                browser_source = self.browser.evidence(content) if not (studying or plan_only) and voice_session is None and thread_id != "__temp__" else None
             except (ValueError, OSError) as exc:
                 raise AssistantUnavailable(str(exc)) from exc
             if browser_source:
@@ -607,7 +700,7 @@ class Chat:
             sources = [
                 {key: value for key, value in article.items() if key != "detail"} for article in articles
             ]
-            file_action = detect_file_action(content) if voice_session is None and not browser_source else None
+            file_action = detect_file_action(content) if not (studying or plan_only) and voice_session is None and not browser_source else None
             adapter = self.adapter
             if personal:
                 adapter = providers.PersonalAdapter(personal, self.database, sources,
@@ -654,6 +747,8 @@ class Chat:
                           if personal else research_unavailable(content, enabled=research_enabled))
             else:
                 options = {}
+                if (studying or plan_only) and isinstance(adapter, HybridRouterAdapter):
+                    options["guided_study"] = True
                 if memory:
                     options["memory"] = memory
                 if articles:
@@ -668,6 +763,8 @@ class Chat:
                 finally:
                     if timing is not None:
                         timing["model"] = (perf_counter() - model_started) * 1000
+            if plan_only:
+                answer = "**Plan only — no scheduled task, search, browser or file-generation action was run.**\n\n" + answer
             with self.state.lock, closing(storage.connect(self.database)) as connection, connection:
                 self.state.check_generation(generation)
                 check_voice(connection)
@@ -679,18 +776,27 @@ class Chat:
                         {**user, "requestId": request_id, "createdAt": now_ts},
                         {"role": "assistant", "content": answer, "sources": sources, "files": [], "createdAt": now_ts},
                     ]
+                connection.execute("BEGIN IMMEDIATE")
+                if is_draft:
+                    try: draft_project = projects.require(connection, draft_project, draft_project_id)
+                    except ValueError as exc: raise AssistantUnavailable(str(exc)) from exc
+                # Prevent an in-flight reply generated under one project's private
+                # instructions from being stored under a different project.
+                if project_context != projects.instruction_context(connection, thread_id, draft_project=draft_project):
+                    raise AssistantUnavailable("Project or project instructions changed. Retry the message.")
                 if is_draft:
                     new_id = str(uuid4())
                     title = " ".join(content.split())[:44] or "New chat"
                     connection.execute(
-                        """INSERT INTO conversations (id, title, mode, space, pinned, locked, archived, created_at, updated_at)
-                           VALUES (?, ?, 'chat', 'General', 0, 0, 0, ?, ?)""",
-                        (new_id, title, now_ts, now_ts),
+                        """INSERT INTO conversations (id, title, mode, space, pinned, locked, archived, created_at, updated_at, study)
+                           VALUES (?, ?, 'chat', ?, 0, 0, 0, ?, ?, ?)""",
+                        (new_id, title, draft_project, now_ts, now_ts, int(studying)),
                     )
                     thread_id = new_id
                 if isinstance(resolved_thread, dict):
                     resolved_thread["id"] = thread_id
-                stored_files = self._store_generated_files(connection, generated_blobs) if generated_blobs else []
+                file_privacy.bind_uploads(connection,attachments,thread_id)
+                stored_files = self._store_generated_files(connection, generated_blobs, origin_thread=thread_id) if generated_blobs else []
                 if edit_message_id is not None and voice_session is None:
                     existing_user = connection.execute(
                         "SELECT content, created_at FROM messages WHERE id = ? AND thread_id = ? AND role = 'user' AND voice_session IS NULL",
@@ -704,7 +810,7 @@ class Chat:
                     ).fetchone()
                     if existing_user is not None and paired_asst is not None:
                         existing_versions = connection.execute(
-                            "SELECT COUNT(*) FROM message_versions WHERE root_user_id = ?", (edit_message_id,)
+                            "SELECT COUNT(*) FROM message_versions WHERE thread_id = ? AND root_user_id = ?", (thread_id, edit_message_id)
                         ).fetchone()[0]
                         if existing_versions == 0:
                             connection.execute(
@@ -726,7 +832,7 @@ class Chat:
                             ),
                         )
                         next_v = connection.execute(
-                            "SELECT COUNT(*) FROM message_versions WHERE root_user_id = ?", (edit_message_id,)
+                            "SELECT COUNT(*) FROM message_versions WHERE thread_id = ? AND root_user_id = ?", (thread_id, edit_message_id)
                         ).fetchone()[0]
                         connection.execute(
                             "UPDATE messages SET content = ?, attachments = ?, created_at = ?, active_version = ? WHERE id = ?",
@@ -749,7 +855,7 @@ class Chat:
                         ),
                     )
                 self.state.touch_conversation(connection, thread_id, fallback_title=content)
-                if prefs.get("memory", True) and cfg.get("auto_memory", "1") == "1":
+                if not plan_only and prefs.get("memory", True) and cfg.get("auto_memory", "1") == "1":
                     existing = self.state._memories(connection)
                     if candidate := detect_auto_memory(content, existing):
                         now = datetime.now(timezone.utc).isoformat()
@@ -769,16 +875,20 @@ class Chat:
             blob_rows = connection.execute(
                 "SELECT id, filename, mime_type, LENGTH(data), created_at FROM attachment_blobs ORDER BY created_at DESC"
             ).fetchall()
+            hidden = file_privacy.hidden_files(connection)
+            kinds = file_privacy.file_kinds(connection)
         files = []
         for fid, name, mime, size_b, created in gen_rows:
+            if ("generated",fid) in hidden: continue
             files.append({
                 "id": fid, "name": name, "mime": mime, "size": size_b,
-                "createdAt": created, "source": "generated", "url": f"/api/files/{fid}",
+                "createdAt": created, "source": "generated", "fileKind":kinds.get(("generated",fid),"unknown"), "url": f"/api/files/{fid}",
             })
         for bid, name, mime, size_b, created in blob_rows:
+            if ("uploaded",bid) in hidden: continue
             files.append({
                 "id": bid, "name": name, "mime": mime, "size": size_b,
-                "createdAt": created, "source": "uploaded", "url": f"/api/blobs/{bid}",
+                "createdAt": created, "source": "uploaded", "fileKind":kinds.get(("uploaded",bid),"unknown"), "url": f"/api/blobs/{bid}",
             })
         files.sort(key=lambda item: item.get("createdAt") or "", reverse=True)
         return files
@@ -786,10 +896,8 @@ class Chat:
     def delete_space_file(self, file_id, source="generated"):
         file_id = call_uuid(file_id)
         with self.state.lock, closing(storage.connect(self.database)) as connection, connection:
-            table = "attachment_blobs" if source == "uploaded" else "generated_files"
-            cur = connection.execute(f"DELETE FROM {table} WHERE id = ?", (file_id,))
-            if cur.rowcount == 0:
-                raise ValueError("File not found.")
+            connection.execute("BEGIN IMMEDIATE")
+            file_trash.move(connection,source,file_id)
         return self.list_space_files()
 
     def storage_stats(self):
@@ -805,7 +913,11 @@ class Chat:
             blob_count, blob_bytes = connection.execute(
                 "SELECT COUNT(*), COALESCE(SUM(LENGTH(data)), 0) FROM attachment_blobs"
             ).fetchone()
+            trash_count,trash_bytes=connection.execute("SELECT count(*),coalesce(sum(size_bytes),0) FROM space_trash").fetchone()
+            revision_count,revision_bytes=connection.execute("SELECT count(*),coalesce(sum(length(data)+length(CAST(source_text AS BLOB))),0) FROM space_draft_versions").fetchone()
+            note_count,note_bytes=connection.execute("SELECT count(*),coalesce(sum(length(CAST(excerpt AS BLOB))+length(CAST(note AS BLOB))),0) FROM space_draft_notes").fetchone()
         return {
+            "storageMode": "remote" if storage.remote_enabled() else "ephemeral" if os.getenv("BOT_EPHEMERAL") == "1" else "server-file",
             "databaseBytes": db_bytes,
             "messagesCount": msg_count,
             "conversationsCount": conv_count,
@@ -813,6 +925,12 @@ class Chat:
             "generatedFilesBytes": gen_bytes,
             "uploadedBlobsCount": blob_count,
             "uploadedBlobsBytes": blob_bytes,
+            "trashFilesCount":trash_count,
+            "trashFilesBytes":trash_bytes,
+            "draftVersionsCount":revision_count,
+            "draftVersionsBytes":revision_bytes,
+            "draftNotesCount":note_count,
+            "draftNotesBytes":note_bytes,
         }
 
 
@@ -917,9 +1035,20 @@ class Handler(BaseHTTPRequestHandler):
             })
         elif path_only == "/api/conversations":
             try:
-                self._json(HTTPStatus.OK, {"conversations": self.chat.state.list_conversations()})
+                self._json(HTTPStatus.OK, {"conversations": self.chat.state.list_conversations(), "projects": projects.list_projects(self.chat.state)})
             except sqlite3.Error as exc:
                 self._database_error(exc)
+        elif path_only == "/api/messages/version-preview":
+            try:
+                key = (query_params.get("message") or [""])[0]
+                version = (query_params.get("version") or [""])[0]
+                preview = self.chat.preview_message_version((query_params.get("thread") or [""])[0], int(key), int(version))
+            except (ValueError, OverflowError):
+                self._json(400, {"error":"This message version is not available in this conversation."})
+            except sqlite3.Error as exc:
+                self._database_error(exc)
+            else:
+                self._json(200, preview)
         elif path_only == "/api/history":
             try:
                 self._json(HTTPStatus.OK, {
@@ -1154,6 +1283,11 @@ class Handler(BaseHTTPRequestHandler):
         if len(message) > MAX_MESSAGE_LENGTH:
             self._json(HTTPStatus.BAD_REQUEST, {"error": f"Use at most {MAX_MESSAGE_LENGTH:,} characters."})
             return
+        plan_only = payload.get("planOnly", False)
+        if type(plan_only) is not bool:
+            return self._json(400, {"error":"Choose Plan first on or off."})
+        if plan_only and voice[0] is not None:
+            return self._json(400, {"error":"Plan first is for typed chat requests only."})
         if voice[0] is not None:
             frame = payload.get("frame")
             if frame is not None and (not isinstance(frame,str) or not 64 <= len(frame) <= screen_guide.MAX_FRAME):
@@ -1181,6 +1315,9 @@ class Handler(BaseHTTPRequestHandler):
         if not message and not attachments and reuse_from is None:
             self._json(HTTPStatus.BAD_REQUEST, {"error": "Enter a message or choose an attachment."})
             return
+        study_mode = payload.get("studyMode")
+        if "studyMode" in payload and type(study_mode) is not bool:
+            return self._json(400, {"error": "Choose Study on or off."})
         self.temp_history = []
         if thread_id == "__temp__":
             recent = payload.get("temporaryContext", [])
@@ -1193,10 +1330,10 @@ class Handler(BaseHTTPRequestHandler):
                 self.temp_history.append({"role": entry["role"], "content": entry["content"][:20000]})
         self._typed_reply(message, attachments, request_id, generation, stream=stream, reuse_from=reuse_from,
                           edit_message_id=edit_message_id, thread_id=thread_id,
-                          personalized=payload.get("personalized") is True)
+                          study_mode=study_mode, plan_only=plan_only, personalized=payload.get("personalized") is True, draft_project=payload.get("draftProject", "General"), draft_project_id=payload.get("draftProjectId"))
 
     def _typed_reply(self, message, attachments, request_id, generation, *, stream=False, reuse_from=None,
-                     edit_message_id=None, thread_id="dot", personalized=False):
+                     edit_message_id=None, thread_id="dot", personalized=False, draft_project="General", draft_project_id=None, study_mode=None, plan_only=False):
         started = perf_counter()
         timing = {}
         resolved_thread = {"id": thread_id}
@@ -1221,7 +1358,7 @@ class Handler(BaseHTTPRequestHandler):
                         timing=timing, progress=send, disconnected=self._client_disconnected,
                         reuse_attachments_from=reuse_from, edit_message_id=edit_message_id,
                         thread_id=thread_id, resolved_thread=resolved_thread, temporary_context=self.temp_history,
-                        personalized=personalized, personal=self.personal,
+                        personalized=personalized, personal=self.personal, draft_project=draft_project, draft_project_id=draft_project_id, study_mode=study_mode, plan_only=plan_only,
                     )
                 except ReplyCancelled:
                     if not self._client_disconnected():
@@ -1250,7 +1387,7 @@ class Handler(BaseHTTPRequestHandler):
                                           timing=timing, disconnected=self._client_disconnected,
                                           reuse_attachments_from=reuse_from, edit_message_id=edit_message_id,
                                           thread_id=thread_id, resolved_thread=resolved_thread, temporary_context=self.temp_history,
-                                          personalized=personalized, personal=self.personal)
+                                          personalized=personalized, personal=self.personal, draft_project=draft_project, draft_project_id=draft_project_id, study_mode=study_mode, plan_only=plan_only)
             except ReplyCancelled:
                 if not self._client_disconnected():
                     self._json(HTTPStatus.CONFLICT, {"error": "This send was interrupted. Retry when ready."})
@@ -1385,7 +1522,8 @@ class Handler(BaseHTTPRequestHandler):
     def _switch_message_version(self):
         try:
             data = self._read_json_body(1024)
-            messages = self.chat.switch_message_version(data.get("messageId"), data.get("version"))
+            messages = self.chat.switch_message_version(data.get("messageId"), data.get("version"),
+                                                        expected_thread=data.get("threadId"), expected_active=data.get("expectedActive"))
         except (ValueError, RecursionError) as exc:
             self._json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
         except sqlite3.Error as exc:
@@ -1421,7 +1559,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             extracted = extract_attachment(filename, raw, transcriber_adapter=self.transcription.adapter)
             if self.headers.get("X-Temporary") != "1":
-                extracted["blobId"] = self.chat.save_blob(extracted["name"], raw)
+                extracted["blobId"] = self.chat.save_blob(extracted["name"], raw, from_chat=self.headers.get("X-Chat-Upload") == "1")
         except AttachmentError as exc:
             self._json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
         except sqlite3.Error as exc:
@@ -1523,8 +1661,20 @@ class Handler(BaseHTTPRequestHandler):
         try:
             data = self._read_json_body(1024 * 1024)
             action = data.get("action")
+            if action in {"project-create", "project-rename", "project-delete", "project-instructions"}:
+                return self._json(200, projects.mutate(self.chat.state, action, data))
             if action == "search":
                 return self._json(200, {"results": conversations.search(self.chat.state, data.get("query"))})
+            if action == "export-text":
+                from backend.chat_export import text_snapshot
+                return self._json(200, text_snapshot(self.chat.state, data))
+            if action == "global-search":
+                return self._json(200, content_search.search(self.chat.state, data.get("query"), data.get("category")))
+            if action == "search-result":
+                return self._json(200, content_search.resolve(self.chat.state, data.get("kind"), data.get("id"), data.get("source")))
+            if action == "branch":
+                cid = conversations.branch_at_reply(self.chat.state, data.get("id"), data.get("replyId"))
+                return self._json(200, {"id": cid})
             if action == "save-temporary":
                 cid = conversations.save_temporary(self.chat.state, data.get("messages"))
                 return self._json(200, {"id": cid})
@@ -1532,11 +1682,14 @@ class Handler(BaseHTTPRequestHandler):
                 created = self.chat.state.create_conversation(
                     title=data.get("title") or "New chat",
                     mode=data.get("mode") or "chat",
-                    space=data.get("space") or "General",
+                    space=data.get("space") or "General", project_id=data.get("projectId"),
                 )
                 self._json(HTTPStatus.OK, {"created": created, "conversations": self.chat.state.list_conversations()})
             elif action == "rename":
                 items = self.chat.state.rename_conversation(data.get("id"), data.get("title"))
+                self._json(HTTPStatus.OK, {"conversations": items})
+            elif action == "study":
+                items = self.chat.state.set_study(data.get("id"), data.get("enabled"))
                 self._json(HTTPStatus.OK, {"conversations": items})
             elif action == "pin":
                 items = self.chat.state.update_conversation_meta(data.get("id"), pinned=data.get("pinned"))
@@ -1548,10 +1701,16 @@ class Handler(BaseHTTPRequestHandler):
                 items = self.chat.state.update_conversation_meta(data.get("id"), archived=data.get("archived"))
                 self._json(HTTPStatus.OK, {"conversations": items})
             elif action == "move":
-                items = self.chat.state.update_conversation_meta(data.get("id"), space=data.get("space"))
+                items = self.chat.state.update_conversation_meta(data.get("id"), space=data.get("space"), project_id=data.get("projectId"))
                 self._json(HTTPStatus.OK, {"conversations": items})
             elif action == "delete":
-                items = self.chat.state.delete_conversation(data.get("id"))
+                if not self.chat.turn_lock.acquire(blocking=False):
+                    raise ValueError("Wait for the active chat response to finish before deleting.")
+                try:
+                    items = self.chat.state.delete_conversation(
+                        data.get("id"), trash_origin_files=data.get("trashOriginFiles", False))
+                finally:
+                    self.chat.turn_lock.release()
                 self._json(HTTPStatus.OK, {"conversations": items})
             else:
                 raise ValueError("Choose create, rename, pin, lock, archive, move, or delete.")
@@ -1595,9 +1754,14 @@ class Handler(BaseHTTPRequestHandler):
         try:
             data = self._read_json_body(4096)
             action = data.get("action")
-            if action == "add":
+            if action in ("add", "edit"):
                 if data.get("kind") in ("research","monitor") and not self.chat.state.profile()["onlineResearch"]:
                     raise ValueError("Enable online research in Dot before scheduling public searches.")
+            if action == "edit":
+                tasks = self.chat.scheduler.edit_task(data.get("id"), data.get("revision"),
+                    data.get("title"), data.get("prompt"), kind=data.get("kind"),
+                    interval_minutes=data.get("intervalMinutes"), next_run_at=data.get("nextRunAt"))
+            elif action == "add":
                 tasks = self.chat.scheduler.add_task(
                     data.get("title"),
                     data.get("prompt"),
@@ -1613,7 +1777,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.chat.scheduler.run_due_once()
                 tasks = self.chat.scheduler.list_tasks()
             else:
-                raise ValueError("Choose add, toggle, delete, or run-due.")
+                raise ValueError("Choose add, edit, toggle, delete, or run-due.")
             self._json(HTTPStatus.OK, {"tasks": tasks})
         except (ValueError, RecursionError) as exc:
             self._json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})

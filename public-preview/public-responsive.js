@@ -1,6 +1,23 @@
 "use strict";
 (() => {
   document.getElementById("public-data-use")?.addEventListener("click",()=>setMenu(false));
+  const voice=document.getElementById("voice"), composer=document.getElementById("composer");
+  if(voice?.disabled && composer){
+    const note=document.createElement("p"); note.id="guest-voice-note";
+    const refresh=()=>{
+      note.dataset.oxygenText=document.getElementById("dictate")?.disabled ? "Voice calls are unavailable here. Type a message instead." : "Voice calls are unavailable here. Dictation converts speech to editable text.";
+      note.textContent=uiText(note.dataset.oxygenText);
+      note.hidden=voice.hidden;
+    };
+    voice.setAttribute("aria-describedby",note.id); composer.after(note); refresh();
+    new MutationObserver(refresh).observe(voice,{attributes:true,attributeFilter:["hidden","disabled"]});
+  }
+  if(document.body.dataset.guestAuth){
+    const search=document.querySelector("#search-mode"), label=search?.querySelector("span[data-oxygen-text]");
+    if(label && document.body.dataset.guestSearch!=="tavily-basic"){
+      label.dataset.oxygenText="Search preview (not connected)"; label.textContent=uiText("Search preview (not connected)");
+    }
+  }
   const viewport=window.visualViewport, root=document.documentElement;
   const field=document.getElementById("prompt");
   const layout=document.querySelector(".layout");
@@ -12,13 +29,18 @@
     const height=Math.floor(viewport.height), width=Math.floor(window.innerWidth);
     const atNormalScale=Math.abs(viewport.scale-1)<.01;
     const editing=document.activeElement===field;
+    const researchEditing=document.activeElement?.id==="guest-brief-query";
     // Preserve a pre-focus baseline for browsers that resize their layout along
     // with the visual viewport (e.g. interactive-widget=resizes-content).
     // Do not compare portrait height with landscape or count pinch zoom.
     if (width!==restingWidth) { restingWidth=width; restingHeight=0; }
-    if ((!editing || !restingHeight) && atNormalScale) restingHeight=window.innerHeight;
+    if (((!editing && !researchEditing) || !restingHeight) && atNormalScale) restingHeight=window.innerHeight;
     const keyboard=touch.matches && editing && atNormalScale && Number.isFinite(height) &&
       height>=100 && Math.max(window.innerHeight,restingHeight)-height>80;
+    const researchKeyboard=touch.matches && researchEditing && atNormalScale && Number.isFinite(height) && height>=100 && Math.max(window.innerHeight,restingHeight)-height>80;
+    root.classList.toggle("oxygen-research-keyboard",researchKeyboard);
+    if(researchKeyboard){root.style.setProperty("--oxygen-research-visible-height",height+"px");root.style.setProperty("--oxygen-research-visible-top",(Number.isFinite(viewport.offsetTop)?Math.max(0,Math.round(viewport.offsetTop)):0)+"px");}
+    else{root.style.removeProperty("--oxygen-research-visible-height");root.style.removeProperty("--oxygen-research-visible-top");}
     root.classList.toggle("oxygen-soft-keyboard",keyboard);
     root.classList.toggle("oxygen-short-keyboard",keyboard && height<265);
     if(keyboard) {
@@ -37,6 +59,8 @@
   window.addEventListener("resize",change,{passive:true});
   field.addEventListener("focus",change);
   field.addEventListener("blur",change);
+  document.addEventListener("focusin",event=>{if(event.target.id==="guest-brief-query")change();});
+  document.addEventListener("focusout",event=>{if(event.target.id==="guest-brief-query")change();});
   sync();
 
   // Some Safari versions expose a blank strip on vertical edge drags with

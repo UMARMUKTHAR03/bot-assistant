@@ -1,6 +1,7 @@
 """Local, private attachment validation and text extraction."""
 
 import io
+import math
 from email import policy
 from email.parser import BytesParser
 import shutil
@@ -455,54 +456,76 @@ def _extract_video(name, raw, suffix, transcriber_adapter):
             cap.release()
             raise AttachmentError(f"{name} could not be opened as a valid video file.")
         try:
-            frame_count = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+            reported_count = cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0.0
+            frame_count = int(reported_count) if math.isfinite(reported_count) and reported_count > 0 else 0
             fps = float(cap.get(cv2.CAP_PROP_FPS) or 0.0)
             width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH) or 0)
             height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT) or 0)
             if width <= 0 or height <= 0:
                 raise AttachmentError(f"{name} contains no readable video frames.")
-            duration = (frame_count / fps) if (frame_count > 0 and fps > 0) else 0.0
+            fps = fps if math.isfinite(fps) and fps > 0 else 0.0
+            duration = frame_count / fps if frame_count > 0 and fps else None
             sample_indices = (
                 sorted({int(frame_count * frac) for frac in (0.1, 0.4, 0.7, 0.9)})
                 if frame_count >= 4 else list(range(max(1, min(frame_count, 3))))
             )
-            ocr_snippets = []
+            ocr_snippets, seen_text, decoded_at = [], set(), []
+            ocr_completed = frames_with_text = 0
             for idx in sample_indices:
                 if frame_count > 1:
                     cap.set(cv2.CAP_PROP_POS_FRAMES, min(idx, frame_count - 1))
                 ok, frame = cap.read()
                 if not ok or frame is None:
                     continue
+                # The requested seek is not necessarily what the decoder returned.
+                next_frame = cap.get(cv2.CAP_PROP_POS_FRAMES)
+                observed = int(next_frame) - 1 if math.isfinite(next_frame) and next_frame >= 1 else None
+                at = ("position unavailable" if observed is None else
+                      f"~{observed / fps:.1f}s" if fps else f"frame {observed}")
+                decoded_at.append(at)
                 ok_enc, png_arr = cv2.imencode(".png", frame)
                 if ok_enc:
                     text = _ocr_png_bytes(png_arr.tobytes())
-                    if text and text not in ocr_snippets:
-                        ts = f"{(idx / fps):.1f}s" if fps > 0 else f"frame {idx}"
-                        ocr_snippets.append(f"[{ts}] {text}")
+                    ocr_completed += int(text is not None)
+                    frames_with_text += int(bool(text))
+                    if text and text not in seen_text:
+                        seen_text.add(text)
+                        ocr_snippets.append(f"[{at}] {text}")
         finally:
             cap.release()
 
-        lines = [f"[Video metadata: {width}x{height} px, {duration:.1f}s, {fps:.1f} fps]"]
+        duration_label = f"{duration:.1f}s" if duration is not None else "duration unknown"
+        fps_label = f"{fps:.1f} fps" if fps else "frame rate unknown"
+        where = "; sample positions: " + ", ".join(decoded_at) if decoded_at else ""
+        lines = [f"[Video metadata: {width}x{height} px, {duration_label}, {fps_label}]",
+                 f"[Visual coverage: sampled text extraction only, not full-motion analysis. "
+                 f"Decoded {len(decoded_at)} of {len(sample_indices)} sample reads{where}. "
+                 f"OCR completed on {ocr_completed}; text found on {frames_with_text}.]"]
         wav_path = Path(tmpdir) / "video_audio.wav"
         if _transcode_to_wav(raw, suffix, wav_path):
             info = _wav_info(wav_path)
+            decoded = f"decoded {info['duration']:.1f}s"
             if info["peak"] >= MIN_SIGNAL_PEAK:
                 transcript, warning = _transcribe_wav_file(wav_path, transcriber_adapter)
                 if warning:
+                    lines.append(f"[Audio coverage: {decoded}; transcription unavailable.]")
                     lines.append(f"[{warning}]")
                 elif transcript:
+                    lines.append(f"[Audio coverage: {decoded}; transcribed.]")
                     lines.append(f"[Video audio transcript]:\n{transcript}")
                 else:
-                    lines.append("[Video audio transcript: no speech detected.]")
+                    lines.append(f"[Audio coverage: {decoded}; no speech detected by transcriber.]")
             else:
-                lines.append("[Video audio transcript: silent or no speech audio.]")
+                lines.append(f"[Audio coverage: {decoded}; no audible signal in the checked window; not transcribed.]")
         else:
-            lines.append("[Video audio: no decodable audio track.]")
+            lines.append("[Audio coverage: audio track could not be decoded or was absent.]")
 
         if ocr_snippets:
             lines.append("[On-screen text from sampled frames (local OCR)]:\n" + "\n".join(ocr_snippets))
+        elif ocr_completed:
+            lines.append("[On-screen text (local OCR): none detected on frames where OCR completed.]")
         else:
-            lines.append("[On-screen text (local OCR): none detected in sampled frames.]")
+            lines.append("[On-screen text (local OCR): no OCR result available.]")
         return _clip_text("\n".join(lines))
 
 

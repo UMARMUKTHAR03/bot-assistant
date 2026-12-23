@@ -140,7 +140,7 @@ function showPanel(key, focus=true) {
   };
   const title = document.createElement("h1"); title.id = "panel-title"; title.tabIndex = -1; title.textContent = uiText(panel.title);
   const intro = document.createElement("p");
-  intro.textContent = uiText(isCatalogOverview ? "Browse plugins seen in the signed-out reference." : panel.intro);
+  intro.textContent = uiText(isCatalogOverview ? "Explore tools and services in the saved directory." : panel.intro);
   if (key === "plugins") {
     const header=document.createElement("header"), copy=document.createElement("div");
     header.className="plugin-page-header"; copy.className="plugin-page-heading";

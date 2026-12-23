@@ -87,3 +87,20 @@
     text-align:center;font-size:.82rem;color:var(--muted);white-space:normal;
 }
 #browser-pane [hidden] {display:none!important}
+
+#browser-mode-note {margin:.35rem auto;max-width:90%;text-align:center;color:var(--muted);font-size:.8rem;line-height:1.4}
+
+/* The mobile browser is a genuine full-height surface, not a mock browser. */
+#browser-retry {min-height:36px;padding:.45rem 1rem;border-radius:1.2rem;background:var(--subtle);color:var(--ink)}
+@media(max-width:42rem) {
+  #browser-pane .side-pane-header {padding-inline:max(.75rem,env(safe-area-inset-left)) max(.75rem,env(safe-area-inset-right))}
+  #browser-pane #browser-viewport-wrap {width:calc(100% - 2rem);min-width:0;max-width:100%;aspect-ratio:4/3;margin-block:clamp(1rem,12vh,7rem) .5rem}
+  #browser-pane #browser-expand {display:none}
+  #browser-pane #browser-close {width:44px;height:44px}
+  #browser-pane #browser-options {max-width:70vw}
+  #browser-pane #browser-options div {max-width:min(80vw,20rem)}
+  #browser-pane #browser-control-bar {max-width:calc(100% - 1rem);flex-wrap:wrap;justify-content:center}
+}
+@media(prefers-reduced-motion:reduce) {
+  .browser-loading #browser-welcome::before {animation:none}
+}

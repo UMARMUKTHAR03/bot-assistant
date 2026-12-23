@@ -3,6 +3,13 @@ const referencePageSize = 24;
 const referenceById = new Map(referenceManifest.records.map(item=>[item.id,item]));
 const referenceTopics = new Map(referenceManifest.categories.map(cat=>[cat.slug,cat]));
 const referenceTools = new Map(window.oxygenPluginDirectory.map(item=>[item.id,item]));
+// Identity is the exact opaque catalog ID, not a name or inferred affiliation.
+// Ignore promotional groupings when a more specific recorded category exists.
+const referenceCategoryById = new Map();
+for (const category of [...referenceManifest.categories.filter(c=>!["featured","new-and-noteworthy","other"].includes(c.slug)),
+                        ...referenceManifest.categories.filter(c=>["featured","new-and-noteworthy","other"].includes(c.slug))]) {
+  for(const id of category.order) if(!referenceCategoryById.has(id)) referenceCategoryById.set(id,category.slug);
+}
 
 function referenceRoute() {
   const params = new URLSearchParams(location.hash.slice(1));
@@ -51,7 +58,7 @@ function catalogAttribution(panel, records) {
   }
 }
 function referenceMark(item) {
-  const generic=()=>window.oxygenDirectoryMark({id:item.id,icon:"info"},"guest-catalog");
+  const generic=()=>window.oxygenCategoryMark(item.id,referenceCategoryById.get(item.id));
   const asset=oxygenPluginLogos.get(item.id);
   if (!asset) {const mark=generic();mark.dataset.logoStatus="placeholder";return mark;}
   const mark=document.createElement("span");
@@ -66,6 +73,8 @@ function referenceMark(item) {
     const fallback=generic();
     mark.replaceChildren(...fallback.childNodes);
     mark.classList.remove("provider-mark-official");
+    mark.classList.add("provider-mark-category");
+    mark.dataset.mark="original-category";
     mark.dataset.logoStatus="missing-file";
   },{once:true});
   mark.append(img);
@@ -75,7 +84,7 @@ function referenceMark(item) {
 // Publisher marks are local images on explicit outbound links, never tool or login buttons.
 // Only the five reviewed, immutable destinations can receive a click, without a referrer.
 const publisherDestinations = new Set(["https://www.mongodb.com/atlas","https://www.framer.com/",
-  "https://www.pinecone.io/","https://clickup.com/","https://trello.com/"]);
+  "https://www.pinecone.io/","https://clickup.com/","https://trello.com/","https://www.airtable.com/"]);
 function publisherWebsite(item) {
   const site=oxygenPluginLogos.get(item.id)?.publisherSite;
   return publisherDestinations.has(site) ? site : null;
@@ -119,12 +128,14 @@ function presentReferenceTool(item) {
   const title = textNode("h1",referenceDisplayName(item)); title.id = "panel-title"; title.tabIndex = -1;
   const availability = textNode("p", oxygen ? "Independent directory listing. Oxygen has a separate tool; this listing does not connect accounts." :
     "Independent directory listing. Not an Oxygen integration or partnership.");
+  if (!oxygen) availability.append(" Service unavailable. Connection unavailable in Oxygen.");
   const copy = document.createElement("div"); copy.append(title,availability);
   header.append(copy);
   const details = document.createElement("section"); details.className = "plugin-detail-support";
   if (publisherOnly) {
     details.append(textNode("h2","Publisher listing"),textNode("p","Independent directory entry. Not an Oxygen integration or partnership. The publisher website opens in a new tab; no account is connected."));
   } else {
+    if (!oxygenPluginLogos.has(item.id)) details.append(textNode("p","Illustration: original Oxygen category image, not a publisher logo."));
     if (item.referenceSummary) details.append(textNode("h2","What the reference lists"), textNode("p",item.referenceSummary));
     details.append(textNode("h2","Oxygen support"),textNode("p",oxygen ?
       oxygen.summary + " This preview does not connect either service." :
@@ -154,6 +165,7 @@ function referenceDirectory(panel) {
   const field = document.createElement("input");
   const searchHint = cat ? "Search "+cat.name.toLocaleLowerCase("en")+" plugins" : "Search plugins";
   Object.assign(field,{type:"search",id:"reference-plugins-search",placeholder:searchHint,autocomplete:"off",maxLength:80,value:query});
+  field.enterKeyHint="search";
   const search = iconButton("reference-plugins-submit","catalog-search","Search");
   search.type="submit"; search.className="directory-search-action";
   function submitSearch(value) {
@@ -187,7 +199,7 @@ function referenceDirectory(panel) {
     }
   };
   field.addEventListener("keydown",event=>{
-    if (event.key === "Escape" && (field.value || referenceRoute().query)) {
+    if (event.key === "Escape" && (field.value || referenceRoute().query) && !event.isComposing && event.keyCode !== 229) {
       event.preventDefault();
       event.stopPropagation();
       clear.click();
@@ -250,7 +262,7 @@ function referenceDirectory(panel) {
       const mark=referenceMark(item); mark.classList.add("directory-icon");
       const copy=document.createElement("span"); copy.className="directory-card-copy";
       const state=referenceTools.has(item.oxygen) ? "Directory listing · Separate Oxygen tool available" :
-        "Directory listing · Not an Oxygen integration";
+        "Service unavailable · Not an Oxygen integration";
       copy.append(textNode("strong",referenceDisplayName(item)),textNode("small",state));
       const arrow=document.createElement("span"); arrow.setAttribute("aria-hidden","true"); arrow.innerHTML=icon("forward");
       const publisherOnly=Boolean(publisherWebsite(item));
@@ -258,7 +270,7 @@ function referenceDirectory(panel) {
         entry.classList.add("publisher-listing");
         entry.append(publisherLogoLink(item,mark));
         card.append(copy,arrow);
-        copy.querySelector("small").textContent="Publisher listing · Not an Oxygen integration";
+        copy.querySelector("small").textContent="Service unavailable · Publisher listing · Not an Oxygen integration";
       } else {
         card.append(mark,copy,arrow);
       }
@@ -285,8 +297,8 @@ function referenceDirectory(panel) {
     panel.classList.toggle("plugin-reference-overview",overview);
     if(overview) {
       const count = referenceById.size.toLocaleString("en");
-      total.textContent=count+" saved listings across "+referenceTopics.size+" categories captured at different times. Not a live list.";
-      const coverage = textNode("p",oxygenPluginLogos.size+" bundled provider logos. Other listings show placeholders. Provider connections are not available in this preview.");
+      total.textContent=count+" listings in "+referenceTopics.size+" categories. Saved directory, not live.";
+      const coverage = textNode("p",oxygenPluginLogos.size+" publisher marks available; every other listing uses an original Oxygen category PNG (not a publisher logo). Connections are unavailable in this preview.");
       coverage.id="reference-coverage-note";
       coverage.className="panel-note";
       (overviewScope.isConnected ? overviewScope : total).after(coverage);
@@ -388,6 +400,7 @@ function pluginDirectory(panel, category) {
   const selected = pluginCategories[category];
   const catalog = window.oxygenPluginDirectory.filter(entry => !selected?.group || entry.group === selected.group);
   const searchBox = document.createElement("div"); searchBox.className = "directory-search";
+  searchBox.setAttribute("role","search");
   const scope=selected?.group ? "Oxygen "+selected.group.toLowerCase() : "Oxygen tools";
   const label = textNode("label","Search "+scope); label.className = "sr-only"; label.htmlFor = "guest-plugin-search";
   const field = document.createElement("input");
@@ -398,6 +411,7 @@ function pluginDirectory(panel, category) {
   const results = document.createElement("div"); results.id = "guest-plugin-results";
   const count = document.createElement("p"); count.className = "panel-note"; count.setAttribute("role","status");
   field.setAttribute("aria-controls",results.id);
+  field.enterKeyHint="search";
   searchBox.append(label,field,clear);
   panel.querySelector(".plugin-page-header").append(searchBox);
   if (!category) {
@@ -467,5 +481,9 @@ function pluginDirectory(panel, category) {
   }
   clear.onclick = () => { field.value = ""; redraw(); field.focus(); };
   field.oninput = redraw;
+  field.addEventListener("keydown", event => {
+    if (event.key !== "Escape" || !field.value || event.isComposing || event.keyCode === 229) return;
+    event.preventDefault(); event.stopPropagation(); clear.click();
+  });
   redraw();
 }

@@ -49,9 +49,12 @@
         for (const [id, label] of options) control.add(new Option(label, id));
         return control;
     }
-    const review = (text = "", fromChat = false) => {
-        const { message, due, interval } = proposal(text);
-        const d = prefDialog("Review task");
+    const review = (text = "", fromChat = false, existing = null) => {
+        const {message,due,interval} = existing
+            ? {message:existing.prompt,due:new Date(existing.nextRunAt),interval:existing.intervalMinutes}
+            : proposal(text);
+        const proposalEpoch = threadEpoch;
+        const d = prefDialog(existing ? "Edit task" : "Review task");
         d.classList.add("dot-form");
         const kind = choice(d, "Task", [
             ["reminder", "Reminder"],
@@ -59,6 +62,11 @@
             ["research", "Research a topic"],
             ["monitor", "Monitor for changes"],
         ]);
+        const title = existing ? field(d,"Title",node("input")) : null;
+        if (existing) {
+            title.maxLength=100; title.value=existing.title;
+            kind.value=existing.kind==="recurring" ? "reminder" : existing.kind;
+        }
         const body = field(d, "Instructions", node("textarea"));
         body.value = message;
         body.placeholder = "What should I remember?";
@@ -66,7 +74,7 @@
         body.maxLength = 500;
         const time = field(
             d,
-            "First run · " + Intl.DateTimeFormat().resolvedOptions().timeZone,
+            (existing ? "Next run · " : "First run · ") + Intl.DateTimeFormat().resolvedOptions().timeZone,
             node("input"),
         );
         time.type = "datetime-local";
@@ -94,32 +102,36 @@
             enable.hidden = !research || !!profile?.onlineResearch;
             note.textContent =
                 (research ? "Scheduled queries use the server’s public sources. " : "") +
-                "Results appear in Dot. Sleeping servers can deliver late. Repeats use elapsed time.";
+                "Results appear in Dot. Sleeping servers can deliver late. Repeats use elapsed time." +
+                (existing && !existing.enabled ? " This task stays paused until you resume it." : "");
         }
         kind.onchange = repeats.onchange = update;
         researchDialog.addEventListener("close", update);
         d.addEventListener("close", () => researchDialog.removeEventListener("close", update));
         const save = button(
-            "Schedule",
+            existing ? "Save changes" : "Schedule",
             async () => {
                 const prompt = body.value.trim();
                 const delay = Math.ceil((Date.parse(time.value) - Date.now()) / minute);
                 const repeat = Number(repeats.value === "-1" ? custom.value : repeats.value);
                 if (!prompt || prompt.length > 500) return (status.textContent = "Use 1 to 500 characters.");
-                if (
+                const keepTime = existing && time.value === localTime(due);
+                if (title && !title.value.trim()) return (status.textContent = "Enter a task title.");
+                if (!keepTime && (
                     !Number.isFinite(delay) ||
                     delay < 0 ||
                     Date.parse(time.value) <= Date.now() ||
                     delay > 525600
-                )
+                ))
                     return (status.textContent = "Choose a future time within one year.");
                 if (repeats.value === "-1" && (!Number.isInteger(repeat) || repeat < 1 || repeat > 525600))
                     return (status.textContent = "Enter a whole number of minutes from 1 to 525600.");
                 save.disabled = true;
                 try {
                     const data = await prefPost("/api/tasks", {
-                        action: "add",
-                        title: prompt.slice(0, 90),
+                        action: existing ? "edit" : "add",
+                        ...(existing ? {id:existing.id,revision:existing.revision,nextRunAt:keepTime ? existing.nextRunAt : new Date(time.value).toISOString()} : {}),
+                        title: title ? title.value.trim() : prompt.slice(0, 90),
                         prompt,
                         kind: kind.value,
                         delayMinutes: Math.max(1, delay),
@@ -128,16 +140,17 @@
                     d.close();
                     renderTasks(data.tasks);
                     void loadProfileTasks();
-                    if (fromChat && activeThreadId === "dot" && input.value.trim() === text) {
+                    if (fromChat && proposalEpoch === threadEpoch && activeThreadId === "dot" && input.value.trim() === text) {
                         input.value = "";
                         window.clearSentDraft?.();
                         resizeComposer();
                         syncSendButton();
                     }
+                    if (existing) { if (proposalEpoch === threadEpoch) showTurnStatus("Task updated."); return; }
                     const task = data.tasks
                         .filter((t) => t.prompt === prompt.replace(/\s+/g, " "))
                         .sort((a, b) => b.id - a.id)[0];
-                    showTurnStatus(task ? "Scheduled for " + displayTime(task.nextRunAt) : "Task scheduled.");
+                    if (proposalEpoch === threadEpoch) showTurnStatus(task ? "Scheduled for " + displayTime(task.nextRunAt) : "Task scheduled.");
                 } catch (error) {
                     status.textContent = error.message;
                 } finally {
@@ -152,6 +165,7 @@
         if (!text) body.focus();
     };
     window.scheduleDot = review;
+    window.editDotTask = task => review("", false, task);
     window.isReminder = (text) => reminder.test(text);
     window.offerDotTask = (text) => {
         if (!reminder.test(text)) return false;

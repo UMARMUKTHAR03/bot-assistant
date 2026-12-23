@@ -301,9 +301,33 @@
       "id": "Plugin_a572ec6bf27481919ce6fa6e5651eb7b",
       "name": "Zotero",
       "status": "rights_unclear",
-      "rightsUrl": "https://www.zotero.org/support/dev/zotero_brand",
-      "reason": "Official brand docs exist for Zotero/AGPL ecosystem; verify non-integrated directory listing use before bundling.",
-      "checkedDate": "2026-12-22"
+      "rightsUrl": "https://www.zotero.org/support/terms/trademark",
+      "reason": "Official artwork page permits promoting Zotero itself; exact ChatGPT listing developer is OpenAI, and non-affiliated product use must not mislead. Directory scope not established.",
+      "checkedDate": "2026-12-23"
+    },
+    {
+      "id": "plugin_asdk_app_695325bae7348191b58ae9349a963d22",
+      "name": "TinyFish",
+      "status": "rights_restricted",
+      "rightsUrl": "https://www.tinyfish.ai/terms",
+      "reason": "No implied permission for marks; terms require express authorization. No approved directory redistribution established.",
+      "checkedDate": "2026-12-23"
+    },
+    {
+      "id": "plugin_asdk_app_69d73fc8aa5c8191bec1583760b130c7",
+      "name": "Metricool",
+      "status": "rights_restricted",
+      "rightsUrl": "https://metricool.com/legal-terms/",
+      "reason": "Terms restrict logo use without express authorization; press and affiliate asset resources do not establish independent directory permission.",
+      "checkedDate": "2026-12-23"
+    },
+    {
+      "id": "plugin_asdk_app_6a57330f603c8191928119af462402b2",
+      "name": "ClickHouse",
+      "status": "rights_unclear",
+      "rightsUrl": "https://clickhouse.com/legal/trademark-policy",
+      "reason": "Brand guide permits truthful description but October 2026 legal policy restricts logo use in compatibility statements; independent directory scope and exact official artwork bytes unresolved.",
+      "checkedDate": "2026-12-23"
     }
   ]
 }

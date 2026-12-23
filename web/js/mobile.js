@@ -53,6 +53,7 @@
         Voice:["voice","#427ee5",()=>showPreferences("voice")],
         Search:["search","#8b65e1",()=>window.searchChats()],
         Skydive:["skydive","#3389eb",()=>window.openSkydive()],
+        Diagnostics:["gear","#5778f2",()=>$("#more-diagnostics-btn").click()],
         "Model & API":["gear","#14a885",()=>window.openProvider()],
         Install:["sidebar","#5778f2",()=>window.openInstall()]
     };
@@ -64,7 +65,7 @@
     const top = node("header","");
     top.append(control("Close More","menu",()=>leave()),control("Settings","gear",()=>run(()=>showPreferences("general"))));
     const grid = node("div","phone-grid");
-    const hint = node("p","","Touch and hold a tool to pin it to the tab bar");
+    const hint = node("p","","Choose Edit favorites or touch and hold a tool to pin it.");
     const finder = node("label","phone-finder");
     const query = node("input","");
     query.type = "search";
@@ -72,24 +73,75 @@
     query.setAttribute("aria-label","Search tools");
     finder.append(svg("search"),query);
     more.append(top,hint,grid,finder);
+    const editTabs=node("button","phone-edit-tabs","Edit favorites");
+    editTabs.type="button"; editTabs.onclick=()=>void editFavorites(); top.append(editTabs);
     document.body.append(more,nav);
     const pinKey = "oxygen:tabs:"+(window.account?.storageKey || window.account?.email || "local");
-    let pinned = [];
-    try {
-        const list = JSON.parse(localStorage.getItem(pinKey));
-        if (Array.isArray(list)) pinned = [...new Set(list.filter(k=>Object.hasOwn(actions,k)))].slice(0,2);
-    } catch { /* Session-only shortcuts if storage is disabled. */ }
-    function changePins(list) {
-        pinned = list;
-        try {localStorage.setItem(pinKey, JSON.stringify(list));} catch { /* still usable */ }
+    const normalizePins = list => Array.isArray(list) ? [...new Set(list.filter(k=>typeof k==="string" && Object.hasOwn(actions,k)))].slice(0,2) : [];
+    let legacyPins=[];
+    try {legacyPins=normalizePins(JSON.parse(localStorage.getItem(pinKey)));} catch {}
+    let pinned=legacyPins, pinsBusy=false;
+    function syncPins() {
+        const off = window.prefs.compactMobileTabs === false;
+        const displaced = off && (nav.contains(document.activeElement) || more.contains(document.activeElement));
+        document.body.classList.toggle("compact-tabs-off",off);
+        nav.hidden = off;
+        if (off) {more.hidden=true;query.value="";}
+        if (displaced && phone.matches) $("#sidebar-toggle")?.focus({preventScroll:true});
+        pinned=window.prefs.mobileTabs===null ? legacyPins : normalizePins(window.prefs.mobileTabs);
         renderTabs();
     }
-    function pinMenu(name) {
-        const popup = prefDialog(name);
-        const option = (text,list)=>popup.append(prefButton(text,()=>{changePins(list);popup.close();}));
-        if (pinned.includes(name)) option("Unpin from tab bar",pinned.filter(k=>k!==name));
-        else if (pinned.length < 2) option("Pin to tab bar",[...pinned,name]);
-        else for (const old of pinned) option("Replace "+old,pinned.map(k=>k===old ? name : k));
+    window.addEventListener("prefchange",syncPins);
+    window.prefsReady.then(syncPins);
+    async function changePins(list) {
+        await window.prefsReady;
+        if(pinsBusy)return false;
+        pinsBusy=true;
+        try {
+            await savePreferences({mobileTabs:normalizePins(list)});
+            try{localStorage.removeItem(pinKey);}catch{}
+            legacyPins=[];
+            return true;
+        }catch{return false;}finally{pinsBusy=false;}
+    }
+    async function pinMenu(name) {
+        await window.prefsReady;
+        const popup=prefDialog(name);
+        const option=(text,list)=>popup.append(prefButton(text,async()=>{if(await changePins(list))popup.close();}));
+        if(pinned.includes(name)) {
+            option("Unpin from tab bar",pinned.filter(k=>k!==name));
+            if(pinned.length===2)option("Move "+(pinned[0]===name?"later":"earlier"),[...pinned].reverse());
+        }else if(pinned.length<2)option("Pin to tab bar",[...pinned,name]);
+        else for(const old of pinned)option("Replace "+old,pinned.map(k=>k===old?name:k));
+    }
+    async function editFavorites(){
+        await window.prefsReady;
+        const popup=prefDialog("Edit favorites");
+        let draft=[...pinned];
+        const body=node("div","phone-favorites-editor");
+        const status=node("p","","Choose up to two shortcuts. Changes apply when saved.");status.setAttribute("role","status");
+        const saveBtn=prefButton("Save favorites",async()=>{
+            popup.querySelectorAll("button").forEach(b=>b.disabled=true);
+            if(await changePins(draft))popup.close();else popup.querySelectorAll("button").forEach(b=>b.disabled=false);
+        });
+        const cancel=prefButton("Cancel",()=>popup.close());
+        function draw(focusLabel){
+            body.replaceChildren();
+            if(!draft.length)body.append(node("p","","No favorites pinned."));
+            draft.forEach((name,i)=>{
+                const line=node("div","phone-favorite-row");line.append(node("strong","",name));
+                const remove=prefButton("Unpin "+name,()=>{draft=draft.filter(k=>k!==name);draw("Pin "+name);});line.append(remove);
+                if(draft.length===2){const label="Move "+name+" "+(i===0?"later":"earlier");const move=prefButton(label,()=>{draft.reverse();draw("Move "+name+" "+(i===0?"earlier":"later"));});line.append(move);}
+                body.append(line);
+            });
+            const options=node("div","phone-favorites-options");
+            if(draft.length<2){
+                for(const name of Object.keys(actions))if(!draft.includes(name)) options.append(prefButton("Pin "+name,()=>{draft.push(name);draw("Unpin "+name);}));
+            }else options.append(node("p","","Both shortcut slots are filled. Unpin one to add another."));
+            body.append(options);
+            if(focusLabel){const target=[...body.querySelectorAll("button")].find(b=>b.textContent===focusLabel);(target||saveBtn).focus({preventScroll:true});}
+        }
+        popup.append(status,body,cancel,saveBtn);draw();
     }
     function longPress(el,name) {
         let timer, suppress=false;
@@ -168,7 +220,8 @@
     const toggle=$("#sidebar-toggle");
     const stack=$(".composer-stack");
     const syncInput=()=>{
-        const expanded=stack.matches(":focus-within") || !!input.value || !!selectedFiles.length ||
+        // Toolbar focus alone must not move the button between pointerdown and click.
+        const expanded=document.activeElement===input || !!input.value || !!selectedFiles.length ||
             !$("#dictation-bar").hidden || !$("#reply-preview").hidden || !$(".model-select").hidden;
         stack.classList.toggle("phone-expanded",expanded);
         if (phone.matches && activeThreadId==="__draft__" && !input.disabled) input.placeholder="Ask anything";

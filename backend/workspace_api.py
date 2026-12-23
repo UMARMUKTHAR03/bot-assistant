@@ -6,7 +6,7 @@ import mimetypes
 import os
 import re
 import sqlite3
-from backend import storage
+from backend import storage, file_privacy, file_trash, space_drafts, space_pages
 import subprocess
 from contextlib import closing
 from datetime import datetime, timezone
@@ -46,18 +46,167 @@ def validate(name, data):
     return mimetypes.guess_type(name)[0] or "application/octet-stream"
 
 
+def project_files(db, d, now):
+    """Explicit account-local links to saved files; never automatic model context."""
+    action = d["action"]
+    project_id = d.get("projectId")
+    check(isinstance(project_id, str) and db.execute(
+        "SELECT 1 FROM chat_projects WHERE id=?", (project_id,)).fetchone(),
+        "Project no longer exists.")
+    if action in {"project-file-upload", "project-file-save-response"}:
+        if action == "project-file-upload":
+            name = validate_filename(d["name"])
+            raw = base64.b64decode(d["data"], validate=True)
+            mime = validate(name, raw)
+            source = "uploaded"
+            table, size = "attachment_blobs", "length(data)"
+        else:
+            thread, reply_id = d.get("threadId"), d.get("replyId")
+            check(isinstance(thread,str) and type(reply_id) is int and reply_id > 0,
+                  "Choose a saved project reply.")
+            row = db.execute("""SELECT m.content FROM messages m JOIN conversations c ON c.id=m.thread_id
+                JOIN chat_projects p ON p.name=c.space
+                WHERE p.id=? AND c.id=? AND c.mode='chat' AND c.locked=0
+                  AND m.id=? AND m.role='assistant' AND m.voice_session IS NULL""",
+                (project_id,thread,reply_id)).fetchone()
+            check(row and row[0] == d.get("expectedText"), "Reply changed or is not in this project.")
+            raw = row[0].encode("utf-8")
+            name, mime, source = f"Reply-{reply_id}.md", "text/markdown", "generated"
+            validate(name,raw)
+            table, size = "generated_files", "size_bytes"
+        storage.check_blob(db,len(raw))
+        check(storage.retained_file_bytes(db,source)
+              + len(raw) <= 512 * 1024**2, "Storage limit of 512 MiB reached.")
+        fid=str(uuid4())
+        if source == "uploaded":
+            db.execute("INSERT INTO attachment_blobs(id,filename,mime_type,data,created_at) VALUES(?,?,?,?,?)",
+                       (fid,name,mime,raw,now))
+        else:
+            db.execute("INSERT INTO generated_files(id,filename,mime_type,size_bytes,data,created_at) VALUES(?,?,?,?,?,?)",
+                       (fid,name,mime,len(raw),raw,now))
+        file_privacy.standalone(db,source,fid,"uploaded" if source=="uploaded" else "created")
+        db.execute("INSERT INTO chat_project_files VALUES(?,?,?,?)",(project_id,source,fid,now))
+        return {"id":fid,"name":name,"source":source}
+    if action == "project-files":
+        files = []
+        kinds=file_privacy.file_kinds(db)
+        for table, source, size in (
+                ("generated_files", "generated", "f.size_bytes"),
+                ("attachment_blobs", "uploaded", "length(f.data)")):
+            for fid, name, mime, length, added in db.execute(
+                    f"""SELECT f.id,f.filename,f.mime_type,{size},p.added_at
+                        FROM chat_project_files p JOIN {table} f ON f.id=p.file_id
+                        WHERE p.project_id=? AND p.source=?""",
+                    (project_id, source)):
+                files.append(dict(id=fid, name=name, mime=mime,
+                                  size=length,
+                                  source=source, fileKind=kinds.get((source,fid),"unknown"), addedAt=added))
+        return {"files": sorted(files, key=lambda f:f["addedAt"], reverse=True)}
+    fid, source = d.get("id"), d.get("source")
+    check(isinstance(fid,str) and source in ("generated","uploaded"), "Unknown file.")
+    key = (project_id, source, fid)
+    table = "attachment_blobs" if source == "uploaded" else "generated_files"
+    if action == "project-file-add":
+        check(not file_privacy.hidden(db,source,fid), "File not found. Unlock the original chat.")
+        check(db.execute(f"SELECT 1 FROM {table} WHERE id=?", (fid,)).fetchone(), "File not found.")
+        db.execute("INSERT OR IGNORE INTO chat_project_files VALUES(?,?,?,?)", (*key,now))
+        return {}
+    check(db.execute("SELECT 1 FROM chat_project_files WHERE project_id=? AND source=? AND file_id=?",key).fetchone(),
+          "File is not linked to this project.")
+    if action == "project-file-remove":
+        db.execute("DELETE FROM chat_project_files WHERE project_id=? AND source=? AND file_id=?",key)
+        return {}
+    if action in {"project-file-download", "project-file-preview"}:
+        row = db.execute(f"SELECT filename,mime_type,data FROM {table} WHERE id=?", (fid,)).fetchone()
+        check(row, "File not found.")
+        if action == "project-file-preview":
+            name, mime, raw = row
+            suffix=Path(name).suffix.lower()
+            if suffix in TEXT_EXTENSIONS:
+                return {"text":raw[:100000].decode("utf-8-sig","replace")}
+            if suffix in DOC_EXTENSIONS or suffix == ".pdf":
+                return {"text":extract_attachment(name,raw)["content"]}
+            # Media preview uses the scoped download and browser playback;
+            # it is never sent to a transcription or inference provider.
+            return {"media":True}
+        return {"name":row[0], "mime":row[1], "data":base64.b64encode(row[2]).decode()}
+    raise ValueError("Unknown project file operation.")
+
+
+def recent_space_files(db):
+    """Explicit successful Library opens only; no modification of file metadata.
+    Suppress recency of any file referenced by a currently locked conversation.
+    Existing legacy file access/provenance is separate from this recency feature.
+    """
+    recent={(source,fid):when for source,fid,when in db.execute("SELECT source,id,opened FROM space_recent")}
+    if not recent:
+        return recent
+    for attachments, generated in db.execute("""SELECT m.attachments,m.files FROM messages m
+            JOIN conversations c ON c.id=m.thread_id WHERE c.locked=1"""):
+        try:
+            for f in json.loads(attachments or "[]"):
+                if isinstance(f,dict): recent.pop(("uploaded",f.get("blobId")),None)
+            for f in json.loads(generated or "[]"):
+                if isinstance(f,dict): recent.pop(("generated",f.get("id")),None)
+        except (ValueError,TypeError):
+            # Do not recommend possibly locked files with corrupt metadata.
+            return {}
+    return recent
+
+
+def record_space_open(db, source, fid, now):
+    db.execute("""INSERT INTO space_recent(source,id,opened) VALUES(?,?,?)
+        ON CONFLICT(source,id) DO UPDATE SET opened=excluded.opened""",(source,fid,now))
+
+
 def space(chat, d):
     action = d["action"]
     fid, folder = d.get("id", ""), d.get("folder", "")
     now = datetime.now(timezone.utc).isoformat()
-    with closing(storage.connect(chat.database)) as db, db:
+    with chat.state.lock, closing(storage.connect(chat.database)) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        file_trash.purge_expired(db)
+        if action == "trash-list":
+            return file_trash.items(db)
+        if action == "trash-restore":
+            return file_trash.restore(db,d.get("source"),d.get("id"),d.get("confirm"))
+        if action == "trash-delete":
+            file_trash.permanently_delete(db,d.get("source"),d.get("id"),d.get("confirm"))
+            return {}
+        if action == "trash-empty":
+            file_trash.empty(db,d.get("confirm"))
+            return {}
+        if action == "delete":
+            file_trash.move(db,d.get("source","generated"),fid)
+            return {}
+        if action in {"project-files", "project-file-add", "project-file-remove", "project-file-download",
+                      "project-file-upload", "project-file-preview", "project-file-save-response"}:
+            return project_files(db, d, now)
         db.execute("CREATE TABLE IF NOT EXISTS space_meta(id TEXT PRIMARY KEY, folder TEXT, modified TEXT, source_text TEXT)")
         db.execute("CREATE TABLE IF NOT EXISTS space_folders(name TEXT PRIMARY KEY, created TEXT)")
+        if action in {"page-navigation","page-create-child"}:
+            return space_pages.handle(chat,db,d,now)
+        if action in {"draft-open","draft-save","draft-version","draft-restore","draft-notes","draft-note-create","draft-note-delete"}:
+            return space_drafts.handle(db,d,now)
         if action == "list":
-            meta = {r[0]: r[1:] for r in db.execute("SELECT id, folder, modified FROM space_meta")}
-            files = chat.list_space_files()
+            meta = {r[0]: r[1:] for r in db.execute("SELECT id, folder, modified, source_text IS NOT NULL FROM space_meta")}
+            files = []
+            hidden=file_privacy.hidden_files(db)
+            kinds=file_privacy.file_kinds(db)
+            for table, source, url, size in (
+                    ("generated_files", "generated", "files", "size_bytes"),
+                    ("attachment_blobs", "uploaded", "blobs", "length(data)")):
+                for fid, name, mime, length, created in db.execute(
+                        f"SELECT id,filename,mime_type,{size},created_at FROM {table}"):
+                    if (source,fid) in hidden: continue
+                    files.append(dict(id=fid, name=name, mime=mime, size=length,
+                                      createdAt=created, source=source, fileKind=kinds.get((source,fid),"unknown"), url=f"/api/{url}/{fid}"))
+            files.sort(key=lambda item: item["createdAt"] or "", reverse=True)
+            recent=recent_space_files(db)
             for f in files:
-                f["folder"], f["modified"] = meta.get(f["id"], ("", f["createdAt"]))
+                f["folder"], f["modified"], has_source = meta.get(f["id"], ("", f["createdAt"], False))
+                f["editable"]=space_drafts.eligible(f["source"],f["name"],has_source)
+                f["openedAt"]=recent.get((f["source"],f["id"]))
             return {"files": files, "folders": [r[0] for r in db.execute("SELECT name FROM space_folders ORDER BY name")]}
         if action == "folder":
             validate_filename(folder)
@@ -73,32 +222,38 @@ def space(chat, d):
             else:
                 data = base64.b64decode(d["data"], validate=True)
                 mime = validate(name, data)
-            check(db.execute("SELECT coalesce(sum(size_bytes),0) FROM generated_files").fetchone()[0]
+            check(storage.retained_file_bytes(db,"generated")
                   + len(data) <= 512 * 1024**2, "Storage limit of 512 MiB reached.")
-            fid = chat._store_generated_files(db, [(name, mime, data)])[0]["id"]
+            fid = chat._store_generated_files(db, [(name, mime, data)], file_kind="uploaded" if action=="upload" else "created")[0]["id"]
             db.execute("INSERT INTO space_meta VALUES(?,?,?,?)", (fid, folder, now, d.get("text") if action == "create" else None))
             return {"id": fid}
-        table = "attachment_blobs" if d.get("source") == "uploaded" else "generated_files"
+        source = d.get("source", "generated")
+        check(source in ("uploaded", "generated"), "Unknown file source.")
+        table = "attachment_blobs" if source == "uploaded" else "generated_files"
+        check(not file_privacy.hidden(db,source,fid), "File not found. Unlock the original chat.")
         row = db.execute(f"SELECT filename,data FROM {table} WHERE id=?", (fid,)).fetchone()
         check(row, "File no longer exists.")
         name, raw = row
         if action == "download":
+            record_space_open(db,source,fid,now)
             return {"data": base64.b64encode(raw).decode()}
         if action == "preview":
             original = db.execute("SELECT source_text FROM space_meta WHERE id=?", (fid,)).fetchone()
             if original and original[0]:
-                return {"text": original[0]}
-            if Path(name).suffix.lower() in TEXT_EXTENSIONS:
-                return {"text": raw[:100000].decode("utf-8-sig", "replace")}
-            return {"text": extract_attachment(name, raw)["content"]}
-        if action == "delete":
-            db.execute(f"DELETE FROM {table} WHERE id=?", (fid,))
-            db.execute("DELETE FROM space_meta WHERE id=?", (fid,))
-            return {}
+                preview=original[0]
+            elif Path(name).suffix.lower() in TEXT_EXTENSIONS:
+                preview=raw[:100000].decode("utf-8-sig", "replace")
+            else:
+                preview=extract_attachment(name, raw)["content"]
+            record_space_open(db,source,fid,now)
+            return {"text":preview,"editable":space_drafts.eligible(source,name,original is not None and original[0] is not None),
+                    "privatePage":source=="generated" and bool(space_pages.page(db,fid))}
         if action == "rename":
             new = validate_filename(d["name"])
             check(Path(new).suffix.lower() == Path(name).suffix.lower(), "Keep the original file extension.")
             db.execute(f"UPDATE {table} SET filename=? WHERE id=?", (new, fid))
+            existing = db.execute("SELECT folder FROM space_meta WHERE id=?", (fid,)).fetchone()
+            folder = existing[0] if existing else ""
         elif action != "move":
             raise ValueError("Unknown operation.")
         db.execute("INSERT INTO space_meta VALUES(?,?,?,NULL) ON CONFLICT(id) DO UPDATE SET folder=?, modified=?",

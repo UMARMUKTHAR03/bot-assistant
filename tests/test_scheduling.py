@@ -45,3 +45,33 @@ class TaskTests(unittest.TestCase):
         with patch.object(self.chat.adapter,"reply",side_effect=stop):
             self.assertEqual(self.due(),0)
         self.assertEqual(self.chat.history(),[])
+
+    def test_edit_keeps_previous_runs_and_identity(self):
+        self.jobs.add_task("Old title","Old instructions",interval_minutes=5)
+        self.assertEqual(self.due(),1)
+        item=self.jobs.toggle_task(1,False)[0]
+        row=self.jobs.edit_task(item["id"],item["revision"],"New","New instructions",kind="reminder",interval_minutes=0,next_run_at=item["nextRunAt"])[0]
+        self.assertEqual((row["id"],row["runs"],row["lastRunAt"],row["enabled"]),(item["id"],item["runs"],item["lastRunAt"],False))
+        self.assertEqual((row["kind"],row["intervalMinutes"],row["nextRunAt"]),("reminder",0,item["nextRunAt"]))
+        with self.assertRaisesRegex(ValueError,"changed"):
+            self.jobs.edit_task(item["id"],item["revision"],"Lost update","Old",kind="summary",interval_minutes=0,next_run_at=item["nextRunAt"])
+
+    def test_edit_while_running_drops_outdated_answer_even_if_due_time_unchanged(self):
+        self.jobs.add_task("Summary","Before edit",kind="summary")
+        def edit(*_args,**_kwargs):
+            item=self.jobs.list_tasks()[0]
+            self.jobs.edit_task(item["id"],item["revision"],"Summary","After edit",kind="summary",interval_minutes=0,next_run_at=item["nextRunAt"])
+            return "Out-of-date answer"
+        with patch.object(self.chat.adapter,"reply",side_effect=edit):
+            self.assertEqual(self.due(),0)
+        self.assertEqual(self.chat.history(),[])
+        self.assertEqual(self.jobs.list_tasks()[0]["runs"],[])
+        self.assertEqual(self.jobs.list_tasks()[0]["prompt"],"After edit")
+
+    def test_edit_input_validation_leaves_stored_task_unchanged(self):
+        item=self.jobs.add_task("Title","Message")[0]
+        base=dict(task_id=item["id"],revision=item["revision"],title="Title",prompt="Message",kind="summary",interval_minutes=0,next_run_at=item["nextRunAt"])
+        for delta in ({"title":""},{"prompt":"x"*501},{"interval_minutes":True},{"interval_minutes":-1},{"next_run_at":"2099-01-01T00:00:00Z"},{"next_run_at":"2030-01-01T00:00:00"},{"kind":"other"},{"task_id":2**63}):
+            with self.subTest(delta=delta),self.assertRaises(ValueError):
+                self.jobs.edit_task(**{**base,**delta})
+        self.assertEqual(self.jobs.list_tasks()[0],item)

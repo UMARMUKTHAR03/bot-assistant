@@ -14,12 +14,16 @@
 #space-view nav{justify-content:flex-end}
 #space-view .ws-tabs{overflow:auto;scrollbar-width:none;margin-right:auto}
 #space-view nav>button{font-size:20px;line-height:1;padding:6px 9px}
-#space-view .ws-row{width:100%;display:grid;grid-template-columns:40px 1fr 24% 30px;gap:14px;align-items:center;text-align:left;border-bottom:1px solid var(--line);border-radius:0;padding:15px 16px}
+#space-view .ws-row{width:100%;display:grid;grid-template-columns:minmax(0,1fr) 24% auto;gap:14px;align-items:center;text-align:left;border-bottom:1px solid var(--line);border-radius:0;padding:15px 16px}
+#space-view .ws-file-open{display:grid;grid-template-columns:40px minmax(0,1fr);gap:14px;align-items:center;text-align:left;min-width:0;padding:0;border-radius:8px}
+#space-view .ws-file-options{padding:5px;min-width:32px}
+#space-view .ws-recent-title{grid-column:1/-1;color:var(--muted);font-size:.85rem}
 #space-view .ws-row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #space-view .ws-row b{font-size:10px;padding:12px 0;background:var(--composer-bg);border-radius:7px;text-align:center}
 :is(#space-view,.ws-dialog) small{display:block;color:var(--muted);font-size:12px;margin-top:4px}
 #space-view .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
 #space-view .grid .ws-row{grid-template-columns:1fr auto;border:1px solid var(--line);border-radius:14px}
+#space-view .grid .ws-file-open{grid-template-columns:minmax(0,1fr)}
 #space-view .grid .ws-row b{grid-column:1/-1;padding:34px 0;font-size:18px}
 #space-view .grid .ws-row>small{display:none}
 #space-view .ws-empty{grid-column:1/-1;text-align:center;padding:23vh 0}
@@ -54,9 +58,91 @@
 @media(max-width:720px){
     #space-view{padding-top:25px}
     #space-view input{width:32%}
-    #space-view .ws-row{grid-template-columns:36px 1fr 25px;padding-inline:4px}
+    #space-view .ws-row{grid-template-columns:minmax(0,1fr) auto;padding-inline:4px}
     #space-view .ws-row>small{display:none}
     :is(#space-view,#coding-view) :is(button,select){font-size:12px;padding-inline:8px}
     #coding-view aside header button:first-child{max-width:50%;overflow:hidden;text-overflow:ellipsis}
     #coding-view aside nav button:nth-child(3){max-width:25%}
+}
+
+.ws-project-file {display:flex;align-items:center;flex-wrap:wrap;gap:.35rem;border-bottom:1px solid var(--border);padding:.5rem 0}
+.ws-project-file span {min-width:0;flex:1 1 9rem;overflow-wrap:anywhere}
+.ws-project-file button {flex:none}
+
+/* Signed-in transcript tools: no page-wide interception of text selection. */
+#reply-selection-tools {position:fixed;z-index:12;display:flex;gap:.25rem;background:var(--popup-bg,var(--composer-bg));color:var(--ink);border:1px solid var(--border);border-radius:.7rem;padding:.2rem;box-shadow:0 .2rem .7rem #0003}
+#reply-selection-tools[hidden], #conversation-contents[hidden] {display:none!important}
+#reply-selection-tools button,#conversation-contents {background:var(--composer-bg);color:var(--ink);border:1px solid var(--border);border-radius:.55rem;padding:.3rem .6rem;font:inherit;font-size:.8rem;min-height:36px;cursor:pointer}
+#reply-selection-tools button:disabled {opacity:.62;cursor:default}
+.reply-note-dialog label{display:block;margin-block:.5rem}
+.reply-note-dialog input,.reply-note-dialog textarea{display:block;box-sizing:border-box;width:100%}
+.reply-note-dialog textarea{min-height:8rem;max-height:40dvh}
+.conversation-contents-dialog ol{list-style:none;padding:0;max-height:55dvh;overflow:auto}
+.conversation-contents-dialog li button {width:100%;min-height:38px;text-align:start;overflow-wrap:anywhere}
+#messages .message[tabindex="-1"]{scroll-margin-top:4.8rem}
+#messages .message[tabindex="-1"]:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+@media(pointer:coarse){#reply-selection-tools button,#conversation-contents,.conversation-contents-dialog li button,.reply-note-dialog button{min-height:44px}}
+
+#selected-files .restore-paste { width:auto;min-height:32px;padding:.18rem .4rem;border:1px solid var(--border);color:var(--ink);text-decoration:underline }
+@media(pointer:coarse){#selected-files .restore-paste{min-height:44px}}
+
+.ws-image-source {max-width:100%;min-height:44px;padding:.45rem .65rem;color:var(--ink);background:var(--surface);border:1px solid var(--border);border-radius:.55rem}
+
+
+.prompt-versions-dialog {max-width:min(38rem,calc(100vw - 2rem));max-height:80dvh;overflow:auto}
+.prompt-versions-dialog .prompt-version-excerpt {white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
+.prompt-versions-dialog button {min-height:2.25rem;margin:.15rem}
+@media (pointer:coarse) {.prompt-versions-dialog button {min-height:44px}}
+
+#space-view .ws-trash-note {max-width:48rem;color:var(--muted);font-size:.85rem;line-height:1.45}
+
+.ws-draft-history {padding:.5rem 0}
+.ws-draft-history h3 {font-size:1rem;margin:.4rem 0}
+.ws-draft-history pre {max-height:25vh;overflow:auto;background:var(--composer-bg);padding:.5rem;border:1px solid var(--border);border-radius:.5rem}
+.ws-draft-history > div {display:flex;flex-wrap:wrap;gap:.3rem;align-items:center}
+.ws-draft-history pre {width:100%}
+
+/* Private, inert code reading; source never enters markup or a runner. */
+.code-block-header {gap:.35rem;flex-wrap:wrap}
+.code-block-header>span {min-width:0;overflow-wrap:anywhere}
+.code-reader-dialog {width:min(78rem,96vw);height:min(58rem,94dvh);max-width:98vw;max-height:96dvh;
+    padding:clamp(.65rem,2vw,1.5rem);border:1px solid var(--border);border-radius:.9rem;
+    background:var(--surface);color:var(--ink);overflow:auto}
+.code-reader-dialog[open] {display:flex;flex-direction:column;gap:.5rem}
+.code-reader-dialog h2,.code-reader-dialog p {margin:0}
+.code-reader-dialog :is(form,div:not(.code-reader-caret-mirror)) {display:flex;gap:.4rem;align-items:center;flex-wrap:wrap}
+.code-reader-dialog :is(input,button,textarea) {font:inherit;border:1px solid var(--border);border-radius:.4rem;background:var(--surface);color:var(--ink)}
+.code-reader-dialog button,.code-reader-dialog input {padding:.32rem .55rem;min-height:2rem}
+.code-reader-dialog button[aria-pressed=true] {background:var(--subtle);text-decoration:underline}
+.code-reader-dialog input {max-width:100%;min-width:0;flex:1 1 11rem}
+.code-reader-dialog textarea {resize:none;width:100%;min-height:6rem;flex:1;padding:.65rem;font:.92rem/1.5 ui-monospace,monospace;tab-size:4}
+.code-reader-dialog [role=status] {min-height:1.5em}
+.code-reader-caret-mirror {visibility:hidden;position:fixed;inset:0 auto auto 0;pointer-events:none;box-sizing:border-box;tab-size:4}
+@media(pointer:coarse){.code-reader-dialog :is(input,button),.code-block-header button {min-height:44px}}
+
+.message[data-streaming-turn] [aria-label="Expand code"] {display:none}
+
+.ws-draft-notes {padding:.45rem 0}
+.ws-draft-notes h3 {font-size:1rem;margin:.4rem 0}
+.ws-draft-notes article {border-bottom:1px solid var(--border);padding:.5rem 0;overflow-wrap:anywhere}
+.ws-draft-notes blockquote {border-left:2px solid var(--border);padding:.35rem .6rem;margin:.35rem 0;white-space:pre-wrap}
+.ws-draft-note-form textarea {height:7rem!important;max-height:25vh}
+
+/* The Space header keeps search independent of its control row on narrow screens. */
+#space-view header {flex-wrap:wrap;min-width:0}
+#space-view header input {flex:1 1 16rem;min-width:8rem;margin:0}
+#space-view nav {flex-wrap:wrap;min-width:0}
+#space-view .ws-tabs {max-width:100%;flex:1 1 auto}
+#space-view .ws-tabs button {white-space:nowrap;flex:none}
+#space-view .ws-file-source {max-width:100%;min-height:36px}
+#space-view .ws-row small {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:720px) {
+    #space-view {padding-inline:16px;gap:12px}
+    #space-view header input {order:1;flex-basis:100%;width:100%;min-height:44px;box-sizing:border-box}
+    #space-view .ws-tabs {flex-basis:100%;width:100%}
+    #space-view nav {justify-content:flex-start}
+    #space-view nav :is(button,select) {min-height:44px}
+    #space-view .ws-file-source {margin-right:auto}
+    #space-view .grid {grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr))}
+    #space-view .grid .ws-row {grid-template-columns:minmax(0,1fr) auto}
 }

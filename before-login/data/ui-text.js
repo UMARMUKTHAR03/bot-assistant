@@ -41,3 +41,10 @@ Object.assign(oxygenDictionary,{
   "Example prompts":"மாதிரி குறிப்புகள்",
   "Select an example to fill the box. Nothing is generated automatically.":"பெட்டியில் நிரப்ப ஒரு மாதிரியைத் தேர்ந்தெடுக்கவும். எதுவும் தானாக உருவாக்கப்படாது."
 });
+
+Object.assign(oxygenDictionary,{
+  "More settings":"மேலும் அமைப்புகள்",
+  "Voice calls are unavailable here. Type a message instead.":"இங்கே குரல் அழைப்புகள் கிடைக்காது. செய்தியைத் தட்டச்சு செய்யுங்கள்.",
+  "Voice calls are unavailable here. Dictation converts speech to editable text.":"இங்கே குரல் அழைப்புகள் கிடைக்காது. பேச்சைத் திருத்தக்கூடிய உரையாக மாற்றலாம்.",
+  "Search preview (not connected)":"தேடல் முன்னோட்டம் (இணைக்கப்படவில்லை)"
+});

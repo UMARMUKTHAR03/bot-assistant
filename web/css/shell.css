@@ -95,6 +95,7 @@ body.chat-thread-mode .message-timestamp {display:none}
 .model-select small {white-space:normal; padding:.4rem .65rem; color:var(--muted); overflow-wrap:anywhere}
 .model-select button {white-space:normal; overflow-wrap:anywhere}
 #attachment-menu button {display:flex; align-items:center; gap:.68rem; min-width:0; font-size:.86rem; border-radius:.75rem; padding:.53rem .72rem}
+#attachment-menu #project-files-tool[hidden] {display:none}
 #attachment-menu button:hover, #attachment-menu button:focus-visible {background:var(--hover-bg)}
 #attachment-menu small {color:var(--muted); font-size:.82rem; font-weight:400; text-overflow:ellipsis; overflow:hidden}
 #attachment-menu kbd {margin-left:auto; font-size:.7rem; background:var(--hover-bg); padding:.14rem .38rem; border-radius:.55rem}
@@ -124,7 +125,11 @@ body.work-home .composer-wrap {transform:translateY(-46%)}
 .shell-dialog {width:min(30rem,94vw); padding:1.3rem; color:var(--ink); background:var(--surface); border:1px solid var(--border); border-radius:1.4rem}
 .shell-dialog::backdrop {background:#0009}
 .shell-dialog h2 {margin:0 0 1.1rem; font-size:1.12rem; font-weight:600}
-.shell-dialog input {display:block; width:100%; background:var(--chat-backdrop); color:var(--ink); border:1px solid var(--field-border); border-radius:.75rem; font:inherit; padding:.72rem}
+.shell-dialog input,.shell-dialog textarea {display:block; width:100%; background:var(--chat-backdrop); color:var(--ink); border:1px solid var(--field-border); border-radius:.75rem; font:inherit; padding:.72rem}
+.chat-delete-dialog label {display:flex;align-items:flex-start;gap:.65rem;cursor:pointer;margin:1rem 0}
+.chat-delete-dialog input[type=checkbox] {display:inline-block;width:1.15rem;height:1.15rem;flex:none;padding:0;margin:.15rem 0;accent-color:var(--ink)}
+.chat-delete-dialog p {line-height:1.45;overflow-wrap:anywhere}
+.shell-dialog textarea {resize:vertical; min-height:8rem; max-height:45dvh}
 .shell-dialog footer {display:flex; justify-content:flex-end; gap:.45rem; margin-top:1.3rem}
 .shell-dialog button {background:transparent; color:var(--ink); font-size:.87rem; font-weight:500; border-radius:1.25rem; padding:.65rem .95rem}
 .shell-dialog button:hover,.shell-dialog button.selected {background:var(--hover-bg)}
@@ -136,6 +141,9 @@ body.work-home .composer-wrap {transform:translateY(-46%)}
 .search-results button {display:flex; gap:.7rem; width:100%; text-align:start; align-items:center; border-radius:.65rem}
 .search-results svg {width:1rem;height:1rem}
 .search-results + footer {justify-content:start}
+.shell-dialog .search-filters {flex-wrap:wrap;gap:.25rem}
+.shell-dialog .search-filters button {min-height:36px}
+@media(max-width:42rem){.shell-dialog .search-filters button {min-height:44px}}
 .search-results + footer button:last-child {margin-left:auto}
 @media(max-width:42rem) {
   body.sidebar-collapsed .sidebar {padding-inline:.45rem}
@@ -296,3 +304,111 @@ body:not(.chat-thread-mode) #composer-model-pill {display:none}
 .app-modes button small {font-size:.78rem;color:var(--muted);font-weight:400}
 .sidebar-top .app-modes button:last-child {margin-top:.3rem;border-top:1px solid var(--border)}
 @media(prefers-reduced-motion:reduce) {.app-shell {transition:none}}
+
+/* Signed-in new chat: keep the writing surface spacious without altering Dot or Work. */
+@media (min-width:42.01rem) {
+  body.phone-home.is-empty-home .composer {--reading-width:48rem}
+  body.phone-home.is-empty-home .home-hero h1 {font-size:1.5rem;line-height:1.375}
+  body.phone-home.is-empty-home .home-suggestions {inset-inline:0;gap:.25rem}
+  body.phone-home.is-empty-home .home-suggestions button {min-height:3.25rem;padding:.68rem 1rem;font-size:1rem}
+  body.phone-home.is-empty-home .composer-icon,
+  body.phone-home.is-empty-home #temp-chat-btn {min-height:36px;min-width:36px}
+  body.phone-home.is-empty-home #composer-model-pill {min-height:36px;padding-inline:.8rem}
+  body.phone-home.is-empty-home #message {font-size:1rem}
+  body.phone-home.is-empty-home #attachment-menu button {min-height:36px;font-size:.875rem}
+  body.phone-home.is-empty-home:not(.sidebar-collapsed) .sidebar-item {min-height:2.2rem}
+}
+body.chat-thread-mode :is(#attach,#mic,#voice-shortcut,#temp-chat-btn,#composer-model-pill,#attachment-menu button):focus-visible {
+  outline:2px solid var(--ink);outline-offset:2px
+}
+body.chat-thread-mode #message:focus-visible {outline:2px solid var(--muted);outline-offset:-2px;border-radius:.5rem}
+
+
+/* Local, inert interactive table actions and visualization. */
+.md-table-card {min-width:0;max-width:100%;margin:.75rem 0}
+.md-table-actions {display:flex;align-items:center;gap:.4rem;flex-wrap:wrap;margin:.2rem 0 .4rem}
+.md-table-btn {color:var(--ink);background:var(--subtle);border:1px solid var(--border);border-radius:.55rem;padding:.4rem .65rem;min-height:36px;font:inherit;font-size:.8rem}
+.md-table-btn:is(:hover,:focus-visible) {background:var(--hover-bg)}
+.md-table-actions [role=status] {color:var(--muted);font-size:.8rem}
+.md-table-dialog {width:min(88vw,70rem);max-height:calc(100dvh - 2rem)}
+.md-table-dialog .md-table {max-height:calc(100dvh - 11rem);overflow:auto}
+.md-table th,.md-table td {overflow-wrap:anywhere;min-width:5rem}
+.md-table-chart {border:1px solid var(--border);border-radius:.75rem;padding:.65rem;margin-top:.65rem;overflow:hidden}
+.md-table-chart select {max-width:100%;min-height:36px}
+.md-chart-bars {display:grid;gap:.5rem;margin-top:.75rem}
+.md-chart-row {display:grid;grid-template-columns:minmax(3rem,1fr) minmax(4rem,2fr) minmax(2rem,auto);gap:.5rem;align-items:center;font-size:.8rem;overflow-wrap:anywhere}
+.md-chart-meter {position:relative;height:1.15rem;border-radius:.25rem;background:var(--subtle)}
+.md-chart-meter::before {content:"";position:absolute;top:0;bottom:0;left:50%;border-left:1px solid var(--muted)}
+.md-chart-bar {position:absolute;top:.15rem;bottom:.15rem;border-radius:.2rem;background:#437ee2}
+.md-chart-bar.negative {background:#cb7950}
+@media(max-width:48rem) {.md-table-btn,.md-table-chart select {min-height:44px}.md-table-dialog {width:calc(100% - 1rem);padding:.75rem}}
+
+.study-cards-dialog {width:min(38rem,calc(100% - 1rem))}
+.study-cards-dialog :is(label,fieldset) {display:grid;gap:.4rem;margin:.65rem 0;min-width:0}
+.study-cards-dialog fieldset {border:1px solid var(--border);border-radius:.6rem;padding:.7rem}
+.study-cards-dialog :is(input,textarea) {width:100%;max-width:100%;border:1px solid var(--border);border-radius:.5rem;background:var(--composer-bg);color:var(--ink);padding:.5rem;font:inherit}
+.study-cards-dialog button {border:1px solid var(--border);background:var(--subtle);color:var(--ink);border-radius:.55rem;padding:.5rem .7rem;min-height:44px;margin:.2rem;overflow-wrap:anywhere;white-space:normal}
+.study-card-actions {display:flex;flex-wrap:wrap;gap:.3rem}
+.study-card-face {border:1px solid var(--border);border-radius:1rem;min-height:8rem;padding:1rem;display:grid;place-items:center;white-space:pre-wrap;overflow-wrap:anywhere;text-align:center}
+
+
+/* Mode is an explicit, removable sibling of the input, never part of its draft. */
+#study-chip:not([hidden]), #study-suggestion:not([hidden]), #plan-chip:not([hidden]) {
+    display:inline-flex; align-items:center; justify-self:start; align-self:flex-start;
+    gap:.5rem; margin:0 0 .25rem .4rem; min-height:2rem; border:1px solid var(--line);
+    border-radius:1.2rem; padding:.2rem .75rem; color:var(--ink); background:var(--composer-bg);
+    cursor:pointer;
+}
+#study-chip:focus-visible,#study-suggestion:focus-visible,#plan-chip:focus-visible {outline:2px solid var(--accent);outline-offset:2px}
+@media(pointer:coarse) { #study-chip:not([hidden]),#study-suggestion:not([hidden]),#plan-chip:not([hidden]) {min-height:44px} }
+
+.answer-source-meta {display:block;color:var(--muted);overflow-wrap:anywhere}
+.answer-source-meta time {display:inline}
+.answer-sources-open {margin-top:.5rem}
+.answer-sources-dialog {box-sizing:border-box;width:min(36rem,calc(100% - 1rem));max-height:calc(100dvh - 1rem);overflow:auto}
+.answer-sources-dialog .message-sources {padding-inline-start:1.3rem;overflow-wrap:anywhere}
+@media(pointer:coarse){.answer-sources-open,.answer-sources-dialog button,.answer-sources-dialog a{min-height:44px}.answer-sources-dialog a{display:inline-flex;align-items:center}}
+
+/* Paused status remains visible, with an explicit resume action and retained draft. */
+.assistant-paused-badge:not([hidden]) {display:inline-flex;padding:.2rem .55rem;border-radius:1rem;color:var(--muted);background:var(--subtle);font-size:.76rem}
+#paused-composer:not([hidden]) {display:flex;flex-direction:column;align-items:center;gap:.4rem;text-align:center;padding:.6rem;color:var(--muted);font-size:.85rem}
+#paused-composer p {margin:0}
+#resume-composer {min-height:44px;border-radius:2rem;padding:.55rem 1.15rem;background:var(--surface);border:1px solid var(--line);color:var(--ink);font:inherit;cursor:pointer}
+#resume-composer:focus-visible {outline:2px solid var(--accent);outline-offset:2px}
+.assistant-paused #composer :is(.composer-stack,.attachment-area,#study-chip,#study-suggestion,#plan-chip) {display:none!important}
+
+/* Visual refinement: coherent prompt rows and an independently scrollable tool menu. */
+#home-suggestions button .ui-icon {flex:none;width:1.15rem;height:1.15rem;color:var(--muted)}
+#home-suggestions button {color:var(--ink);line-height:1.45}
+#home-suggestions button:hover {background:var(--hover-bg)}
+#attachment-menu {overscroll-behavior:contain;scrollbar-width:thin;border:1px solid var(--border);box-shadow:0 10px 30px #0002}
+#attachment-menu button {gap:.75rem;text-align:start;align-items:center}
+#attachment-menu button .tool-label {display:flex;flex-wrap:wrap;align-items:baseline;gap:.25rem .65rem;min-width:0;flex:1;white-space:normal}
+#attachment-menu button .tool-name {white-space:normal;font-weight:500;overflow-wrap:anywhere}
+#attachment-menu button .tool-label small {white-space:normal;overflow:visible;text-overflow:clip;flex:0 1 auto;line-height:1.35}
+#attachment-menu button .ui-icon {color:var(--muted)}
+#attachment-menu button:disabled {opacity:.65}
+@media(max-width:42rem) {
+    #attachment-menu button .tool-label {display:grid;gap:.12rem}
+    #attachment-menu button .tool-label small {font-size:.76rem}
+    #attachment-menu button {padding:.6rem .8rem}
+}
+@media(min-width:42.01rem){
+  body:not(.sidebar-collapsed) .projects-section #new-project-btn {opacity:1}
+}
+
+/* Direct reference: 35–36px desktop navigation and controls; retain larger
+   touch targets on phone widths. */
+@media(min-width:65rem){
+  .sidebar-item,.thread-select {min-height:35px;font-size:.875rem}
+  .composer-stack .composer-icon {width:36px;height:36px}
+  .home-hero h1 {font-size:1.5rem}
+  #attachment-menu button {min-height:36px;font-size:.875rem}
+}
+.thread-rename-form {grid-column:1/-1;display:flex;align-items:center;gap:.15rem;padding:.2rem;min-width:0}
+.thread-rename-form input {width:0;min-width:0;flex:1;border:1px solid var(--border);border-radius:.4rem;background:var(--surface);color:var(--ink);padding:.45rem;font:inherit}
+.thread-rename-form button {min-width:32px;min-height:32px;background:var(--surface);color:var(--ink);border:1px solid var(--border);border-radius:.45rem}
+@media(max-width:42rem) {.thread-rename-form button{min-width:44px;min-height:44px}}
+.thread-context-menu {max-width:calc(100vw - 12px);max-height:min(65dvh,calc(100dvh - 12px))}
+.message-actions .message-action {min-width:32px;min-height:32px}
+@media(max-width:42rem){.message-actions .message-action {min-width:44px;min-height:44px}}

@@ -20,7 +20,8 @@ form.onsubmit = async event => {
     submit.disabled = toggle.disabled = true;
     try {
         const response = await fetch(register ? "/auth/register" : "/auth/login", {
-            method: "POST", headers: {"Content-Type":"application/json"},
+            method: "POST", mode:"same-origin", credentials:"same-origin", redirect:"error",
+            referrerPolicy:"same-origin", referrer:location.origin+"/", headers: {"Content-Type":"application/json"},
             body: JSON.stringify(Object.fromEntries(new FormData(form)))
         });
         if (response.ok) {

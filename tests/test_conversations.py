@@ -42,7 +42,7 @@ class ConversationTests(unittest.TestCase):
 
     def test_temporary_memory_requires_opt_in_and_never_saves_automatically(self):
         self.state.change_memory({"action": "save", "note": "Orchids are purple"})
-        self.state.update_config({"ui_prefs": '{"personality":"Brief"}'})
+        self.state.update_config({"ui_prefs": '{"personality":"Brief","temporaryPersonalized":true}'})
         self.chat.turn("Orchids", thread_id="__temp__")
         self.assertNotIn("memory", self.adapter.reply.call_args.kwargs)
         self.assertFalse(self.adapter.reply.call_args.kwargs["instructions"])

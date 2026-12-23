@@ -79,6 +79,8 @@ class UnifiedEntryTest(unittest.TestCase):
             cookie = hdr["Set-Cookie"].split(";", 1)[0]
             self.assertEqual(req("GET", "/", cookie=cookie)[0], 200)
             self.assertIn(b"Existing workspace fixture", req("GET", "/account.js", cookie=cookie)[2])
+            self.assertIn(b'"passwordManagement": "sign-in-provider"', req("GET", "/account.js", cookie=cookie)[2])
+            self.assertIn(b'"referenceCatalog": true', req("GET", "/account.js", cookie=cookie)[2])
             self.assertIs(accounts.workspace(owner), workspace)
             self.assertEqual(req("POST", "/auth/logout", {}, cookie=cookie)[0], 200)
             self.assertEqual(req("GET", "/", cookie=cookie)[0], 303)

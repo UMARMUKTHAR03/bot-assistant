@@ -271,6 +271,10 @@ class DotBrowserManager:
 
     def interact(self, action, payload):
         self._require("user")
+        if self.hosted and (action == "type" or (action == "key" and payload.get("key") not in (
+                "Enter", "Tab", "Shift+Tab", "Escape", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight",
+                "Home", "End", "PageDown", "PageUp"))):
+            raise ValueError("Hosted reading mode does not accept text entry. Open the official site separately for sign-in or forms.")
 
         def act(page):
             self._require("user")

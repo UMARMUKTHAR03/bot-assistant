@@ -826,7 +826,9 @@ class HybridRouterAdapter:
         active.warmup()
 
     def reply(self, messages, **options):
-        if not messages[-1].get("attachments") and not options.get("articles"):
+        # Tutors need to see arithmetic questions too; otherwise this fast path only returns a number.
+        guided_study = options.pop("guided_study", False)
+        if not guided_study and not messages[-1].get("attachments") and not options.get("articles"):
             result = numeric_answer(messages[-1]["content"])
             if result is not None:
                 if options.get("cancelled") and options["cancelled"]():

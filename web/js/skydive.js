@@ -37,15 +37,27 @@
     const act = prefButton("Do it", () => mode(true));
     tabs.append(ask, act);
     const choices = node("div", null, "sky-sources");
-    const upload = node("input");
-    upload.type = "file";
-    upload.hidden = true;
-    upload.accept = "image/png,image/jpeg,image/webp,video/mp4,video/webm,video/quicktime";
-    upload.onchange = () => {
-        const file = upload.files[0];
-        upload.value = "";
-        if (file) openMedia(file.type.startsWith("video/") ? "video" : "image", file);
-    };
+    let pendingPicker;
+    function discardPicker() {
+        if (!pendingPicker) return;
+        pendingPicker.onchange = pendingPicker.oncancel = null;
+        pendingPicker.remove(); pendingPicker = null;
+    }
+    function chooseFile() {
+        discardPicker();
+        const picker = pendingPicker = node("input");
+        picker.type = "file"; picker.hidden = true;
+        picker.accept = "image/png,image/jpeg,image/webp,video/mp4,video/webm,video/quicktime";
+        picker.oncancel = discardPicker;
+        picker.onchange = () => {
+            if (pendingPicker !== picker || host.hidden || host.classList.contains("mini")) return;
+            const file = picker.files[0];
+            discardPicker();
+            if (file) openMedia(file.type.startsWith("video/") ? "video" : "image", file);
+        };
+        choices.append(picker);
+        picker.click();
+    }
     const start = (title, glyph, cb) => {
         const item = prefButton(title, cb);
         item.prepend(icon(glyph));
@@ -53,7 +65,7 @@
     };
     if (navigator.mediaDevices?.getDisplayMedia) start("Screen", "sidebar", () => openMedia("screen"));
     if (navigator.mediaDevices?.getUserMedia) start("Camera", "video", () => openMedia("camera"));
-    start("Image or video", "plus", () => upload.click());
+    start("Image or video", "plus", chooseFile);
     const stage = node("div", null, "sky-stage");
     const canvasWrap = node("div", null, "sky-frame");
     const stageTools = node("div", null, "sky-media-controls");
@@ -81,7 +93,8 @@
             source.stop();
         }),
     );
-    stage.append(canvasWrap, stageTools);
+    const sourceLabel = node("small");
+    stage.append(sourceLabel, canvasWrap, stageTools);
     stage.hidden = true;
     const examples = node("div", null, "sky-examples");
     const result = node("div", null, "sky-result");
@@ -97,7 +110,7 @@
     sendButton.type = "submit";
     prompt.append(field, micButton, sendButton);
     const foot = node("small");
-    body.append(tabs, choices, upload, stage, examples, result, prompt, foot);
+    body.append(tabs, choices, stage, examples, result, prompt, foot);
     host.append(header, body);
     document.body.append(host);
 
@@ -128,6 +141,7 @@
         marked = null;
     }
     function cancel() {
+        discardPicker();
         zoom?.close();
         zoom = null;
         active?.abort();
@@ -205,8 +219,9 @@
         foot.textContent = photo
             ? "Send shares one frame with " +
               (provider ? "Oxygen and " + provider.model : "Oxygen for text recognition") +
-              ". Avoid sensitive information."
-            : "Inside Oxygen, or choose a picture for guidance. Press Esc twice to stop.";
+              ". Guidance cannot click or type in another app. Avoid sensitive information."
+            : "Actions work only inside Oxygen. Choose a picture for guidance, not control of another app. " +
+              (matchMedia("(pointer:coarse)").matches ? "Tap Stop to stop." : "Choose Stop or press Esc twice to stop.");
     }
     function mode(value) {
         perform = value;
@@ -217,6 +232,7 @@
     function preview() {
         cancel();
         stage.hidden = false;
+        sourceLabel.textContent = source.description;
         canvasWrap.replaceChildren(source.image || source.video);
         expand.hidden = again.hidden = true;
         result.replaceChildren();
@@ -422,12 +438,18 @@
         again.textContent = source.mode === "video" ? "Choose another moment" : "Back to live preview";
         result.textContent = "Reading the frame…";
         const controller = (active = new AbortController());
-        const data = await request("/api/skydive", {
-            method: "POST",
-            headers: { ...window.providerHeaders(), "Content-Type": "application/json" },
-            body: JSON.stringify({ question, frame, history, instructions: window.prefs.skyRules }),
-            signal: controller.signal,
-        });
+        let data;
+        try {
+            data = await request("/api/skydive", {
+                method: "POST",
+                headers: { ...window.providerHeaders(), "Content-Type": "application/json" },
+                body: JSON.stringify({ question, frame, history, instructions: window.prefs.skyRules }),
+                signal: controller.signal,
+            });
+        } catch (error) {
+            if (active === controller) throw error;
+            return;
+        }
         if (active !== controller) return;
         history = [
             ...history,
@@ -435,6 +457,9 @@
             { role: "assistant", content: data.answer },
         ].slice(-4);
         show(data.answer);
+        const markers = node("div", null, "sky-markers");
+        markers.setAttribute("role", "group");
+        markers.setAttribute("aria-label", "Frame markers");
         for (const [i, point] of data.points.entries()) {
             const pin = node("b", String(i + 1), "sky-pin");
             pin.title = point.label;
@@ -442,8 +467,20 @@
             pin.style.left = point.x + "%";
             pin.style.top = point.y + "%";
             canvasWrap.append(pin);
-            result.append(node("small", i + 1 + " · " + point.label));
+            pin.setAttribute("aria-hidden", "true");
+            const row = node("div", null, "sky-marker-row");
+            const remove = prefButton("Remove", () => {
+                const next = row.nextElementSibling || row.previousElementSibling;
+                pin.remove();
+                row.remove();
+                if (!markers.childElementCount) markers.remove();
+                (next?.querySelector("button") || field).focus();
+            });
+            remove.setAttribute("aria-label", "Remove marker " + (i + 1) + ": " + point.label);
+            row.append(node("span", (i + 1) + " · " + point.label), remove);
+            markers.append(row);
         }
+        if (markers.childElementCount) result.append(markers);
     }
     prompt.onsubmit = async (event) => {
         event.preventDefault();
@@ -503,6 +540,7 @@
         },
         true,
     );
+    window.addEventListener("threadchange", () => { if (!host.hidden) close(); });
     window.addEventListener("pagehide", close);
     window.addEventListener("prefchange", () => {
         $("#sky-open").title =

@@ -1,6 +1,7 @@
 """SQLite-backed background scheduler for Dot reminders and recurring tasks."""
 
 import json
+import hashlib
 from threading import Lock
 from backend.assistant_state import record_activity
 import sqlite3
@@ -8,6 +9,11 @@ from backend import storage
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from threading import Event, Thread
+
+
+def _revision(values):
+    """Optimistic concurrency marker; not an authentication token."""
+    return hashlib.sha256(json.dumps(list(values),ensure_ascii=False).encode()).hexdigest()
 
 
 class DotScheduler:
@@ -58,6 +64,7 @@ class DotScheduler:
                     "nextRunAt": next_run,
                     "lastRunAt": last_run,
                     "enabled": bool(enabled),
+                    "revision": _revision((tid,title,prompt,kind,interval,next_run,last_run,enabled)),
                     "runs": [{"time":stamp,"status":status,"detail":detail}
                              for stamp,status,detail in conn.execute(
                                  "SELECT occurred,status,detail FROM task_runs WHERE task=? ORDER BY id DESC LIMIT 10",(tid,))],
@@ -84,6 +91,43 @@ class DotScheduler:
                    VALUES (?, ?, ?, ?, ?, 1, ?)""",
                 (clean_title, clean_prompt, kind, interval, next_run, now.isoformat()),
             )
+        self._wake.set()
+        return self.list_tasks()
+
+    def edit_task(self, task_id, revision, title, prompt, *, kind, interval_minutes, next_run_at):
+        if type(task_id) is not int or not (0 < task_id <= 2**63-1) or not isinstance(revision,str):
+            raise ValueError("Choose a saved task to edit.")
+        if not isinstance(title,str) or not isinstance(prompt,str):
+            raise ValueError("Enter a task title and instructions.")
+        title, prompt = " ".join(title.split()), " ".join(prompt.split())
+        if not 0 < len(title) <= 100 or not 0 < len(prompt) <= 500:
+            raise ValueError("Use a title of 1–100 characters and instructions of 1–500 characters.")
+        if type(interval_minutes) is not int or not 0 <= interval_minutes <= 525600:
+            raise ValueError("Use a repeat interval of 0 to 525600 whole minutes.")
+        if kind not in ("reminder","summary","research","monitor"):
+            raise ValueError("Choose a supported scheduled task.")
+        if kind == "reminder" and interval_minutes:
+            kind = "recurring"
+        if not isinstance(next_run_at,str) or len(next_run_at)>64:
+            raise ValueError("Choose a valid next run.")
+        with self.state.lock, closing(storage.connect(self.database)) as conn, conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute("SELECT id,title,prompt,kind,interval_minutes,next_run_at,last_run_at,enabled FROM scheduled_tasks WHERE id=?",(task_id,)).fetchone()
+            if row is None:
+                raise ValueError("Scheduled task not found.")
+            if revision != _revision(row):
+                raise ValueError("This task changed. Reopen it before editing.")
+            if next_run_at != row[5]:
+                try:
+                    due = datetime.fromisoformat(next_run_at)
+                    if due.tzinfo is None: raise ValueError()
+                    due = due.astimezone(timezone.utc)
+                    if not timedelta(0) < due-datetime.now(timezone.utc) <= timedelta(days=365): raise ValueError()
+                except (ValueError, OverflowError):
+                    raise ValueError("Choose a future time within one year.") from None
+                next_run_at = due.isoformat()
+            conn.execute("UPDATE scheduled_tasks SET title=?,prompt=?,kind=?,interval_minutes=?,next_run_at=? WHERE id=?",
+                         (title,prompt,kind,interval_minutes,next_run_at,task_id))
         self._wake.set()
         return self.list_tasks()
 
@@ -119,7 +163,9 @@ class DotScheduler:
         tid,title,prompt,kind,interval,due = job
         def valid(conn):
             return conn.execute("""SELECT 1 FROM scheduled_tasks,assistant_profile
-                WHERE scheduled_tasks.id=? AND next_run_at=? AND enabled=1 AND paused=0""",(tid,due)).fetchone()
+                WHERE scheduled_tasks.id=? AND next_run_at=? AND enabled=1 AND paused=0
+                AND scheduled_tasks.title=? AND scheduled_tasks.prompt=? AND scheduled_tasks.kind=? AND interval_minutes=?""",
+                (tid,due,title,prompt,kind,interval)).fetchone()
         with closing(storage.connect(self.database)) as db:
             if not valid(db):
                 return 0

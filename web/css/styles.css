@@ -2922,3 +2922,9 @@ dialog::backdrop {
         color: var(--ink);
     }
 }
+
+.chat-export-field {display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.5rem;padding:.35rem 0}
+.chat-export-field select {max-width:100%}
+dialog[aria-label="Export chat text"] {max-height:85dvh;overflow:auto}
+dialog[aria-label="Export chat text"] fieldset {min-width:0}
+dialog[aria-label="Export chat text"] a[download] {color:var(--ink);text-decoration:underline;padding:.45rem}

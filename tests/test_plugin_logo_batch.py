@@ -18,6 +18,7 @@ APPROVED = {
     "plugins_6ab1957381a88191b41034b7a47dc51f": ("Pinecone", "https://www.pinecone.io/"),
     "plugin_asdk_app_69431e6d26b88191b4029488aeb42f5b": ("ClickUp", "https://clickup.com/"),
     "plugin_asdk_app_6a20b18a639081918c1b438f8381b27e": ("Trello", "https://trello.com/"),
+    "plugin_asdk_app_693ca6ce2db08191bb52d66743c65184": ("Airtable", "https://www.airtable.com/"),
 }
 def registry():
     script = (SRC/"data/plugin-logo-registry.js").read_text() + '\nconsole.log(JSON.stringify(oxygenPluginLogoRecords));'
@@ -35,7 +36,7 @@ class PluginLogoBatch(unittest.TestCase):
         self.assertTrue(any(v>1 for v in Counter(ids.values()).values()))  # names are not keys
         rows=registry()
         mapped={r['id'] for r in rows}
-        self.assertEqual(len(rows),20)
+        self.assertEqual(len(rows),21)
         self.assertEqual(len(rows),len(mapped))
         self.assertTrue(mapped<=ids.keys())
         self.assertEqual(set(APPROVED),{r['id'] for r in rows if r.get('publisherSite')})
@@ -47,10 +48,29 @@ class PluginLogoBatch(unittest.TestCase):
         holds=json.loads((ROOT/"docs/reference/plugin-logo-holds.json").read_text())['holds']
         held={r['id'] for r in holds}
         self.assertEqual(len(held),len(holds))
-        self.assertEqual(Counter(r['status'] for r in holds),{'rights_restricted':36,'rights_unclear':2})
+        self.assertEqual(Counter(r['status'] for r in holds),{'rights_restricted':38,'rights_unclear':3})
         self.assertFalse(held & mapped)
         self.assertTrue(all(ids.get(r['id'])==r['name'] and r['reason'] and r['rightsUrl'].startswith('https://') for r in holds))
-        self.assertEqual(len(ids.keys()-held-mapped),6842)
+        self.assertEqual(len(ids.keys()-held-mapped),6838)
+
+    def test_original_category_pngs_exact_bounded_assets(self):
+        source=(SRC/"data/plugin-catalog.js").read_text()
+        manifest=json.JSONDecoder().raw_decode(source.split("const referenceManifest = ",1)[1])[0]
+        categories={c['slug'] for c in manifest['categories']}
+        icons=SRC/"assets/plugin-category-icons"
+        workspace=ROOT/"web/icons/plugin-category-icons"
+        self.assertEqual({p.stem for p in icons.glob('*.png')},categories)
+        self.assertEqual({p.stem for p in workspace.glob('*.png')},categories)
+        mapped={row['id'] for row in registry()}
+        self.assertEqual(len({r['id'] for r in manifest['records']}-mapped),6879)
+        for name in categories:
+            path=icons/(name+'.png')
+            self.assertTrue(path.is_file() and not path.is_symlink())
+            self.assertEqual(path.read_bytes(),(workspace/path.name).read_bytes())
+            self.assertLess(path.stat().st_size,16*1024)
+            with Image.open(path) as image:
+                self.assertEqual((image.format,image.size,image.n_frames),('PNG',(64,64),1))
+                image.verify()
 
     def test_local_bounded_pinned_artwork(self):
         rows=registry()

@@ -32,7 +32,10 @@
     <script src="/platform.js" defer></script>
     <script src="/vision.js" defer></script>
     <script src="/skydive.js" defer></script>
+    <script src="/media-diagnostics.js" defer></script>
     <script src="/dot.js" defer></script>
+    <script src="/study.js" defer></script>
+    <script src="/reply-tools.js" defer></script>
 
 </head>
 <body>
@@ -318,6 +321,7 @@
                                     <svg class="ui-icon" aria-hidden="true"><use href="#icon-edit"/></svg>
                                 </button>
                             </div>
+                            <span id="assistant-paused-badge" class="assistant-paused-badge" hidden role="status">Paused</span>
                             <span class="assistant-thinking" hidden><svg class="ui-icon" aria-hidden="true"><use href="#icon-bulb"/></svg>Thinking…</span>
                         </div>
                         <div class="header-actions">
@@ -368,9 +372,13 @@
                         <svg class="ui-icon" aria-hidden="true"><use href="#icon-arrow-down"/></svg>
                     </button>
                     <form id="composer" class="composer">
+                        <div id="paused-composer" hidden><p role="status">Assistant paused. Your draft is kept.</p><button id="resume-composer" type="button" aria-label="Resume assistant"><span aria-hidden="true">▶</span> Resume assistant</button></div>
                         <div class="attachment-area" id="attachment-area" hidden>
                             <ul id="selected-files" aria-label="Selected attachments"></ul>
                         </div>
+                        <button id="study-chip" type="button" aria-label="Remove Study mode" title="Remove Study mode" hidden>Study <span aria-hidden="true">×</span></button>
+                        <button id="study-suggestion" type="button" hidden>Use Study mode</button>
+                        <button id="plan-chip" type="button" aria-label="Remove Plan first" title="Remove Plan first" hidden>Plan first <span aria-hidden="true">×</span></button>
                         <label class="sr-only" for="message">Message</label>
                         <div class="composer-stack">
                             <div id="reply-preview" class="reply-preview" hidden>
@@ -783,7 +791,7 @@
 
     <dialog id="memory-dialog" class="settings-dialog" aria-labelledby="memory-title">
         <h2 id="memory-title">Memory</h2>
-        <p>Save notes you want <span data-assistant-name>Dot</span> to use in future replies. Memory is stored locally, separately from chat history.</p>
+        <p>Save notes you want <span data-assistant-name>Dot</span> to use in future replies. Memory is saved in your Oxygen workspace, separately from chat history.</p>
         <ul id="memory-list" aria-label="Saved memory"></ul>
         <form id="memory-form">
             <label for="memory-note">Memory note</label>

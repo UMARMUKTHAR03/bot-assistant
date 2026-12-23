@@ -12,9 +12,11 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from backend import local_images
 
+LOOPBACK_HOSTS = ('127.0.0.1', '::1', 'localhost')
+
 
 def ollama_tag(model, host, port):
-    if host not in ('127.0.0.1', '::1', 'localhost'):
+    if host not in LOOPBACK_HOSTS:
         return False, 'Not probed: this command only inspects a loopback Ollama server.'
     conn = None
     try:
@@ -42,16 +44,35 @@ def inspect(args, env):
     def add(name, state, note):
         rows.append({'check':name,'state':state,'note':note})
     origin = env.get('BOT_ORIGIN', '')
-    add('Local account origin', 'ok' if not origin or local_images.loopback_origin(origin) else 'unavailable',
-        'For native visitor mode bind the application to loopback; set BOT_ORIGIN to the same address and port.')
-    cloud = (env.get('BOT_PROVIDER', 'ollama') != 'ollama' or bool(env.get('OXYGEN_UNIFIED_ENTRY'))
-             or env.get('BOT_OLLAMA_HOST', '127.0.0.1') not in ('127.0.0.1', 'localhost', '::1'))
-    add('Local chat route', 'unavailable' if cloud else 'ok', 'Expected the Ollama workspace, not hosted guest or cloud inference.')
-    if args.probe_ollama:
+    bind_host = getattr(args, 'host', None) or env.get('BOT_HOST') or '127.0.0.1'
+    # Match the trusted process configuration used by app.local_personal_keys_allowed.
+    # This is a native preflight: even a loopback origin does not establish that
+    # a wildcard/container bind is published exclusively to loopback.
+    hosted = bool(env.get('RENDER') or env.get('OXYGEN_UNIFIED_ENTRY'))
+    private = (not hosted and bind_host in LOOPBACK_HOSTS
+               and local_images.visitor_workspace(bind_host, origin))
+    if hosted:
+        origin_note = 'Hosted/Render guest configuration detected; personal keys are not supported here.'
+    elif bind_host not in LOOPBACK_HOSTS:
+        origin_note = ('Non-loopback bind: private exposure cannot be verified by this native preflight. '
+                       'For Compose verify loopback-only port publication separately.')
+    elif not private:
+        origin_note = 'Use a valid loopback BOT_ORIGIN matching the native app address and port.'
+    else:
+        origin_note = ('Native loopback configuration only; match BOT_ORIGIN to the actual app address and port. '
+                       'This does not verify a running server or personal API keys.')
+    add('Local account origin', 'ok' if private else 'unavailable', origin_note)
+    cloud = (env.get('BOT_PROVIDER', 'ollama') != 'ollama'
+             or env.get('BOT_OLLAMA_HOST', '127.0.0.1') not in LOOPBACK_HOSTS)
+    local_chat = private and not cloud
+    add('Local chat route', 'ok' if local_chat else 'unavailable',
+        'Expected the native loopback Ollama workspace, not hosted guest, cloud inference or unverified network exposure.')
+    if args.probe_ollama and local_chat:
         okay, msg = ollama_tag(args.model, env.get('BOT_OLLAMA_HOST','127.0.0.1'), env.get('BOT_OLLAMA_PORT','11434'))
         add('Ollama weights', 'ok' if okay else 'unavailable', msg)
     else:
-        add('Ollama weights', 'not probed', 'Use --probe-ollama for a loopback model-list check.')
+        add('Ollama weights', 'not probed', ('Not probed: native local chat configuration was not established.'
+                                             if args.probe_ollama else 'Use --probe-ollama for a loopback model-list check.'))
     path = Path(args.whisper_model)
     installed = find_spec('pywhispercpp') is not None or bool(shutil.which('whisper-cli')) or (ROOT/'whisper'/'whisper-cli.exe').is_file()
     valid = env.get('TRANSCRIPTION_PROVIDER') != 'openai' and installed and path.is_file() and path.stat().st_size > 0
@@ -65,6 +86,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--probe-ollama', action='store_true', help='GET the loopback model list without inference')
     parser.add_argument('--model', default='qwen3:1.7b')
+    parser.add_argument('--host', help='Match the intended native app.py --host override (otherwise BOT_HOST or 127.0.0.1)')
     parser.add_argument('--whisper-model', default=str(ROOT/'models'/'ggml-base.bin'))
     parser.add_argument('--json', action='store_true')
     args = parser.parse_args()

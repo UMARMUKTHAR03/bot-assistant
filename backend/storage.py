@@ -209,12 +209,23 @@ def configure(root,env=None):
 
 REMOTE_BLOB_MAX=1024*1024
 REMOTE_BLOB_TOTAL=64*1024*1024
+def retained_file_bytes(cn,source):
+    table,size=("attachment_blobs","length(data)") if source=="uploaded" else ("generated_files","size_bytes")
+    used=cn.execute(f"SELECT coalesce(sum({size}),0) FROM {table}").fetchone()[0]
+    if cn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='space_trash'").fetchone():
+        used+=cn.execute("SELECT coalesce(sum(size_bytes),0) FROM space_trash WHERE source=?",(source,)).fetchone()[0]
+    if source=="generated" and cn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='space_draft_versions'").fetchone():
+        used+=cn.execute("SELECT coalesce(sum(length(data)+length(CAST(source_text AS BLOB))),0) FROM space_draft_versions").fetchone()[0]
+    if source=="generated" and cn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='space_draft_notes'").fetchone():
+        used+=cn.execute("SELECT coalesce(sum(length(CAST(excerpt AS BLOB))+length(CAST(note AS BLOB))),0) FROM space_draft_notes").fetchone()[0]
+    return used
+
+
 def check_blob(cn,size):
     if not remote_enabled():return
     if size>REMOTE_BLOB_MAX:raise ValueError("Durable file limit is 1 MiB per file.")
-    used=cn.execute("SELECT coalesce(sum(length(data)),0) FROM attachment_blobs").fetchone()[0]
-    used+=cn.execute("SELECT coalesce(sum(size_bytes),0) FROM generated_files").fetchone()[0]
-    if used+size>REMOTE_BLOB_TOTAL:raise ValueError("Durable file storage limit reached. Delete unneeded files.")
+    used=retained_file_bytes(cn,"uploaded")+retained_file_bytes(cn,"generated")
+    if used+size>REMOTE_BLOB_TOTAL:raise ValueError("Durable file storage limit reached. Permanently remove unneeded files from Trash.")
 
 def verify_startup():
     if _router is not None:_router.preflight()

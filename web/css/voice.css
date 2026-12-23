@@ -126,3 +126,33 @@
   #transcript-expand {display:none}
   #transcript-pane {padding-bottom:max(.85rem,env(safe-area-inset-bottom))}
 }
+
+/* Make the two consequential actions readable in the desktop call panel. */
+@media(min-width:42.01rem) {
+  body.call-active #call-panel .call-controls :is(#call-mute,#call-end) {
+      display:flex;align-items:center;justify-content:center;gap:.45rem;
+      min-height:36px;height:auto;padding:.45rem .7rem;font-size:.8rem
+  }
+  body.call-active #call-panel .call-controls :is(#call-mute-label,.end-btn-text) {
+      display:inline;position:static;width:auto;height:auto;overflow:visible;clip-path:none;clip:auto;white-space:nowrap
+  }
+}
+
+/* Keep Dot's profile and separate new-chat entry reachable on narrow web layouts. */
+#dot-new-chat {display:none}
+@media(max-width:42rem) {
+  body:not(.chat-thread-mode) .chat-header #profile-open {display:grid!important}
+  body:not(.chat-thread-mode) .chat-header :is(#call-open,#profile-open,#assistant-menu summary,#dot-new-chat) {
+    width:36px;height:36px;min-width:36px;flex:none
+  }
+  body:not(.chat-thread-mode) .chat-header .header-actions {gap:.15rem}
+  body:not(.chat-thread-mode) .chat-header #profile-identity [data-assistant-name] {max-width:7rem}
+  body:not(.chat-thread-mode) #assistant-menu .theme-options {max-width:80vw;max-height:calc(100dvh - 5rem);overflow:auto}
+  @media(min-width:24rem) {
+    body:not(.chat-thread-mode) #dot-new-chat {display:inline-grid;place-items:center}
+  }
+  @media(max-width:23.99rem) {
+    body:not(.chat-thread-mode) .chat-header #profile-identity [data-assistant-name] {max-width:4.6rem}
+    body:not(.chat-thread-mode) .chat-header .header-row {grid-template-columns:minmax(0,1fr) minmax(0,5.5rem) minmax(0,1fr)}
+  }
+}

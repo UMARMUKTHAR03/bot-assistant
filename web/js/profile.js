@@ -104,6 +104,9 @@ function applyProfile(data, recordCall = true) {
     lastActive.textContent = data.lastActive ? "Last active " + displayTime(data.lastActive) : "";
     lastActive.hidden = Boolean(activeCall) || !data.lastActive;
     pauseAction.textContent = data.paused ? "Resume" : "Pause";
+    document.querySelector("#dot-talk").disabled = assistantPaused;
+    document.querySelector("#call-open").disabled = assistantPaused;
+    syncLockState();
     window.syncSearch?.();
     document.querySelector("#activity-empty").hidden = data.activity.length > 0;
     activityList.replaceChildren(...data.activity.map(({label, at}) => {
@@ -166,7 +169,7 @@ async function saveProfile(action, values = {}) {
         if (action === "resume") {
             showTurnStatus("Assistant resumed.");
         } else if (action === "pause") {
-            showTurnStatus("Assistant paused.");
+            showTurnStatus("");
         } else if (action === "reboot") {
             showTurnStatus("Assistant session rebooted.");
         } else if (action === "delete") {
@@ -331,6 +334,15 @@ assistantDialog.addEventListener("close", () => {
         resetAvatarSelection();
         settingsSubmit.disabled = false;
     }
+});
+
+document.querySelector("#resume-composer")?.addEventListener("click", async () => {
+    const b = document.querySelector("#resume-composer");
+    if (!assistantPaused || savingProfile) return;
+    b.disabled = true;
+    await saveProfile("resume");
+    b.disabled = false;
+    if (!assistantPaused && !input.disabled) input.focus({preventScroll:true});
 });
 
 function openAssistantEditor(action) {
@@ -574,7 +586,7 @@ function populateSettingsUI(data) {
         info.append(title, desc);
         const badge = document.createElement("span");
         badge.className = "key-badge";
-        badge.textContent = pl.connected ? "Ready" : "Needs setup";
+        badge.textContent = pl.connected ? "Ready" : "Not configured";
         li.append(info, badge);
         return li;
     }));
@@ -639,9 +651,23 @@ document.querySelector("#plugins-view-back")?.addEventListener("click", closeSpa
 
 pluginsSearchEl?.addEventListener("input", renderPluginsDirectory);
 document.querySelectorAll("[data-plugin-tab]").forEach((btn) => {
+    btn.setAttribute("role","tab");
+    btn.setAttribute("aria-selected",String(btn.classList.contains("is-active")));
+    btn.setAttribute("aria-controls","plugins-directory-grid");
+    btn.tabIndex=btn.classList.contains("is-active")?0:-1;
+    btn.addEventListener("keydown",event=>{
+        if(!["ArrowLeft","ArrowRight","Home","End"].includes(event.key))return;
+        event.preventDefault();
+        const tabs=[...document.querySelectorAll("[data-plugin-tab]")],current=tabs.indexOf(btn);
+        const next=event.key==="Home"?tabs[0]:event.key==="End"?tabs[tabs.length-1]:tabs[(current+(event.key==="ArrowRight"?1:-1)+tabs.length)%tabs.length];
+        next.click();next.focus();
+    });
     btn.addEventListener("click", () => {
         activePluginTab = btn.dataset.pluginTab || "plugins";
-        document.querySelectorAll("[data-plugin-tab]").forEach((b) => b.classList.toggle("is-active", b === btn));
+        document.querySelectorAll("[data-plugin-tab]").forEach(b=>{
+            const selected=b===btn;b.classList.toggle("is-active",selected);b.setAttribute("aria-selected",String(selected));b.tabIndex=selected?0:-1;
+        });
+        pluginsSearchEl.value="";
         renderPluginsDirectory();
     });
 });
@@ -694,9 +720,19 @@ document.querySelectorAll("[data-work-mode]").forEach((btn) => {
     });
 });
 
-document.querySelector("#temp-chat-btn")?.addEventListener("click", () => {
+document.querySelector("#temp-chat-btn")?.addEventListener("click", async () => {
     if (typeof switchThread === "function") {
-        void switchThread(activeThreadId === "__temp__" ? "__draft__" : "__temp__");
+        const initial = activeThreadId;
+        await window.prefsReady;
+        if (initial !== "__temp__") {
+            // A different device may have changed the preference since this tab opened.
+            // Fail closed if the current saved privacy choice cannot be retrieved.
+            try {
+                const {config} = await request("/api/settings");
+                window.prefs.temporaryPersonalized = JSON.parse(config.ui_prefs || "{}").temporaryPersonalized === true;
+            } catch { window.prefs.temporaryPersonalized = false; }
+        }
+        if (activeThreadId === initial) await switchThread(initial === "__temp__" ? "__draft__" : "__temp__");
     }
 });
 
@@ -779,6 +815,7 @@ function renderSpaceFiles() {
         del.type = "button";
         del.textContent = "Delete";
         del.addEventListener("click", async () => {
+            if (!confirm("Delete this file from your Oxygen workspace?")) return;
             try {
                 const res = await request("/api/space/files", {
                     method: "POST",
@@ -791,12 +828,7 @@ function renderSpaceFiles() {
                 showTurnStatus(err.message || "Could not delete file.", true);
             }
         });
-        const toggle = prefButton(t.enabled ? "Pause" : "Resume", async () => {
-            const res = await prefPost("/api/tasks", {action:"toggle",id:t.id,enabled:!t.enabled});
-            renderTasks(res.tasks);
-        });
-        actions.append(toggle,del);
-        if (t.enabled) actions.append(prefButton("Calendar",()=>window.downloadCalendar(t)));
+        actions.append(del);
         li.append(nameEl, metaEl, actions);
         return li;
     }));
@@ -972,10 +1004,13 @@ function renderTasks(tasks) {
             renderTasks(res.tasks);
         });
         const toggle = prefButton(t.enabled ? "Pause" : "Resume", async () => {
-            const res = await prefPost("/api/tasks", {action:"toggle",id:t.id,enabled:!t.enabled});
-            renderTasks(res.tasks);
+            toggle.disabled=true;
+            try {
+                const res = await prefPost("/api/tasks", {action:"toggle",id:t.id,enabled:!t.enabled});
+                renderTasks(res.tasks); void loadProfileTasks();
+            } catch(error) {tasksStatusEl.textContent=error.message; toggle.disabled=false;}
         });
-        actions.append(toggle,del);
+        actions.append(prefButton("Edit",()=>window.editDotTask(t)),toggle,del);
         li.append(meta, actions);
         return li;
     }));
@@ -1069,7 +1104,7 @@ const prefPost = (path, values) => request(path, {
 window.prefs = {
     skyKey:"Space",skyRules:"",skySpeech:false,classicTabs:false, autoEffort:true, turnPause:"Natural", handsFree:false, suggestions:true, sendShortcut:"Enter", workspace:"Chat", theme:matchMedia("(max-width:42rem)").matches ? "light" : "black", accent:"Blue",
     language:"", voice:"", speechLanguage:"", dictation:true, liveTranscript:true, microphone:"", speaker:"",
-    contrast:"System", background:"", foreground:"", typeface:"System", motion:true, memory:true, personality:"Default", communication:"Default", replyLanguage:"Auto detect", skills:[],
+    contrast:"System", background:"", foreground:"", typeface:"System", motion:true, memory:true, personality:"Default", communication:"Default", replyLanguage:"Auto detect", skills:[], mobileTabs:null, compactMobileTabs:true, hideProjectRecents:false, temporaryPersonalized:false, customInstructionsEnabled:true, warmth:"Default", enthusiasm:"Default", structure:"Default", emojis:"Default",
 };
 const prefAccents = {Blue:"#039de4",Green:"#10825a",Purple:"#7951ce",Orange:"#ce6016",Pink:"#ca3881",Red:"#d43e43"};
 function applyPreferences() {
@@ -1098,9 +1133,12 @@ window.prefsReady = request("/api/settings").then(({config}) => {
 let prefQueue = Promise.resolve();
 async function savePreferences(changes) {
     const save = prefQueue.then(async () => {
-        const next = {...window.prefs,...changes};
-        await prefPost("/api/settings", {ui_prefs:JSON.stringify(next)});
-        window.prefs = next;
+        await window.prefsReady;
+        const {config} = await prefPost("/api/settings", {ui_prefs_patch:changes});
+        const saved = JSON.parse(config.ui_prefs || "{}");
+        for (const key of Object.keys(window.prefs)) {
+            if (typeof saved[key] === typeof window.prefs[key]) window.prefs[key] = saved[key];
+        }
         applyPreferences();
     });
     prefQueue = save.catch(err => {
@@ -1126,6 +1164,34 @@ function prefSwitch(key, value = window.prefs[key], change) {
     toggle.onchange = () => change ? change(toggle.checked) : savePreferences({[key]:toggle.checked});
     return toggle;
 }
+// A native label makes the whole row a touch target; Space toggles the input.
+function navigationPrefRow(key, name, detail) {
+    const label = prefNode("label", null, "settings-row");
+    const text = prefNode("span", name);
+    const hint = prefNode("span", detail, "profile-meta");
+    hint.id = "hint-" + key; hint.style.display = "block";
+    text.append(hint);
+    const toggle = prefSwitch(key);
+    toggle.setAttribute("aria-label", name);
+    toggle.setAttribute("aria-describedby", hint.id);
+    let revision = 0;
+    toggle.onchange = async () => {
+        const edit = ++revision;
+        label.setAttribute("aria-busy","true");
+        try { await savePreferences({[key]:toggle.checked}); }
+        catch { if (edit === revision) toggle.checked = window.prefs[key]; }
+        finally { if (edit === revision) label.removeAttribute("aria-busy"); }
+    };
+    label.append(text,toggle);
+    return label;
+}
+function referenceCatalogLink() {
+    if (window.account?.referenceCatalog !== true) return null;
+    const a = prefNode("a", "Browse reference catalog (new tab)", "reference-catalog-link");
+    a.href = "/oxygen-app/#?panel=plugins&category=ref%3Aall";
+    a.target = "_blank"; a.rel = "noopener noreferrer"; a.referrerPolicy = "no-referrer";
+    return a;
+}
 function prefRow(name, control, description) {
     const row = prefNode("div", null, "settings-row");
     const label = prefNode("div", name);
@@ -1145,19 +1211,30 @@ function localizePreferences() {
         Activity:"செயல்பாடு",Files:"கோப்புகள்",Customize:"தனிப்பயனாக்கு"
     };
     for (const item of document.querySelectorAll(".sidebar-nav button > span:not([data-assistant-name]),[data-settings-cat],#full-settings-back,[data-profile-tab]")) {
-        const source = item.dataset.originalText || item.textContent;
+        const target = item.querySelector(".settings-category-label") || item;
+        const source = target.dataset.originalText || target.textContent;
         if (dictionary[source]) {
-            item.dataset.originalText = source;
-            item.textContent = tamil ? dictionary[source] : source;
+            target.dataset.originalText = source;
+            target.textContent = tamil ? dictionary[source] : source;
         }
     }
 }
 const prefAccountRow = document.querySelector(".sidebar-account-row");
 const prefMenu = prefNode("div",null,"pref-menu");
 prefMenu.hidden = true;
+prefMenu.id = "account-menu-panel";
+function setAccountMenu(open,restore=false) {
+    prefMenu.hidden = !open;
+    prefAccountRow.setAttribute("aria-expanded",String(open));
+    if (open) prefMenu.querySelector("button")?.focus({preventScroll:true});
+    else if (restore) prefAccountRow.focus({preventScroll:true});
+}
 const prefUser = () => window.account?.name || "Local user";
 function showPreferences(category) {
-    prefMenu.hidden = true;
+    setAccountMenu(false);
+    prefSearch.value = "";
+    prefSearch.dispatchEvent(new Event("input"));
+    setSettingsPicker(false);
     closeSidebarPopovers();
     closeMobileSidebar();
     closeSpaceView();
@@ -1179,7 +1256,7 @@ function accountIdentity() {
     if (window.account) prefMenu.append(prefButton("Log out",logoutAccount));
 }
 async function logoutAccount() {
-    const res = await fetch("/auth/logout", {method:"POST", headers:{"Content-Type":"application/json"},body:"{}"});
+    const res = await workspaceFetch("/auth/logout", {method:"POST", headers:{"Content-Type":"application/json"},body:"{}"});
     if (res.ok) location.reload();
     else prefDialog("Log out failed").append("Please try again.");
 }
@@ -1187,19 +1264,25 @@ prefAccountRow.before(prefMenu);
 prefAccountRow.tabIndex = 0;
 prefAccountRow.setAttribute("role","button");
 prefAccountRow.setAttribute("aria-label","Account menu");
+prefAccountRow.setAttribute("aria-controls",prefMenu.id);
+prefAccountRow.setAttribute("aria-expanded","false");
 prefAccountRow.onclick = e => {
     if (e.target.closest("#settings-open,#sky-open")) return;
     accountIdentity();
-    prefMenu.hidden = !prefMenu.hidden;
+    setAccountMenu(prefMenu.hidden);
 };
-prefAccountRow.onkeydown = e => {if (e.target === prefAccountRow && ["Enter"," "].includes(e.key)) prefAccountRow.click()};
+prefAccountRow.onkeydown = e => {if (e.target === prefAccountRow && ["Enter"," "].includes(e.key)) {e.preventDefault();prefAccountRow.click();}};
 document.addEventListener("pointerdown", e => {
-    if (!prefMenu.contains(e.target) && !prefAccountRow.contains(e.target)) prefMenu.hidden = true;
+    if (!prefMenu.contains(e.target) && !prefAccountRow.contains(e.target)) setAccountMenu(false);
 });
 document.addEventListener("keydown", e => {
     if (e.key !== "Escape" || document.querySelector("dialog[open]")) return;
-    prefMenu.hidden = true;
-    if (!fullSettingsViewEl.hidden) closeSpaceView();
+    if(!prefMenu.hidden){e.preventDefault();setAccountMenu(false,true);return;}
+    if (!fullSettingsViewEl.hidden) {
+        if (prefPickerMedia.matches && prefPicker.getAttribute("aria-expanded")==="true") {
+            e.preventDefault();setSettingsPicker(false);prefPicker.focus({preventScroll:true});
+        } else closeSpaceView();
+    }
 });
 window.addEventListener("DOMContentLoaded", accountIdentity);
 accountIdentity();
@@ -1217,29 +1300,138 @@ const prefSearch = prefNode("input");
 prefSearch.type = "search";
 prefSearch.placeholder = "Search";
 prefSearch.setAttribute("aria-label","Search settings");
-prefNav.replaceChildren(prefBack,prefSearch);
+const prefCategoryList = prefNode("div", null, "settings-category-list");
+prefCategoryList.id = "settings-category-list";
+const prefPicker = prefButton("Settings categories", () => {
+    setSettingsPicker(prefPicker.getAttribute("aria-expanded") !== "true");
+    if (prefPicker.getAttribute("aria-expanded") === "true") prefSearch.focus({preventScroll:true});
+}, "settings-category-picker");
+prefPicker.id = "settings-category-picker";
+prefPicker.setAttribute("aria-controls",prefCategoryList.id);
+const prefPickerMedia = matchMedia("(max-width:48rem)");
+const settingsIcons = {security:"lock",account:"profile",storage:"space",general:"gear",appearance:"sliders",voice:"audio",personalization:"react",keyboard:"edit",archived:"space",files:"copy",privacy:"lock",plugins:"plugins",browser:"site",coding:"more",help:"bulb"};
+function setSettingsPicker(open) {
+    prefNav.classList.toggle("category-expanded",open);
+    prefPicker.setAttribute("aria-expanded",String(open));
+}
+setSettingsPicker(false);
+prefNav.replaceChildren(prefBack,prefPicker,prefSearch,prefCategoryList);
 prefBack.onclick = closeSpaceView;
 for (const [section,items] of Object.entries(prefSections)) {
-    prefNav.append(prefNode("small",section));
+    prefCategoryList.append(prefNode("small",section));
     for (const [cat,label] of Object.entries(items)) {
-        const btn = prefButton(label,()=>renderFullSettings(cat),"sidebar-item");
+        const btn = prefButton(label,()=>{
+            void renderFullSettings(cat);
+            if(prefPickerMedia.matches) {
+                prefSearch.value = "";
+                prefSearch.dispatchEvent(new Event("input"));
+                setSettingsPicker(false);
+                prefPicker.focus({preventScroll:true});
+            }
+        },"sidebar-item");
         btn.dataset.settingsCat = cat;
-        prefNav.append(btn);
+        const glyph = document.createElementNS("http://www.w3.org/2000/svg","svg");
+        glyph.classList.add("ui-icon"); glyph.setAttribute("aria-hidden","true");
+        const use = document.createElementNS(glyph.namespaceURI,"use");
+        use.setAttribute("href","#icon-"+settingsIcons[cat]); glyph.append(use);
+        btn.replaceChildren(glyph,prefNode("span",label,"settings-category-label"));
+        prefCategoryList.append(btn);
     }
 }
+const noSettings = prefNode("p","No matching settings.","settings-search-empty");
+noSettings.hidden = true;
+noSettings.setAttribute("role","status");
+prefCategoryList.append(noSettings);
 prefSearch.oninput = () => {
+    if(prefPickerMedia.matches && prefSearch.value.trim()) setSettingsPicker(true);
+    let visible = 0;
     for (const btn of prefNav.querySelectorAll("[data-settings-cat]")) {
-        btn.hidden = !btn.textContent.toLowerCase().includes(prefSearch.value.toLowerCase());
+        btn.hidden = !btn.textContent.toLowerCase().includes(prefSearch.value.trim().toLowerCase());
+        if (!btn.hidden) visible++;
+    }
+    noSettings.hidden = visible > 0;
+    for(const heading of prefCategoryList.querySelectorAll(":scope > small")) {
+        let item = heading.nextElementSibling, any = false;
+        while(item?.matches("[data-settings-cat]")) {
+            any ||= !item.hidden;
+            item = item.nextElementSibling;
+        }
+        heading.hidden = !any;
     }
 };
-async function exportConversations() {
-    const {conversations} = await request("/api/conversations");
-    for (const c of conversations) c.history = await request("/api/history?thread="+encodeURIComponent(c.id));
-    const a = prefNode("a");
-    a.download = "conversations.json";
-    a.href = URL.createObjectURL(new Blob([JSON.stringify(conversations,null,2)],{type:"application/json"}));
-    a.click();
-    setTimeout(()=>URL.revokeObjectURL(a.href), 15000);
+function readableChatExport(data) {
+    // Text is not HTML, including assistant markup. No scripts, external assets, or clickable user-supplied URLs.
+    const escape = text => String(text).replace(/[&<>]/g, c => ({"&":"&amp;", "<":"&lt;", ">":"&gt;"})[c]);
+    const rows = data.conversations;
+    const toc = rows.map((c,i) => '<li><a href="#chat-'+i+'">'+escape(c.title)+'</a></li>').join("");
+    const chats = rows.map((c,i) => '<section id="chat-'+i+'"><h2>'+escape(c.title)+'</h2>' +
+        c.messages.map(m => '<article><h3>'+(m.role==="user"?"You":"Oxygen")+'</h3><p>'+escape(m.text)+'</p></article>').join("") +
+        '<a href="#contents">Back to contents</a></section>').join("");
+    return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+        '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'"><title>Oxygen chat text</title>' +
+        '<style>body{max-width:48rem;margin:2rem auto;padding:0 1rem;font:1rem/1.55 system-ui;color:#252525;background:white}section{border-top:1px solid #999;margin:2rem 0}h3{font-size:1rem;margin-bottom:.15rem}p{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:0}a{color:#174f96}h2,li{overflow-wrap:anywhere}</style></head>' +
+        '<body><main><h1>Oxygen chat text</h1><p>Private copy. Use your browser’s Find command to search. Only the selected chat text is included.</p>' +
+        '<nav id="contents" aria-label="Chat contents"><h2>Contents</h2><ol>'+toc+'</ol></nav>'+chats+'</main></body></html>';
+}
+
+function exportConversations() {
+    const d = prefDialog("Export chat text");
+    d.append(prefNode("p","Keep this file private. Your words and replies can contain personal information. Nothing is published or sent to another service."));
+    const fields = prefNode("fieldset"), legend = prefNode("legend","Choose what to download");
+    fields.append(legend);d.append(fields);
+    const field = (label,node) => {
+        const el=prefNode("label",label);el.className="chat-export-field";node.setAttribute("aria-label",label);el.append(node);fields.append(el);
+    };
+    const scope=prefNode("select"), format=prefNode("select"), archived=prefNode("input"),
+        from=prefNode("input"), to=prefNode("input");
+    archived.type="checkbox";from.type=to.type="date";
+    field("Include archived chats",archived);field("Conversations",scope);
+    field("From date (UTC, optional)",from);field("Through date (UTC, optional)",to);
+    field("File format",format);
+    const option=(list,label,value)=>{const item=prefNode("option",label);item.value=value;list.append(item);};
+    option(format,"Offline reader (.html)","html");option(format,"Structured text (.json)","json");
+    function choices(preferred) {
+        scope.replaceChildren();option(scope,"Choose a conversation scope","");scope.options[0].disabled=true;
+        option(scope,"All eligible saved chats","*");
+        for(const c of threadListData.filter(c=>c.mode==="chat"&&!c.locked&&(archived.checked||!c.archived))){
+            option(scope,c.title+(c.archived?" (archived)":""),c.id);
+        }
+        scope.value=[...scope.options].some(o=>o.value===preferred)?preferred:"";
+    }
+    choices(activeThreadId);archived.onchange=()=>choices(scope.value);
+    d.append(prefNode("p","Includes the current text of ordinary saved chats. Excludes locked chats, temporary chats, Dot, calls, files, memories, old edits and account settings. Archive inclusion is optional."));
+    const status=prefNode("p","");status.setAttribute("role","status");
+    const actions=prefNode("div",null,"assistant-dialog-actions");
+    const cancel=prefButton("Cancel",()=>d.close());
+    let url=null,busy=false,controller=null;
+    const prepare=prefButton("Confirm and prepare file",async()=>{
+        if(busy||!d.open)return;
+        if(!scope.value){status.textContent="Choose a saved chat or all eligible chats.";scope.focus();return;}
+        if(from.value && to.value && from.value>to.value){status.textContent="Start date must not be after the end date.";return;}
+        busy=true;fields.disabled=true;prepare.disabled=true;status.textContent="Preparing your private file…";
+        controller=new AbortController();
+        try {
+            const payload={action:"export-text",scope:scope.value==="*"?"all":"one",threadId:scope.value==="*"?null:scope.value,
+                includeArchived:archived.checked,fromDate:from.value,toDate:to.value,confirmed:true};
+            const data=await request("/api/conversations",{method:"POST",headers:{"Content-Type":"application/json"},
+                body:JSON.stringify(payload),signal:controller.signal});
+            if(!d.open)return;
+            const html=format.value==="html";
+            const blob=new Blob([html?readableChatExport(data):JSON.stringify(data,null,2)],{type:html?"text/html;charset=utf-8":"application/json;charset=utf-8"});
+            url=URL.createObjectURL(blob);
+            const a=prefNode("a",html?"Download offline reader":"Download JSON");
+            a.href=url;a.download="oxygen-chat-text."+format.value;
+            // The download itself is a fresh user gesture, including on touch browsers.
+            prepare.hidden=true;actions.append(a);
+            status.textContent=data.conversations.length+" chat(s), "+data.messageCount+" message(s). Ready to download.";
+            a.focus();
+        } catch(err) {
+            if(d.open){status.textContent=err.message || "Could not prepare the file.";fields.disabled=false;prepare.disabled=false;}
+        } finally {busy=false;}
+    });
+    actions.append(cancel,prepare);d.append(status,actions);
+    d.addEventListener("close",()=>{controller?.abort();if(url)URL.revokeObjectURL(url);},{once:true});
+    scope.focus();
 }
 function chooseVoice() {
     const dlg = prefDialog("Voice");
@@ -1275,8 +1467,15 @@ async function renderFullSettings(cat = activeSettingsCat) {
     activeSettingsCat = cat;
     const page = prefNode("section");
     const navItem = prefNav.querySelector('[data-settings-cat="'+cat+'"]');
-    for (const item of prefNav.querySelectorAll("[data-settings-cat]")) item.classList.toggle("is-active",item===navItem);
+    for (const item of prefNav.querySelectorAll("[data-settings-cat]")) {
+        item.classList.toggle("is-active",item===navItem);
+        if(item===navItem) item.setAttribute("aria-current","page"); else item.removeAttribute("aria-current");
+    }
+    prefPicker.textContent = navItem.textContent;
+    prefPicker.setAttribute("aria-label","Settings category: "+navItem.textContent);
     page.append(prefNode("h2",navItem.textContent));
+    const settingsSubtitles={general:"Choose your language and app preferences.",appearance:"Personalize colors, fonts and visual comfort.",voice:"Configure supported voice and dictation preferences.",personalization:"Manage your private memory and reply preferences.",keyboard:"Review available keyboard shortcuts.",archived:"Find and restore archived chats.",files:"Manage private files and their storage.",privacy:"Review privacy controls and export eligible chat text.",plugins:"Review actual enabled tools and connector availability.",browser:"Manage supported browser permissions.",account:"Manage your Oxygen account.",security:"Review account security and sign-in options.",storage:"Review storage and provider usage."};
+    if(settingsSubtitles[cat]) page.append(prefNode("p",settingsSubtitles[cat],"settings-page-description"));
     fullSettingsContentEl.replaceChildren(page);
     fullSettingsContentEl.scrollTop = 0;
     const row = (...args) => page.append(prefRow(...args));
@@ -1288,6 +1487,8 @@ async function renderFullSettings(cat = activeSettingsCat) {
             row("App language",prefSelect("language",[["","Auto detect"],["en","English"],["ta","தமிழ்"]]),"Main navigation and settings categories");
             row("Send message",prefSelect("sendShortcut",[["Enter","Enter"],["Ctrl + Enter", /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘ + Enter" : "Ctrl + Enter"]]),"Choose which shortcut submits your message.");
             row("Suggestions",prefSwitch("suggestions"),"Show starter prompts on the home screen.");
+            page.append(navigationPrefRow("compactMobileTabs","Compact mobile tabs","Show the bottom tab bar on small screens. Turning it off keeps your favorites and the sidebar."),
+                navigationPrefRow("hideProjectRecents","Hide project chats from Recents","Keep pinned chats visible. Find other project chats in Projects, search or the sidebar filters."));
             row("Separate Chat and Work tabs",prefSwitch("classicTabs"),"Show the two workspaces on the new chat screen.");
             row("Automatic effort",prefSwitch("autoEffort"),"Use more detail for complex requests on Instant.");
             row("Default workspace",prefSelect("workspace",["Chat","Work","Dot","Space"]));
@@ -1359,6 +1560,11 @@ async function renderFullSettings(cat = activeSettingsCat) {
             row("Character",link("Edit",()=>openAssistantEditor("avatar")),assistantName);
             row("Personality",prefSelect("personality",["Default","Friendly","Professional","Candid","Quirky"]));
             row("Communication",prefSelect("communication",["Default","Concise","Detailed","Step by step"]));
+            row("Warmth",prefSelect("warmth",["Default","Less","More"]));
+            row("Enthusiasm",prefSelect("enthusiasm",["Default","Less","More"]));
+            row("Headers and lists",prefSelect("structure",["Default","Less","More"]));
+            row("Emojis",prefSelect("emojis",["Default","Less","More"]));
+            row("Use custom instructions",prefSwitch("customInstructionsEnabled"),"Turning this off keeps your saved instructions but does not send them with future replies. Project instructions and other preferences are separate.");
             row("Custom instructions",link("Edit",()=>openAssistantEditor("instructions")));
             row("Reference saved memories",prefSwitch("memory"));
             const {config} = await request("/api/settings");
@@ -1371,6 +1577,9 @@ async function renderFullSettings(cat = activeSettingsCat) {
             row("Search",modifier + " + K");
             row("Toggle sidebar",modifier + " + Shift + S");
             row("New chat",modifier + " + Shift + O");
+            row("Copy last code block",modifier + " + Shift + ;");
+            row("Focus message box","Shift + Escape");
+            row("Show shortcuts",modifier + " + /");
             row("Attach files",modifier + " + U");
             row("Close","Escape");
         } else if (cat === "storage" || cat === "files") {
@@ -1394,10 +1603,14 @@ async function renderFullSettings(cat = activeSettingsCat) {
                 row("Files created",String(usage.files));
             }
             const stats = await request("/api/storage");
+            row("Storage location", ({remote:"Remote database",ephemeral:"Temporary server storage","server-file":"Database on Oxygen server"})[stats.storageMode] || "Not reported", stats.storageMode === "ephemeral" ? "Data may disappear after restart." : "Storage belongs to your Oxygen workspace; it is not necessarily stored in this browser.");
             const size = b => new Intl.NumberFormat(undefined,{style:"unit",unit:"kilobyte",maximumFractionDigits:1}).format((b||0)/1024);
             row("Database",size(stats.databaseBytes),stats.conversationsCount+" chats · "+stats.messagesCount+" messages");
             row("Generated files",size(stats.generatedFilesBytes),stats.generatedFilesCount+" files");
             row("Uploaded attachments",size(stats.uploadedBlobsBytes),stats.uploadedBlobsCount+" files");
+            row("Trash",size(stats.trashFilesBytes || 0),(stats.trashFilesCount || 0)+" recoverable files; counts toward storage");
+            row("Draft version history",size(stats.draftVersionsBytes || 0),(stats.draftVersionsCount || 0)+" saved revisions; counts toward storage");
+            row("Private draft notes",size(stats.draftNotesBytes || 0),(stats.draftNotesCount || 0)+" notes; counts toward storage");
             row("Space",link("Manage files",()=>openSpaceView()));
         } else if (cat === "archived") {
             const {conversations} = await request("/api/conversations");
@@ -1408,18 +1621,20 @@ async function renderFullSettings(cat = activeSettingsCat) {
                 await loadConversations();void renderFullSettings(cat);
             }));
         } else if (cat === "privacy") {
-            row("Export conversations",link("Download JSON",exportConversations));
+            row("Export conversations",link("Review export",exportConversations),"Download selected chat text as an offline reader or JSON file.");
             row("Saved memories",link("Manage",manage));
             row("Delete assistant data",link("Delete",()=>openAssistantEditor("delete")),"Review the confirmation before deleting.");
         } else if (cat === "plugins") {
             row("Plugins and skills",link("Manage",()=>openPluginsView()));
-            for (const p of (await request("/api/settings")).plugins) row(p.name,p.connected?"Configured":"Needs setup",p.description);
+            const browse = referenceCatalogLink();
+            if (browse) row("Reference catalog (new tab)",browse,"Browse informational publisher listings and reviewed marks. Catalog listings do not connect accounts.");
+            for (const p of (await request("/api/settings")).plugins) row(p.name,p.connected?"Available":"Not configured",p.description);
         } else if (cat === "security" || cat === "account") {
             row("Name",prefUser());
             if (window.account) { if (window.account.signInMethod==="phone") row("Sign-in method","Phone"); else row("Email",window.account.email); }
             row("Plan",window.account?"Personal":"Local","No subscription managed by this app.");
             if (window.account) {
-                row("Password",link("Change password",()=>{
+                if (window.account.passwordManagement === "local") row("Password",link("Change password",()=>{
                     const dialog=prefDialog("Change password");
                     const form=prefNode("form");
                     for (const [name,title] of [["current","Current password"],["new","New password"]]) {
@@ -1442,6 +1657,7 @@ async function renderFullSettings(cat = activeSettingsCat) {
                     };
                     dialog.append(form);
                 }));
+                else row("Password management","Original sign-in method", window.account.signInMethod === "phone" ? "Manage phone access through your original sign-in method." : "For email/password, use Forgot password on the Oxygen sign-in page. For Google or Apple sign-in, manage your password with that provider. Oxygen does not ask for provider passwords here.");
                 row("Other devices",link("Log out other sessions",async()=>{
                     await prefPost("/auth/logout-others",{});
                     prefDialog("Other sessions signed out");
@@ -1477,15 +1693,16 @@ const directoryGroups = {
     "Security":[["Codex Security","Security scanning for your codebase"],["Malwarebytes","Verify links, domains and phones"],["Daybreak","Find and fix vulnerabilities"],["PrivacyHawk","Protect your personal data"],["AJAXX Data Scrubber","Remove exposed personal data"],["Bitdefender","Digital security tools"]],
     "Other":[["LinkedIn","Find the right professional"],["Kleinanzeigen","Echte Deals. Echte Menschen."],["Etsy","Shop home, style and more"],["Homey","A better smart home"],["Ask Tarot Cards","Tarot card readings"],["Astrologic","Birth charts and horoscopes"]],
 };
+const manualConnectorsAllowed = () => !!document.querySelector('#settings-form[data-local-personal-keys="true"]');
 function openConnector(name) {
     const dlg = prefDialog(name);
-    if (!document.querySelector('#settings-form[data-local-personal-keys="true"]')) {
-        dlg.append("Manual connections are available only in a local Oxygen installation. Do not enter provider access tokens on this site.");
-        return;
-    }
     const spec = connectorSpecs[name];
     if (!spec) {
-        dlg.append("Unsupported in this installation. This service needs a connector and provider authorization before it can access your data.");
+        dlg.append("Service unavailable. This service needs a connector and provider authorization before it can access your data.");
+        return;
+    }
+    if (!manualConnectorsAllowed()) {
+        dlg.append("Service unavailable on this hosted site. Manual connections are available only in a local Oxygen installation. Do not enter provider access tokens on this site.");
         return;
     }
     const [scope,url,extract] = spec;
@@ -1583,7 +1800,9 @@ pluginAdd.textContent = "Add ⌄";
 pluginAdd.onclick = ()=>{
     const menu = prefDialog("Add");
     menu.append(prefButton("New skill",()=>{menu.close();configureSkill({name:"",instructions:""})}));
-    for (const name of Object.keys(connectorSpecs)) menu.append(prefButton(name,()=>{menu.close();openConnector(name)}));
+    if (manualConnectorsAllowed()) {
+        for (const name of Object.keys(connectorSpecs)) menu.append(prefButton(name,()=>{menu.close();openConnector(name)}));
+    } else menu.append(prefNode("p","Manual connections are not available on this site."));
 };
 pluginHeading.querySelector(".space-header-actions").prepend(pluginsSearchEl);
 const pluginFilter = prefNode("select");
@@ -1591,16 +1810,30 @@ pluginFilter.setAttribute("aria-label","Filter directory");
 pluginFilter.add(new Option("All","all"));
 pluginFilter.add(new Option("Available","available"));
 pluginFilter.add(new Option("Connected","connected"));
+pluginFilter.add(new Option("Installed skills","installed"));
 pluginFilter.onchange = renderPluginsDirectory;
 pluginTools.append(prefButton("Manage",()=>showPreferences("plugins")),pluginFilter);
+pluginHeading.after(prefNode("p","Directory listings describe external services. Only enabled workspace features and explicitly configured local connections can access data.","directory-disclaimer"));
+const catalogNav = referenceCatalogLink();
+if (catalogNav) {
+    const explanation = prefNode("p","Reference listings are informational, not installed or connected services.","directory-disclaimer");
+    const region = prefNode("div",null,"reference-catalog-entry");
+    region.append(catalogNav,explanation);
+    pluginTools.after(region);
+}
 function renderPluginsDirectory() {
     const skills = activePluginTab==="skills";
     const q = pluginsSearchEl.value.trim().toLowerCase();
     pluginsSearchEl.placeholder = skills?"Search skills":"Search plugins";
+    pluginsSearchEl.setAttribute("aria-label",pluginsSearchEl.placeholder);
+    const installedFilter=pluginFilter.querySelector('option[value="installed"]');
+    installedFilter.hidden=!skills;
+    installedFilter.disabled=!skills;
+    if (!skills && pluginFilter.value==="installed") pluginFilter.value="all";
     pluginsDirGridEl.replaceChildren();
     function group(title,entries) {
         const visible = entries.filter(item=>(item.name+" "+item.description).toLowerCase().includes(q) &&
-            (pluginFilter.value==="all" || (pluginFilter.value==="connected"?item.connected:item.available)));
+            (pluginFilter.value==="all" || (pluginFilter.value==="installed"?skills && title==="Installed":pluginFilter.value==="connected"?item.connected && (skills || item.manualConnector===true):item.available)));
         if (!visible.length) return;
         const section = prefNode("li");
         section.append(prefNode("h3",title+"  ›"));
@@ -1608,10 +1841,17 @@ function renderPluginsDirectory() {
             const button = prefButton("",item.open,"directory-entry");
             const label = prefNode("span",item.name);
             label.append(prefNode("small",item.description));
-            const icon = prefNode("b",item.icon||item.name.slice(0,2));
-            if (item.icon) icon.dataset.service = item.name;
+            if(item.status) label.append(prefNode("small",item.status));
+            const icon = prefNode("b",item.name.slice(0,2).toUpperCase());
+            icon.setAttribute("aria-hidden","true");
+            // Original Oxygen category art is never represented as a publisher logo.
+            const categoryImages={"Popular":"featured","New & Noteworthy":"new-and-noteworthy","Entertainment":"creativity","Education":"education-and-research","Security":"security","Workspace":"productivity","Installed":"productivity","Suggested":"productivity","Other":"other"};
+            const art=prefNode("img");art.alt="";art.decoding="async";
+            art.addEventListener("load",()=>{icon.replaceChildren(art)});
+            art.src="/plugin-category/"+(categoryImages[title]||"other")+".png";
+
             button.append(icon,label,prefNode("span",item.connected?"✓":item.available?"+":"ⓘ"));
-            button.title = item.connected?"Enabled":item.available?"Configure":"Unsupported";
+            button.title = item.status || (item.connected?"Enabled":item.available?"Configure":"Unavailable");
             section.append(button);
         }
         pluginsDirGridEl.append(section);
@@ -1622,9 +1862,9 @@ function renderPluginsDirectory() {
         group("Suggested",skillDefaults.filter(s=>!window.prefs.skills.some(i=>i.name===s.name)).map(build));
     } else {
         for (const [title,rows] of Object.entries(directoryGroups)) {
-            group(title,rows.map(([name,description,icon])=>({name,description,icon,connected:sessionConnectors.has(name),available:!!connectorSpecs[name],open:()=>openConnector(name)})));
+            group(title,rows.map(([name,description,icon])=>({name,description,icon,manualConnector:true,connected:manualConnectorsAllowed() && sessionConnectors.has(name),available:manualConnectorsAllowed() && !!connectorSpecs[name],status:!connectorSpecs[name] ? "Service unavailable" : !manualConnectorsAllowed() ? "Service unavailable · Local only" : sessionConnectors.has(name) ? "Connected for this tab" : "Configure locally",open:()=>openConnector(name)})));
             if (title==="New & Noteworthy") group("Workspace",pluginsCatalogData.map(item=>({
-                ...item, available:true, open:()=>{
+                ...item, available:!!item.connected, status:item.connected?"Workspace feature":"Not configured", open:()=>{
                     if (item.id==="scheduler") return document.querySelector("#more-tasks-btn").click();
                     if (item.id==="voice_tts") return showPreferences("voice");
                     if (item.id==="browser") return showPreferences("browser");
@@ -1681,25 +1921,60 @@ profileTools.append(prefButton("•••",()=>{
 profileTools.firstChild.setAttribute("aria-label","Assistant actions");
 profileTools.lastChild.setAttribute("aria-label","Close profile");
 document.querySelector(".call-panel-content").prepend(profileTools);
-const profileTasks = prefNode("div");
+const profileTasks = prefNode("section");
+profileTasks.setAttribute("aria-label", "Scheduled tasks");
 document.querySelector("#profile-tab-activity").prepend(profileTasks);
+let profileTasksRequest = 0;
 async function loadProfileTasks() {
+    const serial = ++profileTasksRequest;
     try {
         const {tasks} = await request("/api/tasks");
-        profileTasks.replaceChildren(...tasks.map(task=>{
-            const action = prefButton(task.title,()=>{
+        if (serial !== profileTasksRequest) return;
+        profileTasks.replaceChildren(...tasks.map(task => {
+            const action = prefButton(task.title, (event) => {
+                // Open a detail above Activity. The mobile profile normally dismisses on tool navigation.
+                event.stopPropagation();
                 const detail = prefDialog(task.title);
-                detail.append(prefNode("p",task.prompt),prefNode("p",task.enabled?"Next run · "+displayTime(task.nextRunAt):"Inactive"));
-                if (task.enabled) detail.append(prefButton("Add to calendar",()=>window.downloadCalendar(task)));
-                if (task.lastRunAt) detail.append(prefNode("p","Last run · "+displayTime(task.lastRunAt)));
-                detail.append(prefButton(task.enabled?"Pause":"Resume",async()=>{
-                    await prefPost("/api/tasks",{action:"toggle",id:task.id,enabled:!task.enabled});
-                    detail.close();void loadProfileTasks();
-                }));
+                detail.append(prefNode("p", task.prompt), prefNode("p", task.enabled ?
+                    "Next run · " + displayTime(task.nextRunAt) : "Not scheduled"));
+                if (task.enabled) detail.append(prefButton("Add to calendar", () => window.downloadCalendar(task)));
+                detail.append(prefNode("h3", "Recent runs"));
+                if (task.runs?.length) {
+                    const list = prefNode("ol");
+                    list.setAttribute("aria-label", "Recent runs, newest first");
+                    for (const run of task.runs) {
+                        const item = prefNode("li");
+                        const time = prefNode("time", displayTime(run.time));
+                        time.dateTime = run.time;
+                        item.append(prefNode("strong", run.status), " · ", time, prefNode("p", run.detail));
+                        list.append(item);
+                    }
+                    detail.append(list);
+                } else {
+                    detail.append(prefNode("p", "No runs recorded yet."));
+                }
+                const feedback = prefNode("p");
+                feedback.setAttribute("role", "status");
+                const edit = prefButton("Edit task", () => {
+                    detail.close();
+                    window.editDotTask(task);
+                });
+                const toggle = prefButton(task.enabled ? "Pause" : "Resume", async () => {
+                    toggle.disabled = edit.disabled = true;
+                    try {
+                        await prefPost("/api/tasks", {action:"toggle", id:task.id, enabled:!task.enabled});
+                        if (detail.open) detail.close();
+                        void loadProfileTasks();
+                    } catch (error) {
+                        feedback.textContent = error.message;
+                        toggle.disabled = edit.disabled = false;
+                    }
+                });
+                detail.append(edit, toggle, feedback);
             });
-            action.append(prefNode("small",task.enabled?"Scheduled":"Inactive"));
+            action.append(prefNode("small", task.enabled ? "Scheduled" : "Inactive"));
             return action;
         }));
-    } catch (err) {profileTasks.textContent=err.message}
+    } catch (err) {if (serial === profileTasksRequest) profileTasks.textContent = err.message;}
 }
 for (const el of document.querySelectorAll("#profile-open,#profile-identity,[data-profile-tab=activity]")) el.addEventListener("click",loadProfileTasks);

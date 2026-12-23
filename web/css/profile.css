@@ -168,25 +168,6 @@
 #full-settings-content .settings-row .profile-meta {padding:0;margin-inline:0;}
 #plugins-view {--listing-width: min(48rem, 60%);}
 @media(max-width:75rem){#plugins-view {--listing-width: min(43rem,100%)}}
-.directory-entry b[data-service="Google Drive"] {
-    font-size:0;
-    background:conic-gradient(from 0deg,#ffc928 0deg 118deg,#3785fa 120deg 240deg,#21ae69 240deg);
-    clip-path:polygon(37% 9%,64% 9%,99% 69%,85% 93%,15% 93%,1% 69%,37% 9%,49% 36%,30% 69%,70% 69%,50% 36%);
-}
-.directory-entry b[data-service="Gmail"] {
-    font-size:0;
-    background:linear-gradient(90deg,#4186f6 0 20%,#f55040 21% 80%,#22ae64 81%);
-    clip-path:polygon(5% 15%,15% 15%,50% 41%,85% 15%,95% 15%,95% 84%,77% 84%,77% 43%,50% 63%,23% 43%,23% 84%,5% 84%);
-}
-.directory-entry b[data-service="Google Calendar"] {
-    border:5px solid #3277ef;
-    border-right-color:#ffbe09;
-    border-bottom-color:#2ca671;
-    background:white;
-    color:#3575eb;
-}
-.directory-entry b[data-service="Health"] {background:#ee2027;font-size:1.4rem;}
-.directory-entry b[data-service="Outlook Email"] {background:linear-gradient(140deg,#164488,#00c0fa);font-size:1.3rem;}
 @media(max-width:42rem) {
     #plugins-view .space-toolbar > button {font-size:.75rem;padding:.3rem;}
     #plugins-view .space-toolbar .space-filters {flex-wrap:nowrap;}
@@ -223,3 +204,59 @@
 .dot-tools {display:flex;gap:.35rem;flex-wrap:wrap;margin-block:.8rem}
 #profile-tab-activity .dot-tools button,.dot-review {border:1px solid var(--line);border-radius:1.25rem;min-height:42px;width:auto;padding:.45rem .8rem;font-size:.86rem;color:inherit}
 .dot-review {display:block;margin-top:.5rem;background:transparent}
+
+/* Settings and connector directory remain usable at phone widths. */
+.directory-entry small {white-space:normal;overflow-wrap:anywhere}
+@media(max-width:48rem) {
+  #full-settings-view .settings-nav input[type=search] {display:block;width:9rem;flex:none;font-size:16px;min-height:44px}
+  #full-settings-content .settings-row {gap:.65rem}
+  #full-settings-content .settings-row > * {min-width:0;max-width:100%}
+  #full-settings-content :is(button,select) {min-height:44px}
+  #plugins-view .space-toolbar select {max-width:100%;min-height:44px}
+  #plugins-view .directory-entry {min-height:60px}
+}
+
+.directory-disclaimer {font-size:.83rem;color:var(--muted);margin:.4rem 0 .75rem;overflow-wrap:anywhere}
+
+.reference-catalog-entry {padding:.3rem 0 .55rem;border-bottom:1px solid var(--border)}
+.reference-catalog-link {display:inline-flex;align-items:center;min-height:44px;padding:.45rem .75rem;color:var(--ink);border:1px solid var(--border);border-radius:.75rem;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
+.reference-catalog-link:focus-visible {outline:2px solid var(--accent);outline-offset:2px}
+.settings-search-empty {margin:.5rem;white-space:normal;color:var(--muted)}
+
+#media-check-dialog section {border-top:1px solid var(--border);padding:.6rem 0;overflow-wrap:anywhere}
+#media-check-dialog button, #diagnostics-dialog button {min-height:44px}
+#media-check-dialog button[hidden] {display:none}
+#media-check-dialog p:empty {display:none}
+
+/* Mobile settings should show the selected category, not crop a long row of tabs. */
+.settings-category-list {display:flex;flex-direction:column;gap:.2rem;min-width:0}
+.settings-category-picker {display:none}
+@media(max-width:48rem) {
+    #full-settings-view .settings-nav {display:grid;grid-template-columns:auto minmax(0,1fr);gap:.45rem;overflow:visible;align-items:center;border-inline-end:0;border-bottom:1px solid var(--line)}
+    #full-settings-view .settings-nav #full-settings-back {position:static;min-width:0}
+    #full-settings-view .settings-nav .settings-category-picker {display:flex;align-items:center;justify-content:space-between;gap:.65rem;min-width:0;width:100%;min-height:44px;border:1px solid var(--border);border-radius:.85rem;padding:.55rem .85rem;background:var(--subtle);color:var(--ink);white-space:normal;text-align:start}
+    .settings-category-picker::after {content:"⌄";flex:none}
+    .settings-category-picker[aria-expanded=true]::after {transform:rotate(180deg)}
+    #full-settings-view .settings-nav input[type=search] {grid-column:1/-1;width:100%;box-sizing:border-box}
+    #full-settings-view .settings-category-list {display:none;grid-column:1/-1;max-height:38dvh;overflow:auto;overscroll-behavior:contain;padding:.25rem}
+    #full-settings-view .settings-nav.category-expanded .settings-category-list {display:flex}
+    #full-settings-view .settings-category-list button {width:100%;min-width:0;white-space:normal;min-height:44px}
+    #full-settings-view .settings-category-list small {display:block}
+    #full-settings-content h2 {margin-bottom:1.25rem}
+}
+
+#full-settings-view .settings-nav [data-settings-cat]::before {content:none}
+#full-settings-view .settings-nav [data-settings-cat] .ui-icon {width:1.1rem;height:1.1rem;flex:none}
+#full-settings-view .settings-category-list small[hidden] {display:none}
+
+/* Headings and search retain a separate usable row on narrow devices. */
+#full-settings-content .settings-page-description {margin:-1.85rem 0 1.7rem;color:var(--muted);line-height:1.5}
+@media(max-width:48rem) {
+    #full-settings-content .settings-page-description {margin:-.85rem 0 1.45rem}
+    #full-settings-view .settings-category-list {max-height:min(58dvh,32rem)}
+    #plugins-view .space-header {flex-wrap:wrap;gap:.5rem}
+    #plugins-view .space-header-actions {flex-wrap:wrap;gap:.5rem;min-width:0;width:100%}
+    #plugins-view .space-header-actions input[type=search] {order:1;width:100%;margin:0;flex:1 1 100%;min-height:44px;box-sizing:border-box}
+    #plugins-view .space-header-actions button {min-height:44px}
+}
+.directory-entry b img {display:block;width:100%;height:100%;object-fit:contain;border-radius:inherit}

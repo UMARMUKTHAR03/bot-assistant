@@ -26,6 +26,26 @@ def plugin_catalog(config, *, scheduler_count=0, browser_active=False, tts_caps=
     search_provider = cfg.get("search_provider", "builtin")
     search_key_ok = bool(cfg.get("search_api_key"))
     search_ready = search_provider == "builtin" or search_key_ok
+    local_voices = sorted(tts_caps.get("localLanguages") or [])
+    voice_mode = cfg.get("tts_mode", "auto")
+    openai_configured = bool(tts_caps.get("openaiTtsReady"))
+    edge_installed = bool(tts_caps.get("edgeTtsInstalled"))
+    voice_ready = (
+        openai_configured if voice_mode == "openai" else
+        edge_installed if voice_mode == "edge" else
+        bool(local_voices) if voice_mode == "local" else
+        bool(local_voices or openai_configured or (edge_installed and cfg.get("allow_cloud_tts")))
+    )
+    if voice_mode == "openai":
+        voice_description = "OpenAI voice configured; actual response depends on provider" if voice_ready else "OpenAI voice is not configured"
+    elif voice_mode == "edge":
+        voice_description = "Edge speech engine installed; actual response depends on provider" if voice_ready else "Edge speech engine is not installed"
+    elif local_voices:
+        voice_description = f"Local speech synthesis ({', '.join(local_voices)})"
+    elif voice_ready:
+        voice_description = "Cloud speech configured; availability depends on provider"
+    else:
+        voice_description = "No speech engine available in this installation"
     return [
         {
             "id": "web_search",
@@ -33,7 +53,7 @@ def plugin_catalog(config, *, scheduler_count=0, browser_active=False, tts_caps=
             "description": (
                 f"Using {search_provider.title()} API"
                 if search_provider != "builtin" and search_key_ok
-                else "Built-in BBC News/Cricket & Wikipedia; add Brave/Tavily/Serper key for full web"
+                else "Built-in BBC News/Cricket & Wikipedia"
             ),
             "connected": search_ready,
             "kind": "configurable",
@@ -56,19 +76,15 @@ def plugin_catalog(config, *, scheduler_count=0, browser_active=False, tts_caps=
         {
             "id": "scheduler",
             "name": "Reminders & Background Tasks",
-            "description": f"{scheduler_count} scheduled task(s) stored in local SQLite",
+            "description": f"{scheduler_count} scheduled task(s) saved in your Oxygen workspace",
             "connected": True,
             "kind": "local",
         },
         {
             "id": "voice_tts",
             "name": "Multilingual Voice (TTS)",
-            "description": (
-                "Edge/OpenAI neural voice active"
-                if tts_caps.get("openaiTtsReady") or tts_caps.get("edgeTtsInstalled")
-                else f"Local speech synthesis ({', '.join(tts_caps.get('localLanguages', ['en']))})"
-            ),
-            "connected": True,
+            "description": voice_description,
+            "connected": voice_ready,
             "kind": "local",
         },
     ]

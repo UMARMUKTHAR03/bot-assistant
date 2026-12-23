@@ -127,7 +127,7 @@ function recordSpeech(call, role, content, sources = []) {
 }
 
 function syncProfileToggle() {
-    const open = profileOpen && !mobileCall.matches && !browserOpen;
+    const open = (profileOpen && !mobileCall.matches && !browserOpen) || Boolean(document.querySelector("#mobile-profile[open]"));
     const label = `${open ? "Close" : "Open"} ${assistantName}’s profile`;
     for (const button of document.querySelectorAll("#profile-open, #profile-identity")) {
         button.setAttribute("aria-expanded", String(open));
@@ -390,7 +390,7 @@ async function listenToCall(call) {
     const recording = call.recording ??= {
         chunks: [], frames: 0, voiced: 0, heardSpeech: false, lastVoice: 0, noise: 0.0025,
     };
-    showCall(call, call.retries ? "Reconnecting" : "Connecting");
+    showCall(call, call.retries ? "Reconnecting" : "Connecting", "Waiting for microphone access. You can end the call to cancel.");
     try {
         await openMicrophone(device, current, (samples) => callSamples(call, recording, samples),
             () => {
@@ -408,8 +408,10 @@ async function listenToCall(call) {
     } catch (error) {
         if (current()) {
             callMicFailed(call, error.name === "NotAllowedError"
-                ? "Allow microphone access in your browser, then retry."
-                : "Check your input device, then retry.");
+                ? "Allow microphone access in your browser settings, then retry."
+                : error.name === "NotFoundError" || error.name === "DevicesNotFoundError"
+                    ? "No microphone found. Connect an input device, then retry."
+                    : "Check your input device, then retry.");
         }
     }
 }
@@ -562,7 +564,7 @@ function splitCallSentences(text) {
 }
 
 async function fetchServerTtsBlob(text, signal) {
-    const response = await fetch("/api/tts", {
+    const response = await workspaceFetch("/api/tts", {
         method: "POST",
         headers: { ...window.providerHeaders(), "Content-Type": "application/json" },
         body: JSON.stringify({ text }),
@@ -880,6 +882,14 @@ async function saveEndedCall(call, duration) {
     }
 }
 
+// Files in unsent call turns remain in this page only, never in browser storage.
+const displacedCallDrafts = new Map();
+const callDraftKey = thread => JSON.stringify([window.account?.storageKey || "", thread]);
+function restoreQueuedCallDraft(turn) {
+    restoreChatDraft(turn);
+    input.dispatchEvent(new Event("input",{bubbles:true}));
+}
+
 function endCall(restoreFocus = true, record = true) {
     const call = activeCall;
     if (!call) {
@@ -919,13 +929,30 @@ function endCall(restoreFocus = true, record = true) {
     }
     if (call.queuedText !== null) {
         pendingTextTurns.delete(call.queuedText.id);
-        restoreChatDraft(call.queuedText);
+        if (activeThreadId === call.threadId) restoreQueuedCallDraft(call.queuedText);
+        else displacedCallDrafts.set(callDraftKey(call.threadId), call.queuedText);
         call.queuedText = null;
         showHistory(visibleMessages);
     }
 }
 
+let pendingCallSetup = null;
+function clearCallSetup(attempt) {
+    if (pendingCallSetup !== attempt) return;
+    pendingCallSetup = null;
+    callOpen.removeAttribute("aria-busy");
+    callOpen.setAttribute("aria-label", "Start a call");
+    callOpen.title = "Start a call";
+}
+window.addEventListener("threadchange", () => {
+    if (pendingCallSetup) clearCallSetup(pendingCallSetup);
+});
 callOpen.addEventListener("click", async () => {
+    if (pendingCallSetup) {
+        clearCallSetup(pendingCallSetup);
+        showTurnStatus("Call setup cancelled.");
+        return;
+    }
     window.closeSkydive?.();
     if (!activeCall) {
         if (assistantPaused) {
@@ -936,7 +963,20 @@ callOpen.addEventListener("click", async () => {
             showTurnStatus("Open the HTTPS site in a browser with microphone support.", true);
             return;
         }
-        if (!micConfig?.ready) await setupMic();
+        const startEpoch = threadEpoch, startThread = activeThreadId;
+        const sameStart = () => startEpoch === threadEpoch && startThread === activeThreadId;
+        if (!micConfig?.ready) {
+            const attempt = pendingCallSetup = {};
+            callOpen.setAttribute("aria-busy", "true");
+            callOpen.setAttribute("aria-label", "Cancel call setup");
+            callOpen.title = "Cancel call setup";
+            showTurnStatus("Checking microphone availability… Select Cancel call setup to stop.");
+            try { await setupMic(); } finally {
+                if (pendingCallSetup !== attempt) return;
+                clearCallSetup(attempt);
+            }
+        }
+        if (!sameStart() || assistantPaused) return;
         if (!micConfig?.ready) {
             showTurnStatus(micDiagnostic.textContent, true);
             return;
@@ -961,13 +1001,14 @@ callOpen.addEventListener("click", async () => {
             callOpen.dataset.connecting = "true";
             try {
                 const {created, conversations} = await prefPost("/api/conversations", {
-                    action:"create", title:"Voice chat", space:window.draftProject || "General",
+                    action:"create", title:"Voice chat", space:window.draftProject || "General", projectId:window.draftProjectId || undefined,
                 });
-                if (activeThreadId !== "__draft__" || activeCall) return;
+                if (!sameStart() || activeCall) return;
                 // Resolve the same title in the header and sidebar on the first render.
                 threadListData = conversations;
+                const expectedEpoch = threadEpoch + 1;
                 await switchThread(created.id);
-                if (activeCall || activeThreadId !== created.id || input.disabled) return;
+                if (threadEpoch !== expectedEpoch || activeCall || activeThreadId !== created.id || input.disabled) return;
             } catch (error) {
                 showTurnStatus(error.message,true);
                 return;
@@ -1011,6 +1052,7 @@ function toggleProfile() {
         compactProfile.querySelector(".assistant-dialog-actions").before(profileDetails);
         profileDetails.hidden = false;
         compactProfile.showModal();
+        syncProfileToggle();
         return;
     }
     if (browserOpen) {
@@ -1022,6 +1064,17 @@ function toggleProfile() {
     }
     syncCallSurface();
 }
+
+// A mobile Dot conversation has a quick path to a separate normal chat.
+const dotNewChat = document.createElement("button");
+dotNewChat.id = "dot-new-chat";
+dotNewChat.className = "icon-btn";
+dotNewChat.type = "button";
+dotNewChat.setAttribute("aria-label", "New chat");
+dotNewChat.title = "New chat";
+dotNewChat.innerHTML = '<svg class="ui-icon" aria-hidden="true"><use href="#icon-newchat"/></svg>';
+document.querySelector("#sidebar-toggle").after(dotNewChat);
+dotNewChat.onclick = () => document.querySelector("#new-chat-btn").click();
 
 document.querySelector("#profile-open").addEventListener("click", toggleProfile);
 document.querySelector("#profile-identity").addEventListener("click", () => {
@@ -1090,6 +1143,11 @@ callRetry.addEventListener("click", () => {
 });
 window.addEventListener("threadchange", () => {
     if (activeCall && activeCall.threadId !== activeThreadId) endCall(false);
+    const key = callDraftKey(activeThreadId), displaced = displacedCallDrafts.get(key);
+    if (displaced) {
+        displacedCallDrafts.delete(key);
+        restoreQueuedCallDraft(displaced);
+    }
     if (activeCall?.queuedText && !pendingTextTurns.has(activeCall.queuedText.id)) {
         activeCall.queuedText = null;
     }
@@ -1102,7 +1160,7 @@ callPanel.addEventListener("keydown", (event) => {
         minimizeCall();
     }
 });
-window.addEventListener("pagehide", () => endCall(false));
+window.addEventListener("pagehide", () => { endCall(false); displacedCallDrafts.clear(); });
 
 function audioGuidance() {
     const platform = navigator.userAgentData?.platform || navigator.platform;

@@ -71,6 +71,22 @@ class HostedTests(unittest.TestCase):
         self.a.post("/auth/login", json=fields).raise_for_status()
         self.assertIn("Alex",self.a.get("/account.js").text)
 
+    def test_account_password_management_and_storage_mode(self):
+        self.signup(self.a, "Management")
+        account = self.a.get("/account.js")
+        self.assertIn('"passwordManagement": "local"', account.text)
+        self.assertIn('"referenceCatalog": false', account.text)
+        self.assertNotIn(self.password, account.text)
+        self.assertEqual(self.a.get("/api/storage").json()["storageMode"], "server-file")
+        from unittest.mock import patch
+        with patch.dict("os.environ", {"BOT_EPHEMERAL":"1"}):
+            self.assertEqual(self.a.get("/api/storage").json()["storageMode"], "ephemeral")
+        with sqlite3.connect(self.root / "accounts.sqlite3") as db:
+            db.execute("UPDATE accounts SET salt=? WHERE email=?", (b"", "management@example.org"))
+        self.assertIn('"passwordManagement": "sign-in-provider"', self.a.get("/account.js").text)
+        response = self.a.post("/auth/password", json={"current":self.password,"new":secrets.token_urlsafe()})
+        self.assertEqual(response.status_code,403)
+
     def test_isolation_and_temp(self):
         self.signup(self.a,"Alex")
         self.signup(self.b,"Casey")

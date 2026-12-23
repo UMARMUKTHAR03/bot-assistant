@@ -127,14 +127,14 @@ function setMenu(show, focus=false) {
     $("tools-menu").scrollTop = 0;
     placeGuestTools();
   }
-  if (focus) (show ? $("attach") : $("more")).focus({preventScroll:show});
+  if (focus) (show ? $("attach") : $("more")).focus({preventScroll:true});
 }
 $("more").onclick = () => setMenu($("tools-menu").hidden,true);
 $("more").addEventListener("keydown", e => { if (e.key === "ArrowDown") { e.preventDefault(); setMenu(true,true); } });
 $("tools-menu").addEventListener("keydown", e => {
-  const items=[...$("tools-menu").querySelectorAll("button:not(:disabled),a[href]")];
+  const items=[...$("tools-menu").querySelectorAll("button:not(:disabled),a[href]")].filter(item=>!item.closest("[hidden],[inert]") && item.getClientRects().length);
   const current=items.indexOf(document.activeElement);
-  if (!["ArrowDown","ArrowUp","Home","End"].includes(e.key)) return;
+  if (!items.length || !["ArrowDown","ArrowUp","Home","End"].includes(e.key)) return;
   e.preventDefault();
   const next = e.key === "Home" ? 0 : e.key === "End" ? items.length-1 : (current+items.length+(e.key === "ArrowDown" ? 1 : -1)) % items.length;
   items[next].focus({preventScroll:true});

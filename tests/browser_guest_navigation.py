@@ -91,6 +91,15 @@ def fixture(guest, browser, touch, enabled):
     expect(p.locator("#guest-help-results section:visible")).to_contain_text("Tavily" if enabled else "is off")
     assert not auth[1:] and not unexpected
     nav("settings")
+    expect(p.locator("#guest-theme")).to_be_visible()
+    if touch:
+        expect(p.locator("#guest-interface-language")).to_be_hidden()
+        assert p.locator("#guest-theme").bounding_box()["height"] >= 44
+        p.locator("#guest-settings-more-toggle").click()
+        expect(p.locator("#guest-interface-language")).to_be_visible()
+    else:
+        expect(p.locator("#guest-settings-more-toggle")).to_be_hidden()
+        expect(p.locator("#guest-interface-language")).to_be_visible()
     p.locator("#guest-theme").select_option("dark")
     p.locator("#guest-interface-language").select_option("ta")
     expect(p.locator("html")).to_have_attribute("lang", "ta")
@@ -98,6 +107,9 @@ def fixture(guest, browser, touch, enabled):
     p.reload()
     expect(p.locator("html")).to_have_attribute("data-theme", "dark")
     expect(p.locator("html")).to_have_attribute("lang", "ta")
+    if touch and not p.locator("#guest-interface-reset").is_visible():
+        p.locator("#guest-settings-more-toggle").click()
+    expect(p.locator("#guest-interface-reset")).to_be_visible()
     p.locator("#guest-interface-reset").click()
     expect(p.locator("html")).to_have_attribute("lang", "en")
     p.locator("#guest-settings-privacy").press("Enter")

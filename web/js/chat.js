@@ -77,6 +77,7 @@ let sidebarSort = "newest";
 let sidebarFilter = "all";
 let showArchivedThreads = false;
 let contextTargetConv = null;
+let contextTargetRow = null;
 
 function activeSendingTurn() {
     if (handleCallText) {
@@ -92,6 +93,8 @@ function activeSendingTurn() {
 
 function syncSendButton() {
     window.syncVoiceButton?.();
+    window.syncStudyMode?.();
+    window.syncPlanMode?.();
     const generating = Boolean(activeSendingTurn());
     const inDictation = typeof capture !== "undefined" && capture !== null;
     if (generating && !inDictation) {
@@ -107,7 +110,7 @@ function syncSendButton() {
         send.setAttribute("aria-label", "Send message");
         send.title = "Send message";
         sendIcon.setAttribute("href", "#icon-send");
-        send.disabled = !chatReady || readingFiles || inDictation;
+        send.disabled = !chatReady || assistantPaused || readingFiles || inDictation;
     }
 }
 
@@ -161,8 +164,18 @@ function syncThinking() {
     }
 }
 
+// A no-referrer document policy can serialize Origin as null for non-GET
+// same-origin Fetch (WHATWG Fetch §3.2). Keep the exact server origin gate;
+// send only the origin root as referrer, never a thread or credential URL.
+function workspaceFetch(path, options={}) {
+    const method=String(options.method || "GET").toUpperCase();
+    if(method==="GET" || method==="HEAD") return fetch(path,options);
+    if(new URL(path,location.href).origin!==location.origin) throw Error("Workspace requests must stay on the Oxygen origin.");
+    return fetch(path,{...options,mode:"same-origin",credentials:"same-origin",redirect:"error",
+        referrerPolicy:"same-origin",referrer:location.origin+"/"});
+}
 async function request(path, options) {
-    const response = await fetch(path, options);
+    const response = await workspaceFetch(path, options);
     const data = await response.json();
     if (!response.ok) {
         throw new Error(data.error || "The local server could not complete this request.");
@@ -198,9 +211,12 @@ function submitTextTurn(turn) {
         showTurnStatus("Wait for the reply or press Stop first.");
         return false;
     }
+    if (window.studyChanging?.()) {showTurnStatus("Wait for the Study setting to finish saving.");return false;}
+    turn.studyMode = window.studyForThisTurn?.();
     turn.threadId ??= activeThreadId;
     turn.project ??= window.draftProject;
-    turn.work ??= !["dot", "__temp__"].includes(turn.threadId) &&
+    if (turn.projectId === undefined) turn.projectId = window.draftProjectId || null;
+    turn.work ??= !turn.studyMode && !turn.planOnly && !["dot", "__temp__"].includes(turn.threadId) &&
         (workMode === "work" || Boolean(turn.project || turn.attachments?.length) ||
          /^(deep research|search online|create |generate |build |make |write a )/i.test(turn.message));
     if (turn.work) window.recordWork(turn, "Queued");
@@ -248,11 +264,8 @@ function formatTextError(error) {
     if (error.name === "TimeoutError") {
         return "Timed out. Retry or edit.";
     }
-    const msg = error.message || "Send failed. Retry or edit.";
-    if (/unavailable/i.test(msg)) {
-        return "Ollama is not running. Start Ollama and retry.";
-    }
-    return msg;
+    // Preserve the server’s actual provider or quota error in hosted and local mode.
+    return error.message || "Send failed. Retry or edit.";
 }
 
 async function sendChatMessage(turn) {
@@ -276,8 +289,12 @@ async function sendChatMessage(turn) {
                 requestId: turn.id,
                 generation,
                 threadId: turn.threadId,
+                draftProject: turn.threadId === "__draft__" ? (turn.project || "General") : undefined,
+                draftProjectId: turn.threadId === "__draft__" ? turn.projectId : undefined,
                 personalized: turn.threadId === "__temp__" && window.tempPersonalized === true,
                 temporaryContext: turn.threadId === "__temp__" ? visibleMessages.slice(-12).map(({role,content}) => ({role,content})) : undefined,
+                studyMode:turn.studyMode,
+                planOnly:turn.planOnly === true,
                 stream: true,
             };
             if (turn.reuseAttachmentsFrom) {
@@ -288,7 +305,7 @@ async function sendChatMessage(turn) {
             }
             if (turn.work) window.recordWork(turn, "Running");
             const dispatchMs = Math.round(performance.now() - startedAt);
-            const response = await fetch("/api/chat", {
+            const response = await workspaceFetch("/api/chat", {
                 method: "POST",
                 headers: { ...window.providerHeaders(), "Content-Type": "application/json" },
                 body: JSON.stringify(payload),
@@ -367,10 +384,8 @@ async function sendChatMessage(turn) {
         if (data.threadId && activeThreadId === "__draft__") {
             activeThreadId = data.threadId;
             window.migrateDraft?.(turn.threadId);
-            if (turn.project && turn.project !== "General") {
-                window.moveDraft?.(data.threadId, turn.project);
-            }
             window.draftProject = "";
+            window.draftProjectId = null;
             window.dispatchEvent(new Event("threadchange"));
             if (Array.isArray(data.conversations)) {
                 threadListData = data.conversations;
@@ -495,6 +510,142 @@ function appendInlineLines(container, lines) {
     });
 }
 
+// These controls operate on rendered cells, never execute model-supplied HTML/code.
+function tableRows(table) {
+    return Array.from(table.rows, row => Array.from(row.cells, cell => cell.textContent.trim()));
+}
+
+function tableTSV(rows) {
+    return rows.map(row => row.map(value => {
+        const clean = value.replace(/[\t\r\n]/g, " ").trim();
+        // Spreadsheet paste should not turn an untrusted answer into a formula.
+        const numeric = /^[+-]?\d+(?:\.\d+)?$/.test(clean);
+        return /^[=+\-@]/.test(clean) && !numeric ? "'" + clean : clean;
+    }).join("\t")).join("\n");
+}
+
+function tableButton(text, action) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = text;
+    button.className = "md-table-btn";
+    button.addEventListener("click", action);
+    return button;
+}
+
+async function copyTable(rows, button) {
+    const text = tableTSV(rows);
+    let copied = false;
+    try {
+        if (navigator.clipboard?.writeText) {
+            await navigator.clipboard.writeText(text);
+            copied = true;
+        }
+    } catch {}
+    if (!copied) {
+        const helper = document.createElement("textarea");
+        helper.value = text; helper.readOnly = true;
+        helper.style.position = "fixed"; helper.style.opacity = "0";
+        (button.closest("dialog") || document.body).append(helper);
+        helper.select();
+        try { copied = document.execCommand("copy"); } catch {}
+        helper.remove();
+        if (button.isConnected) button.focus();
+    }
+    const status = button.parentElement?.querySelector("[role=status]");
+    if (status) status.textContent = copied ? "Table copied" : "Copy unavailable; select the table text.";
+}
+
+function expandTable(table, opener) {
+    const dialog = document.createElement("dialog");
+    dialog.className = "settings-dialog md-table-dialog";
+    dialog.setAttribute("aria-label", "Expanded table");
+    const header = document.createElement("div");
+    header.className = "dialog-header-row";
+    const title = document.createElement("h2"); title.textContent = "Table";
+    const close = tableButton("Close", () => dialog.close());
+    header.append(title,close);
+    const controls = document.createElement("div"); controls.className = "md-table-actions";
+    const status = document.createElement("span"); status.setAttribute("role","status");
+    const rows = tableRows(table);
+    const copy = tableButton("Copy table", () => void copyTable(rows, copy));
+    controls.append(copy,status);
+    const scroller = document.createElement("div"); scroller.className = "md-table";
+    const clone = table.cloneNode(true);
+    scroller.append(clone);
+    dialog.append(header,controls,scroller);
+    const leave = () => { if (dialog.open) dialog.close(); };
+    window.addEventListener("threadchange",leave);
+    dialog.addEventListener("close", () => {
+        window.removeEventListener("threadchange",leave);
+        dialog.remove();
+        if (opener.isConnected) opener.focus({preventScroll:true});
+    },{once:true});
+    document.body.append(dialog); dialog.showModal(); close.focus();
+}
+
+function numericTableColumns(rows) {
+    if (rows.length < 3 || rows.length > 41 || rows[0].length < 2 || rows[0].length > 12) return [];
+    const width = rows[0].length;
+    if (rows.some(row => row.length !== width)) return [];
+    const strict = /^[+-]?\d+(?:\.\d+)?$/;
+    return rows[0].map((name,index) => ({name,index})).slice(1).filter(({index}) =>
+        rows.slice(1).every(row => strict.test(row[index]) && Number.isFinite(Number(row[index])) && Math.abs(Number(row[index])) <= 1e12));
+}
+
+function addTableControls(scroller, table) {
+    const wrapper = document.createElement("div"); wrapper.className = "md-table-card";
+    const controls = document.createElement("div"); controls.className = "md-table-actions";
+    const status = document.createElement("span"); status.setAttribute("role","status");
+    const rows = tableRows(table);
+    const copy = tableButton("Copy table", () => void copyTable(rows,copy));
+    const expand = tableButton("Expand table", () => expandTable(table,expand));
+    controls.append(expand,copy);
+    const columns = numericTableColumns(rows);
+    if (columns.length) {
+        const panel = document.createElement("section"); panel.className = "md-table-chart";
+        panel.hidden = true;
+        const label = document.createElement("label"); label.textContent = "Chart column ";
+        const select = document.createElement("select"); select.setAttribute("aria-label","Chart column");
+        for (const col of columns) {
+            const option = document.createElement("option"); option.value = String(col.index);
+            option.textContent = col.name || "Column " + (col.index+1); select.append(option);
+        }
+        label.append(select);
+        const chart = document.createElement("div"); chart.className = "md-chart-bars";
+        chart.setAttribute("aria-label","Bar chart based on this table");
+        const render = () => {
+            chart.replaceChildren();
+            const index = Number(select.value), values = rows.slice(1).map(r => Number(r[index]));
+            const max = Math.max(1,...values.map(Math.abs));
+            rows.slice(1).forEach((row,i) => {
+                const line = document.createElement("div"); line.className = "md-chart-row";
+                const name = document.createElement("span"); name.textContent = row[0];
+                const meter = document.createElement("div"); meter.className = "md-chart-meter"; meter.setAttribute("aria-hidden","true");
+                const bar = document.createElement("span"); bar.className = "md-chart-bar";
+                bar.style.width = (Math.abs(values[i])/max*50) + "%";
+                bar.style.left = values[i] < 0 ? (50-Math.abs(values[i])/max*50)+"%" : "50%";
+                bar.classList.toggle("negative",values[i]<0);
+                meter.append(bar);
+                const amount = document.createElement("span"); amount.textContent = row[index];
+                line.append(name,meter,amount); chart.append(line);
+            });
+        };
+        select.addEventListener("change",render);
+        panel.append(label,chart);
+        const toggle = tableButton("Chart", () => {
+            panel.hidden = !panel.hidden;
+            toggle.setAttribute("aria-expanded",String(!panel.hidden));
+            if (!panel.hidden) render();
+        });
+        toggle.setAttribute("aria-expanded","false");
+        controls.append(toggle);
+        wrapper.append(controls,scroller,panel);
+    } else wrapper.append(controls,scroller);
+    controls.append(status);
+    return wrapper;
+}
+
 function renderMarkdown(source, depth = 0) {
     const fragment = document.createDocumentFragment();
     if (!source) {
@@ -530,7 +681,7 @@ function renderMarkdown(source, depth = 0) {
             i += 2;
             while (i < lines.length && lines[i].includes("|")) addRow(lines[i++], "td");
             scroller.append(table);
-            fragment.append(scroller);
+            fragment.append(addTableControls(scroller,table));
             continue;
         }
         if (isFence(line)) {
@@ -573,7 +724,15 @@ function renderMarkdown(source, depth = 0) {
             copyCodeBtn.addEventListener("click", () => {
                 void copyMessageText(codeText, copyCodeBtn);
             });
-            headerBtns.append(wrapBtn, copyCodeBtn);
+            copyCodeBtn.dataset.copyFencedCode = "";
+            const expandBtn = document.createElement("button");
+            expandBtn.type = "button";
+            expandBtn.className = "code-block-btn";
+            expandBtn.textContent = "Expand";
+            expandBtn.setAttribute("aria-label","Expand code");
+            expandBtn.setAttribute("aria-haspopup","dialog");
+            expandBtn.addEventListener("click", () => window.oxygenReplyTools?.openCodeReader(codeText,fenceLang,expandBtn));
+            headerBtns.append(wrapBtn, copyCodeBtn, expandBtn);
             header.append(langLabel, headerBtns);
             card.append(header, pre);
             fragment.append(card);
@@ -714,7 +873,7 @@ function interruptTextSends(clear = false) {
 function sendVoiceReply(message, voice, signal, current, onProgress) {
     return queueReply(async (generation) => {
         if (!current() || activeCall?.id !== voice.session || signal.aborted) return;
-        const response = await fetch("/api/chat", {
+        const response = await workspaceFetch("/api/chat", {
             method: "POST",
             headers: { ...window.providerHeaders(), "Content-Type": "application/json" },
             body: JSON.stringify({ message, voice, frame:window.callFrame?.(), threadId: activeCall?.threadId || activeThreadId }),
@@ -793,7 +952,9 @@ async function copyMessageText(text, button) {
         helper.setAttribute("readonly", "");
         helper.style.position = "fixed";
         helper.style.opacity = "0";
-        document.body.append(helper);
+        // A modal makes the body inert. Put fallback selection inside the active dialog.
+        const focused = document.activeElement;
+        (button.closest("dialog[open]") || document.body).append(helper);
         helper.select();
         try {
             copied = document.execCommand("copy");
@@ -801,15 +962,17 @@ async function copyMessageText(text, button) {
             copied = false;
         }
         helper.remove();
+        if (focused?.isConnected) focused.focus({preventScroll:true});
     }
     const label = button.querySelector("span") || button;
-    const original = label.textContent;
+    const original = label.dataset.originalCopyLabel ??= label.textContent;
     label.textContent = copied ? "Copied" : "Select text";
     setTimeout(() => {
         if (button.isConnected) {
             label.textContent = original;
         }
     }, 1800);
+    return copied;
 }
 
 function makeActionButton(iconHref, label, onClick) {
@@ -934,7 +1097,7 @@ replyPreviewClose?.addEventListener("click", () => {
     input?.focus();
 });
 
-function replyToMessage(text) {
+function replyToMessage(text, selected = false) {
     const snippetLines = String(text || "")
         .split(/\r?\n/)
         .map((line) => line.trim())
@@ -943,8 +1106,8 @@ function replyToMessage(text) {
     if (!snippetLines.length) {
         return;
     }
-    let snippet = snippetLines.join(" ");
-    if (snippet.length > 160) {
+    let snippet = selected ? String(text).trim().replace(/\s+/g, " ") : snippetLines.join(" ");
+    if (!selected && snippet.length > 160) {
         snippet = `${snippet.slice(0, 157).trimEnd()}…`;
     }
     activeReplyQuote = snippet;
@@ -1111,6 +1274,68 @@ function openInlineEdit(item, { key, initialText, attachments, onSubmit }) {
     field.setSelectionRange(field.value.length, field.value.length);
 }
 
+// Build source rows solely from the answer's saved metadata. Never fetch a preview.
+function answerSources(records) {
+    const sources = [], seen = new Set();
+    for (const raw of (Array.isArray(records) ? records : [])) {
+        if (!raw || typeof raw.url !== "string" || !/^https?:\/\//i.test(raw.url.trim()) ||
+            /[\u0000-\u001f\u007f\\]/.test(raw.url)) continue;
+        let url;
+        try { url = new URL(raw.url.trim()); } catch { continue; }
+        if (!url.host || url.username || url.password || seen.has(url.href)) continue;
+        seen.add(url.href);
+        const title = typeof raw.title === "string" && raw.title.trim() || url.host;
+        const publisher = typeof raw.publisher === "string" ? raw.publisher.trim() : "";
+        const published = raw.dateType !== "retrieved" && typeof raw.published === "string" &&
+            Number.isFinite(Date.parse(raw.published)) ? raw.published : "";
+        const checked = typeof raw.retrieved === "string" && Number.isFinite(Date.parse(raw.retrieved)) ? raw.retrieved : "";
+        sources.push({href:url.href, host:url.host, title, publisher, date:published || checked,
+            dateLabel:published ? "Published" : "Checked"});
+    }
+    return sources;
+}
+function answerSourcesList(sources) {
+    const list = document.createElement("ul");
+    list.className = "message-sources";
+    list.setAttribute("aria-label", "Sources for this answer");
+    for (const source of sources) {
+        const row = document.createElement("li"), link = document.createElement("a");
+        link.textContent = source.title; link.href = source.href;
+        link.target = "_blank"; link.rel = "noopener noreferrer";
+        const detail = document.createElement("small");
+        detail.className = "answer-source-meta";
+        detail.textContent = source.publisher && source.publisher !== source.host ?
+            source.publisher + " · " + source.host : source.host;
+        if (source.date) {
+            const date = document.createElement("time");
+            date.dateTime = source.date;
+            const formatted = new Intl.DateTimeFormat(undefined,{dateStyle:"medium",timeZone:"UTC"}).format(new Date(source.date));
+            date.textContent = source.dateLabel + " " + formatted;
+            detail.append(" · ", date);
+        }
+        row.append(link,detail); list.append(row);
+    }
+    return list;
+}
+function openAnswerSources(sources, opener) {
+    const dialog = document.createElement("dialog");
+    dialog.className = "settings-dialog answer-sources-dialog";
+    dialog.setAttribute("aria-label","Sources for this answer");
+    const heading = document.createElement("h2"); heading.textContent = "Sources for this answer";
+    const header = document.createElement("div"); header.className = "dialog-header-row";
+    const close = tableButton("Close", () => dialog.close()); header.append(heading,close);
+    const note = document.createElement("p");
+    note.textContent = "These links were returned with this answer. Opening one takes you to the publisher in a new tab.";
+    dialog.append(header,note,answerSourcesList(sources));
+    const leave = () => { if (dialog.open) dialog.close(); };
+    window.addEventListener("threadchange",leave);
+    dialog.addEventListener("close", () => {
+        window.removeEventListener("threadchange",leave); dialog.remove();
+        if (opener.isConnected) opener.focus({preventScroll:true});
+    },{once:true});
+    document.body.append(dialog); dialog.showModal(); close.focus();
+}
+
 function messageElement(message, index) {
     const { id, role, content, attachments, sources, files } = message;
     const item = document.createElement("li");
@@ -1156,26 +1381,12 @@ function messageElement(message, index) {
     if (files?.length) {
         item.append(renderGeneratedFiles(files));
     }
-    if (sources?.length) {
-        const list = document.createElement("ul");
-        list.className = "message-sources";
-        list.setAttribute("aria-label", "Dated sources");
-        for (const source of sources) {
-            const row = document.createElement("li");
-            const link = document.createElement("a");
-            link.textContent = source.title;
-            if (!isSafeUrl(source.url)) continue;
-            link.href = source.url;
-            link.target = "_blank";
-            link.rel = "noopener noreferrer";
-            const time = document.createElement("time");
-            time.dateTime = source.published || source.retrieved || "";
-            time.textContent = (source.publisher || "") + (Number.isFinite(Date.parse(time.dateTime))
-                ? (source.published && source.dateType !== "retrieved" ? " · " : " · checked ") + new Intl.DateTimeFormat(undefined, {dateStyle: "medium"}).format(new Date(time.dateTime)) : "");
-            row.append(link, time);
-            list.append(row);
-        }
-        item.append(list);
+    const returnedSources = answerSources(sources);
+    if (returnedSources.length) {
+        const open = tableButton("View sources (" + returnedSources.length + ")", () => openAnswerSources(returnedSources, open));
+        open.classList.add("answer-sources-open");
+        open.setAttribute("aria-haspopup","dialog");
+        item.append(open, answerSourcesList(returnedSources));
     }
     if (typeof index === "number") {
         let reactionBar = null;
@@ -1211,6 +1422,13 @@ function messageElement(message, index) {
             actions.append(makeActionButton("#icon-reply", "Reply", () => {
                 replyToMessage(content);
             }));
+            if (role === "assistant" && id && window.oxygenReplyTools?.validSource()) {
+                const saveNote = makeActionButton("#icon-space", "Save reply to Space", event => {
+                    window.oxygenReplyTools.reviewNote(content, event.currentTarget);
+                });
+                saveNote.dataset.saveNote = "";
+                actions.append(saveNote);
+            }
             actions.append(makeActionButton("#icon-copy", "Copy", (event) => {
                 void copyMessageText(content, event.currentTarget);
             }));
@@ -1238,39 +1456,14 @@ function messageElement(message, index) {
         }
         if (role === "user") {
             if ((message.versionCount || 1) > 1 && id) {
-                const nav = document.createElement("div");
-                nav.className = "message-version-nav";
-                const activeV = message.activeVersion || message.versionCount;
-                const prevBtn = document.createElement("button");
-                prevBtn.type = "button";
-                prevBtn.textContent = "‹";
-                prevBtn.setAttribute("aria-label", "Previous prompt version");
-                prevBtn.disabled = activeV <= 1;
-                const counter = document.createElement("span");
-                counter.textContent = `${activeV} / ${message.versionCount}`;
-                const nextBtn = document.createElement("button");
-                nextBtn.type = "button";
-                nextBtn.textContent = "›";
-                nextBtn.setAttribute("aria-label", "Next prompt version");
-                nextBtn.disabled = activeV >= message.versionCount;
-                const jumpVersion = async (v) => {
-                    try {
-                        const res = await request("/api/messages/version", {
-                            method: "POST",
-                            headers: { "Content-Type": "application/json" },
-                            body: JSON.stringify({ messageId: id, version: v }),
-                        });
-                        if (Array.isArray(res?.messages)) {
-                            showHistory(res.messages);
-                        }
-                    } catch (err) {
-                        showTurnStatus(err.message || "Could not switch version.", true);
-                    }
-                };
-                prevBtn.addEventListener("click", () => void jumpVersion(activeV - 1));
-                nextBtn.addEventListener("click", () => void jumpVersion(activeV + 1));
-                nav.append(prevBtn, counter, nextBtn);
-                actions.append(nav);
+                const versions = document.createElement("button");
+                versions.type = "button";
+                versions.className = "message-version-nav";
+                versions.dataset.promptVersions = String(id);
+                versions.setAttribute("aria-label", "See versions");
+                versions.textContent = "Versions " + (message.activeVersion || 1) + " / " + message.versionCount;
+                versions.addEventListener("click", () => window.oxygenReplyTools?.previewVersions(message,versions));
+                actions.append(versions);
             }
             const key = id ?? `idx-${index}`;
             actions.append(makeActionButton("#icon-edit", "Edit", () => {
@@ -1383,6 +1576,7 @@ function showHistory(messages) {
         }
     }
     messageList.replaceChildren(...items);
+    window.oxygenReplyTools?.refresh(messages, rendered);
     const lastVisible = rendered[rendered.length - 1];
     if (lastVisible && lastVisible.classList.contains("user") && !pendingTextTurns.size) {
         const delivered = document.createElement("li");
@@ -1620,6 +1814,76 @@ function showTurnStatus(message, error = false) {
     turnStatus.classList.toggle("error", error);
 }
 
+// Clipboard content stays in-memory with this draft until the normal Send path.
+const pastedFiles = new WeakMap();
+const PASTE_LIMIT = 10000, PASTE_CONTEXT_LIMIT = 16000;
+input.addEventListener("paste", event => {
+    const clip = event.clipboardData;
+    if (event.defaultPrevented || !clip || clip.files.length || !clip.types.includes("text/plain") ||
+        composing || event.isComposing || readingFiles || input.readOnly || input.disabled) return;
+    const raw = clip.getData("text/plain");
+    if (raw.length <= PASTE_LIMIT) return;
+    // The composer limit is in UTF-16 units, as enforced by textarea.maxLength.
+    // Check before allocating a File or walking an unbounded paste.
+    const tooLarge=()=>{
+        event.preventDefault();
+        showTurnStatus("This paste will not fit back in the message. Paste a smaller section or attach a text file instead. Your draft was not changed.",true);
+    };
+    if (raw.length > input.maxLength * 2) return tooLarge();
+    const text = raw.replace(/\r\n?/g,"\n");
+    const points = Array.from(text).length;
+    if (points <= PASTE_LIMIT) return;
+    const start = input.selectionStart, end = input.selectionEnd;
+    if (input.value.length - (end-start) + text.length > input.maxLength) return tooLarge();
+    // Preserve native direct paste when otherwise a single extracted file would
+    // clip text. Never silently discard the suffix or bypass the server limits.
+    if (points > PASTE_CONTEXT_LIMIT || new TextEncoder().encode(text).length > 48*1024) {
+        showTurnStatus("Using the text field to keep this entire paste; it exceeds the automatic attachment limit.");
+        return;
+    }
+    event.preventDefault();
+    let n=1, filename="Pasted text.txt";
+    while(selectedFiles.some(f=>f.name===filename))filename="Pasted text ("+(++n)+").txt";
+    const file=new File([text],filename,{type:"text/plain;charset=utf-8"});
+    try{validateFiles([...selectedFiles,file]);}catch(error){return showTurnStatus(error.message+" Your draft was not changed.",true);}
+    pastedFiles.set(file,{thread:activeThreadId,epoch:threadEpoch,before:input.value,start,end});
+    selectedFiles=[...selectedFiles,file];
+    renderAttachments();syncSendButton();
+    showTurnStatus("Pasted text attached in this draft only. Nothing is uploaded until Send.");
+});
+
+function addPasteRestore(item, file) {
+    const saved=pastedFiles.get(file);
+    if(!saved || saved.epoch!==threadEpoch || saved.thread!==activeThreadId)return;
+    const undo=document.createElement("button");
+    undo.type="button";undo.className="restore-paste";undo.textContent="Show in text field";
+    undo.setAttribute("aria-label","Show "+file.name+" in text field");
+    undo.disabled=readingFiles;
+    undo.onclick=async()=>{
+        undo.disabled=true;
+        try{
+            const text=await file.text();
+            if(saved.epoch!==threadEpoch || saved.thread!==activeThreadId || !selectedFiles.includes(file) ||
+               readingFiles || input.readOnly || input.disabled || composing)return;
+            // Unchanged draft: replace the original highlighted range. With
+            // intervening edits, keep all existing text and insert at the caret.
+            const same=input.value===saved.before;
+            const start=same?saved.start:input.selectionEnd,end=same?saved.end:start;
+            if(input.value.length-(end-start)+text.length>input.maxLength){
+                showTurnStatus("Make room in the message first. The full paste is still attached.",true);
+                return;
+            }
+            selectedFiles=selectedFiles.filter(f=>f!==file);pastedFiles.delete(file);
+            input.setRangeText(text,start,end,"end");
+            input.dispatchEvent(new Event("input",{bubbles:true}));
+            renderAttachments();syncSendButton();input.focus();
+            showTurnStatus("The paste is back in the text field.");
+        }catch{showTurnStatus("Could not restore the paste. It is still attached.",true);}
+        finally{if(undo.isConnected)undo.disabled=readingFiles;}
+    };
+    item.append(undo);
+}
+
 function renderAttachments() {
     attach.disabled = readingFiles;
     attachmentArea.hidden = selectedFiles.length === 0;
@@ -1649,7 +1913,9 @@ function renderAttachments() {
             img.src = URL.createObjectURL(file);
             item.append(img);
         }
-        item.append(name, remove);
+        item.append(name);
+        addPasteRestore(item,file);
+        item.append(remove);
         return item;
     }));
     resizeComposer();
@@ -1683,11 +1949,12 @@ async function loadAttachments(files) {
     validateFiles(files);
     const extracted = [];
     for (const file of files) {
-        const response = await fetch("/api/attachments", {
+        const response = await workspaceFetch("/api/attachments", {
             method: "POST",
             headers: {
                 "Content-Type": "application/octet-stream",
                 "X-File-Name": encodeURIComponent(file.name),
+                ...(!temporary ? {"X-Chat-Upload":"1"} : {}),
                 ...(temporary ? {"X-Temporary": "1"} : {}),
             },
             body: file,
@@ -1738,6 +2005,22 @@ attachFiles.addEventListener("click", () => {
     attachmentPicker.click();
 });
 attachmentControl.addEventListener("keydown", (event) => {
+    if (event.target === attach && event.key === "ArrowDown" && attachmentMenu.hidden) {
+        event.preventDefault();
+        setAttachmentMenu(true);
+        return;
+    }
+    if (!attachmentMenu.hidden && ["ArrowDown","ArrowUp","Home","End"].includes(event.key)) {
+        const items = [...attachmentMenu.querySelectorAll("button:not(:disabled):not([hidden])")];
+        if (!items.length) return;
+        event.preventDefault();
+        const i = items.indexOf(document.activeElement);
+        const to = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 :
+            (i + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+        items[to].focus({preventScroll:true});
+        items[to].scrollIntoView({block:"nearest",inline:"nearest"});
+        return;
+    }
     if (event.key === "Escape" && !attachmentMenu.hidden) {
         event.preventDefault();
         setAttachmentMenu(false);
@@ -1826,6 +2109,7 @@ form.addEventListener("submit", async (event) => {
     if ((!rawMessage && !files.length) || send.disabled || composing) {
         return;
     }
+    if (window.studyChanging?.()) {showTurnStatus("Wait for the Study setting to finish saving.");return;}
     const message = activeReplyQuote ? `> ${activeReplyQuote}\n\n${rawMessage}` : rawMessage;
     if (assistantPaused) {
         showTurnStatus("The assistant is paused. Choose Resume in Assistant actions.", true);
@@ -1833,6 +2117,7 @@ form.addEventListener("submit", async (event) => {
     }
     if (activeThreadId === "dot" && !files.length && !activeReplyQuote && window.offerDotTask?.(rawMessage)) return;
     const generation = assistantGeneration;
+    const planOnly = window.planForThisTurn?.() === true;
     input.readOnly = true;
     readingFiles = true;
     if (files.length) {
@@ -1845,7 +2130,8 @@ form.addEventListener("submit", async (event) => {
         if (epoch !== threadEpoch || generation !== assistantGeneration || assistantPaused) {
             return;
         }
-        if (submitTextTurn({id: crypto.randomUUID(), message, attachments, files})) {
+        if (submitTextTurn({id: crypto.randomUUID(), message, attachments, files, planOnly})) {
+            window.clearPlanSelection?.();
             window.clearSentDraft?.();
             input.value = "";
             clearReplyQuote();
@@ -1874,6 +2160,7 @@ function closeSidebarPopovers() {
     if (threadContextMenu) {
         threadContextMenu.hidden = true;
         contextTargetConv = null;
+        contextTargetRow = null;
     }
 }
 
@@ -1916,6 +2203,56 @@ function renderThreadRow(conv) {
     return row;
 }
 
+// Rename within a recents row without opening a second modal.
+function openInlineThreadTitle(conv, row) {
+    const original = row.querySelector(".thread-select");
+    const more = row.querySelector(".thread-more-btn");
+    if (!original || !more) return;
+    const form = document.createElement("form");
+    form.className = "thread-rename-form";
+    const field = document.createElement("input");
+    field.type = "text";
+    field.setAttribute("aria-label", "Chat title");
+    field.value = conv.title || "";
+    field.maxLength = 120;
+    const save = document.createElement("button");
+    save.type = "submit"; save.textContent = "✓"; save.setAttribute("aria-label", "Save chat title");
+    const cancel = document.createElement("button");
+    cancel.type = "button"; cancel.textContent = "×"; cancel.setAttribute("aria-label", "Cancel chat rename");
+    form.append(field, save, cancel);
+    original.hidden = more.hidden = true;
+    row.prepend(form);
+    const close = () => {
+        form.remove();
+        original.hidden = more.hidden = false;
+        if (original.isConnected) more.focus();
+    };
+    cancel.addEventListener("click", close);
+    form.addEventListener("keydown", event => {
+        if (event.key === "Escape") {event.preventDefault(); event.stopPropagation(); close();}
+    });
+    let saving = false;
+    form.addEventListener("submit", async event => {
+        event.preventDefault();
+        const title = field.value.trim();
+        if (!title || saving) return;
+        if (title === conv.title) {close(); return;}
+        saving = true;
+        field.disabled = save.disabled = cancel.disabled = true;
+        try {
+            await runThreadAction("rename", conv, {title});
+            if (activeThreadId === conv.id && threadHeaderTitle) threadHeaderTitle.textContent = title;
+        } catch(error) {
+            showTurnStatus(error.message || "Could not rename chat.", true);
+            saving = false;
+            field.disabled = save.disabled = cancel.disabled = false;
+            field.focus();
+        }
+    });
+    field.focus();
+    field.select();
+}
+
 function openThreadContextMenu(conv, anchorRow) {
     if (!threadContextMenu) {
         return;
@@ -1926,6 +2263,7 @@ function openThreadContextMenu(conv, anchorRow) {
         return;
     }
     contextTargetConv = conv;
+    contextTargetRow = anchorRow;
     const pinLabel = threadContextMenu.querySelector("[data-ctx-pin-label]");
     const lockLabel = threadContextMenu.querySelector("[data-ctx-lock-label]");
     if (pinLabel) {
@@ -1940,9 +2278,48 @@ function openThreadContextMenu(conv, anchorRow) {
     }
     threadContextMenu.querySelector('[data-ctx="archive"] span').textContent = conv.archived ? "Restore" : "Archive";
     const rect = anchorRow.getBoundingClientRect();
-    threadContextMenu.style.top = Math.max(6, Math.min(innerHeight - 310, rect.bottom + 4)) + "px";
-    threadContextMenu.style.left = Math.max(6, Math.min(innerWidth - 224, anchorRow === threadHeaderTitle ? rect.left : rect.right - 24)) + "px";
     threadContextMenu.hidden = false;
+    const menuRect = threadContextMenu.getBoundingClientRect();
+    const viewportW = window.visualViewport?.width || innerWidth;
+    const viewportH = window.visualViewport?.height || innerHeight;
+    threadContextMenu.style.top = Math.max(6, Math.min(viewportH - menuRect.height - 6, rect.bottom + 4)) + "px";
+    threadContextMenu.style.left = Math.max(6, Math.min(viewportW - menuRect.width - 6, anchorRow === threadHeaderTitle ? rect.left : rect.right - 24)) + "px";
+}
+
+function confirmChatDeletion(conv) {
+    return new Promise(resolve => {
+        const dialog = document.createElement("dialog");
+        dialog.className = "shell-dialog chat-delete-dialog";
+        dialog.setAttribute("aria-label", "Delete chat?");
+        const title = document.createElement("h2");
+        title.textContent = "Delete chat?";
+        const notice = document.createElement("p");
+        notice.textContent = `This permanently deletes “${conv.title}”. It cannot be undone. Scheduled Dot tasks are separate and will not change.`;
+        const option = document.createElement("label");
+        const check = document.createElement("input");
+        check.type = "checkbox";
+        option.append(check, document.createTextNode(" Also move eligible files created or uploaded in this chat to Trash"));
+        const detail = document.createElement("p");
+        detail.textContent = "Project files, reused files and unknown origins are kept. Eligible files can be recovered from Trash.";
+        const footer = document.createElement("footer");
+        const cancel = document.createElement("button");
+        cancel.textContent = "Cancel";
+        cancel.onclick = () => dialog.close("cancel");
+        const accept = document.createElement("button");
+        accept.className = "destructive";
+        accept.textContent = "Delete chat";
+        accept.onclick = () => dialog.close("confirm");
+        footer.append(cancel, accept);
+        dialog.append(title, notice, option, detail, footer);
+        dialog.addEventListener("close", () => {
+            const result = dialog.returnValue === "confirm" ? {trashOriginFiles: check.checked} : null;
+            dialog.remove();
+            resolve(result);
+        }, {once:true});
+        document.body.append(dialog);
+        dialog.showModal();
+        cancel.focus();
+    });
 }
 
 async function runThreadAction(action, conv, extra = {}) {
@@ -1955,6 +2332,7 @@ async function runThreadAction(action, conv, extra = {}) {
         body: JSON.stringify({ action, id: conv.id, ...extra }),
     });
     threadListData = data.conversations || threadListData;
+    if (action === "move") await loadConversations();
     if (action === "delete") window.forgetDraft?.(conv.id);
     if (action === "delete" && activeThreadId === conv.id) {
         await switchThread("__draft__");
@@ -1970,9 +2348,12 @@ function syncLockState() {
     const activeMeta = threadListData.find((c) => c.id === activeThreadId);
     const locked = Boolean(activeMeta?.locked);
     if (input) {
-        input.disabled = !chatReady || locked;
-        input.placeholder = locked ? "This chat is locked. Unlock it from the sidebar menu to reply." : "Send a message";
+        input.disabled = !chatReady || locked || assistantPaused;
+        input.placeholder = locked ? "Read-only chat. Unlock to reply or retrieve hidden chat files." : "Send a message";
     }
+    document.body.classList.toggle("assistant-paused",assistantPaused);
+    document.querySelector("#assistant-paused-badge").hidden = !assistantPaused;
+    document.querySelector("#paused-composer").hidden = !assistantPaused;
     window.syncShell?.();
     syncSendButton();
 }
@@ -1985,6 +2366,11 @@ function renderFilteredConversations() {
     let chats = threadListData.filter((item) => item.id !== "dot");
     if (!showArchivedThreads) {
         chats = chats.filter((item) => !item.archived);
+    }
+    // Limit only the default Recents list. Explicit searches and filters still
+    // work across the owner's chats; pinning a project chat keeps it in view.
+    if (window.prefs?.hideProjectRecents && !query && sidebarFilter === "all" && !showArchivedThreads) {
+        chats = chats.filter(item => item.pinned || !item.space || item.space === "General");
     }
     if (sidebarFilter === "pinned") {
         chats = chats.filter((item) => item.pinned);
@@ -2004,6 +2390,15 @@ function renderFilteredConversations() {
     window.renderProjects?.();
 }
 
+let lastHideProjectRecents = false;
+window.addEventListener("prefchange", () => {
+    const hide = window.prefs?.hideProjectRecents === true;
+    if (hide !== lastHideProjectRecents) {
+        lastHideProjectRecents = hide;
+        renderFilteredConversations();
+    }
+});
+
 async function loadConversations() {
     if (!threadListEl) {
         return;
@@ -2011,6 +2406,7 @@ async function loadConversations() {
     try {
         const data = await request("/api/conversations");
         threadListData = data.conversations || [];
+        window.projectCatalog = data.projects || [];
         renderFilteredConversations();
         syncLockState();
     } catch {
@@ -2027,10 +2423,13 @@ async function switchThread(threadId) {
     showTurnStatus("");
     window.changeDraft?.(threadId);
     window.draftProject = "";
+    window.draftProjectId = null;
     if (typeof closeSpaceView === "function") {
         closeSpaceView();
     }
-    if (activeThreadId !== threadId) window.tempPersonalized = false;
+    if (activeThreadId !== threadId) {
+        window.tempPersonalized = threadId === "__temp__" && window.prefs?.temporaryPersonalized === true;
+    }
     activeThreadId = threadId || "dot";
     window.dispatchEvent(new Event("threadchange"));
     const isDot = activeThreadId === "dot";
@@ -2185,6 +2584,7 @@ organizeMenu?.addEventListener("click", (event) => {
 threadContextMenu?.addEventListener("click", async (event) => {
     const btn = event.target.closest("button[data-ctx]");
     const conv = contextTargetConv;
+    const anchorRow = contextTargetRow;
     if (!btn || !conv) {
         return;
     }
@@ -2195,7 +2595,13 @@ threadContextMenu?.addEventListener("click", async (event) => {
             await runThreadAction("pin", conv, { pinned: !conv.pinned });
         } else if (ctx === "lock") {
             await runThreadAction("lock", conv, { locked: !conv.locked });
+            showTurnStatus(conv.locked ? "Chat unlocked. Its files are available again." :
+                "Chat is read-only. Known chat-origin files without project links are hidden from Space until unlocked. This is not PIN protection.");
         } else if (ctx === "rename") {
+            if (anchorRow?.matches(".thread-row")) {
+                openInlineThreadTitle(conv, anchorRow);
+                return;
+            }
             const nextTitle = await window.chatPrompt("Rename chat", conv.title, "Save");
             if (nextTitle && nextTitle.trim()) {
                 await runThreadAction("rename", conv, { title: nextTitle.trim() });
@@ -2212,7 +2618,7 @@ threadContextMenu?.addEventListener("click", async (event) => {
         } else if (ctx === "space") {
             const space = await window.chatPrompt("Move to project", conv.space, "Move", true);
             if (space !== null) {
-                await runThreadAction("move", conv, { space: space.trim() });
+                await runThreadAction("move", conv, { space: space.trim(), projectId: (window.projectCatalog || []).find(p => p.name === space.trim())?.id });
             }
         } else if (ctx === "archive") {
             await runThreadAction("archive", conv, { archived: !conv.archived });
@@ -2221,8 +2627,9 @@ threadContextMenu?.addEventListener("click", async (event) => {
             link.searchParams.set("thread", conv.id);
             await navigator.clipboard.writeText(link.href);
             showTurnStatus("Private link copied. Sign in with this account to open it.");
-        } else if (ctx === "delete" && await window.chatConfirm("Delete chat?", conv.title)) {
-            await runThreadAction("delete", conv);
+        } else if (ctx === "delete") {
+            const options = await confirmChatDeletion(conv);
+            if (options) await runThreadAction("delete", conv, options);
         }
     } catch (error) {
         showTurnStatus(error.message, true);

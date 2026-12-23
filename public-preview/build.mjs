@@ -16,11 +16,13 @@ if(firebaseEntry && firebaseEntry!=="pilot") throw Error("Unexpected public acco
 if(micMode && (!chatOrigin || !["final","draft"].includes(micMode))) throw Error("Unexpected public Mic build mode");
 if(chatOrigin && chatOrigin!=="https://oxygen-public-text-api.onrender.com") throw Error("Unexpected public text origin");
 const base="before-login/", overlay="oxygen-private-preview/ui/";
+const categoryIcons = ["featured","new-and-noteworthy","small-business","real-estate","productivity","creativity","developer-tools","sales-curated","marketing","legal","accounting","business-and-operations","data-and-analytics","communication","education-and-research","scientific-research","security","finance","healthcare","travel","other"];
 const assets=[
+  ...categoryIcons.map(x=>"assets/plugin-category-icons/"+x+".png"),
   "assets/oxygen-mark.svg","assets/github-mark.svg","assets/google-drive.png",
   ...["cal-com","figma","hugging-face","linear","neon","netlify","posthog","redis","clickup","framer","supabase","vercel"].map(x=>"assets/plugin-logos/"+x+".svg"),
   "assets/plugin-logos/firecrawl.png","assets/plugin-logos/metabase.png","assets/plugin-logos/prisma.png",
-  "assets/plugin-logos/mongodb-atlas.png","assets/plugin-logos/pinecone.png","assets/plugin-logos/trello.png",
+  "assets/plugin-logos/mongodb-atlas.png","assets/plugin-logos/pinecone.png","assets/plugin-logos/trello.png","assets/plugin-logos/airtable.png",
   "data/ui-text.js","data/plugin-catalog.js","data/plugin-logo-registry.js",
   ...["connector-marks","core","sidebar","dialogs","composer","settings","images","plugins",
     "navigation","demo-auth","reply-actions"].map(x=>"scripts/"+x+".js")

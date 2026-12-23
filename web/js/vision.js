@@ -18,8 +18,17 @@
             this.video.disablePictureInPicture = true;
             this.version = 0;
         }
+        get description() {
+            if (this.mode === "screen") return "Shared screen";
+            if (this.mode === "image") return "Selected image";
+            if (this.mode === "video") return "Selected video";
+            if (!this.mode) return "";
+            return ({user:"Front camera", environment:"Rear camera", left:"Left-facing camera", right:"Right-facing camera"})[this.facing]
+                || "Camera · direction not reported";
+        }
         stop() {
             this.version++;
+            this.facing = "";
             this.video.srcObject?.getTracks().forEach((track) => track.stop());
             this.video.onloadeddata = this.video.onerror = null;
             this.video.srcObject = null;
@@ -66,11 +75,21 @@
                         stream.getTracks().forEach((t) => t.stop());
                         return;
                     }
+                    // Keep ownership before inspecting tracks so every validation error also releases the stream.
+                    this.video.srcObject = stream;
                     const track = stream.getVideoTracks()[0];
+                    if (!track || track.readyState === "ended") throw new Error("No active video source was returned.");
+                    if (kind !== "screen") {
+                        let facing;
+                        try {facing = track.getSettings?.().facingMode;} catch { /* optional browser metadata */ }
+                        this.facing = ["user","environment","left","right"].includes(facing) ? facing : "";
+                        if (kind === "self" && this.facing !== "user") {
+                            throw new Error("The front camera could not be confirmed. Nothing is shared. Choose Camera to use an available camera.");
+                        }
+                    }
                     track.onended = () => {
                         if (this.version === version) this.stop();
                     };
-                    this.video.srcObject = stream;
                     await this.video.play();
                 }
                 if (this.version !== version) return;
@@ -118,15 +137,20 @@
         const visible = Boolean(source.mode);
         panel.hidden = !visible;
         toggle.setAttribute("aria-pressed", String(visible));
-        if (visible)
+        if (visible) {
+            const description = prefNode("p", source.description, "call-source-label");
+            description.setAttribute("role", "status");
+            source.video.setAttribute("aria-label", source.description + " preview");
             panel.replaceChildren(
-                source.video,
+                description, source.video,
                 prefButton("Stop sharing", () => source.stop()),
             );
-        else panel.replaceChildren();
+        } else panel.replaceChildren();
     });
     callPanel.querySelector(".call-state").before(panel);
+    let choiceEpoch = 0;
     window.stopCallVideo = () => {
+        choiceEpoch++;
         source.stop();
         document.querySelector("#visual-choice")?.close();
     };
@@ -135,6 +159,8 @@
     function showMenu() {
         if (!activeCall) return;
         const session = activeCall;
+        const choice = ++choiceEpoch;
+        let attempt = 0;
         const d = prefDialog("Share with " + assistantName);
         d.id = "visual-choice";
         const note = prefNode(
@@ -150,14 +176,17 @@
         const add = (name, kind) =>
             d.append(
                 prefButton(name, async () => {
+                    if (!d.open || activeCall !== session || choice !== choiceEpoch) return;
+                    const version = ++attempt;
                     source.owner = session.id;
                     state.textContent = "Waiting for permission…";
                     try {
                         await source.open(kind);
-                        if (activeCall !== session) source.stop();
+                        if (version !== attempt || choice !== choiceEpoch) return;
+                        if (!d.open || activeCall !== session) { source.stop(); return; }
                         d.close();
                     } catch (e) {
-                        state.textContent = e.message;
+                        if (d.open && choice === choiceEpoch && version === attempt) state.textContent = e.message;
                     }
                 }),
             );
@@ -177,7 +206,7 @@
             );
         d.append(state);
         d.addEventListener("close", () => {
-            if (!source.mode) source.stop();
+            if (choice === choiceEpoch && !source.mode) { choiceEpoch++; source.stop(); }
         });
     }
     window.addEventListener("pagehide", () => source.stop());

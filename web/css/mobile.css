@@ -13,8 +13,9 @@
   }
   .phone-action .ui-icon {width:1.4rem;height:1.4rem;stroke-width:1.7}
   .phone-action:active {background:var(--subtle)}
-  body:has(.chat:not([hidden])):not(.call-active,.transcript-open,.browser-open,.editing-draft):is(.is-empty-home,:not(.chat-thread-mode)) .phone-tabs,
-  body:has(.phone-more:not([hidden])) .phone-tabs {
+  body.compact-tabs-off {--tabs-height:env(safe-area-inset-bottom,0px)}
+  body:not(.compact-tabs-off):has(.chat:not([hidden])):not(.call-active,.transcript-open,.browser-open,.editing-draft):is(.is-empty-home,:not(.chat-thread-mode)) .phone-tabs,
+  body:not(.compact-tabs-off):has(.phone-more:not([hidden])) .phone-tabs {
     display:flex;justify-content:space-around;align-items:center;position:fixed;bottom:0;left:0;right:0;z-index:15;
     height:var(--tabs-height);padding:0 max(2vw,calc(50% - 15rem)) env(safe-area-inset-bottom);background:var(--chat-backdrop)
   }
@@ -85,4 +86,47 @@
     .phone-grid {gap:.6rem}
     .phone-grid button {height:5rem;padding:.7rem;flex-direction:row;align-items:center}
   }
+}
+
+/* Keep Temporary chat discoverable before typing. Voice is a composer action;
+   retain the separate phone/Dot call entry outside a fresh chat. */
+@media (max-width:42rem) {
+  body.phone-home.is-empty-home .header-actions #phone-voice {display:none}
+  body.phone-home.is-empty-home .header-actions #temp-chat-btn:not([hidden]) {
+    display:inline-grid;place-items:center;width:44px;height:44px;opacity:1
+  }
+  body.phone-home.is-empty-home:not(.editing-draft) .phone-intro {inset-inline:max(1rem,env(safe-area-inset-left)) max(1rem,env(safe-area-inset-right))}
+  .phone-intro h1 {font-size:clamp(1.25rem,5vw,1.5rem)}
+  .phone-tips {max-width:29rem;margin-top:1.2rem;padding-top:.5rem}
+  .phone-tips button {min-height:3.25rem;padding-inline:.65rem}
+  body.phone-home.is-empty-home .composer-stack:not(.phone-expanded):not(:has(#dictation-bar:not([hidden]))) #message {
+    grid-area:1/1/2/-1;text-align:start;padding-inline:.6rem
+  }
+  body.phone-home.is-empty-home .composer-stack:not(.phone-expanded) .composer-right {grid-row:2;grid-column:2/4;justify-content:end}
+  body.phone-home.is-empty-home .composer-stack:not(.phone-expanded):not(:has(#dictation-bar:not([hidden]))) :is(#voice-shortcut,#send):not([hidden]) {
+    display:inline-grid;place-items:center;min-width:44px;min-height:44px
+  }
+  body.phone-home.is-empty-home .composer-stack.phone-expanded :is(#voice-shortcut,#send):not([hidden]) {min-width:44px;min-height:44px}
+  body.phone-home.is-empty-home #attachment-menu button {min-height:44px}
+}
+
+@media(max-width:42rem){
+ .phone-more header .phone-edit-tabs{border-radius:1rem;min-width:44px;min-height:44px;width:auto;padding:.4rem .75rem;white-space:nowrap}
+ .phone-favorites-editor{max-height:50dvh;overflow:auto}
+ .phone-favorites-editor button{min-height:44px}
+ .phone-favorite-row,.phone-favorites-options{display:flex;flex-wrap:wrap;align-items:center;gap:.45rem;margin:.4rem 0}
+ .phone-favorite-row strong{flex-basis:100%}
+}
+
+/* Preserve model selection before the first prompt and show it beside Voice.
+   44px interactive targets intentionally exceed the desktop-sized reference. */
+@media(max-width:42rem){
+  body.phone-home.is-empty-home .composer-stack:not(:has(#dictation-bar:not([hidden]))) #composer-model-pill:not([hidden]) {
+    display:inline-flex;align-items:center;min-height:44px;max-width:min(7rem,27vw);white-space:nowrap;
+    padding-inline:.5rem;
+  }
+  body.phone-home.is-empty-home .composer-stack:not(.phone-expanded) {min-height:6.2rem;padding:.4rem}
+  .phone-home.is-empty-home .composer-stack:not(.phone-expanded) #message {min-height:34px}
+  body.temp-home .header-actions .temp-options:not([hidden]) {min-height:44px;max-width:50vw;white-space:nowrap}
+  .thread-row .thread-more-btn {opacity:1;width:44px;height:44px}
 }

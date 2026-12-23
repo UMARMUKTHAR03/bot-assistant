@@ -34,8 +34,8 @@ function modal(title){
     d.showModal();
     return d;
 }
-const categories=['Suggested','All','Spaces','Pages','Slides','Sheets','Images','Sites','Meetings','Videos'];
-let state={files:[],folders:[]},category='Suggested',folder='',grid=false,order='Recent',q='';
+const categories=['Suggested','All','Spaces','Pages','Slides','Sheets','Images','Sites','Audio','Videos','Trash'];
+let state={files:[],folders:[]},trash={files:[],retentionDays:30},category='Suggested',folder='',grid=false,order='Recently modified',q='',imageOrigin='all',fileOrigin='all';
 const ext=f=>f.name.split('.').pop().toLowerCase();
 function kind(f){
     if(/^(pptx)$/.test(ext(f)))return 'Slides';
@@ -43,7 +43,7 @@ function kind(f){
     if(/^(html|htm)$/.test(ext(f)))return 'Sites';
     if(/^(jpg|jpeg|png|bmp|webp|gif)$/.test(ext(f)))return 'Images';
     if(/^(mp4|mov|avi|mkv|webm)$/.test(ext(f)))return 'Videos';
-    if(/^(wav|mp3|ogg|aac|flac|m4a|wma)$/.test(ext(f)))return 'Meetings';
+    if(/^(wav|mp3|ogg|aac|flac|m4a|wma)$/.test(ext(f)))return 'Audio';
     return 'Pages';
 }
 const fileKey=f=>({id:f.id,source:f.source,folder:f.folder||''});
@@ -60,44 +60,100 @@ search.oninput=()=>{q=search.value;render()};
 btn(header,'＋ Create',()=>createMenu(),'Create','ws-primary');
 btn(header,'×',()=>closeSpaceView(),'Back to chat');
 const tabs=el('div',null,nav,'ws-tabs');
-for(const c of categories)btn(tabs,c,()=>{category=c;folder='';render()});
+for(const c of categories)btn(tabs,c,async()=>{category=c;folder='';imageOrigin='all';fileOrigin='all';if(c==='Trash')await refresh();else render()});
+const imageFilter=el('select',null,nav,'ws-image-source');
+imageFilter.setAttribute('aria-label','Image source');
+for(const [value,label] of [['all','All images'],['created','Your creations'],['uploaded','Uploads'],['unknown','Source unknown']])
+    imageFilter.add(new Option(label,value));
+imageFilter.hidden=true;
+imageFilter.onchange=()=>{imageOrigin=imageFilter.value;render()};
+const imageKind=f=>['created','uploaded'].includes(f.fileKind)?f.fileKind:'unknown';
+const imageLabel=f=>({created:'Created',uploaded:'Uploaded',unknown:'Source unknown'})[imageKind(f)];
+const sourceFilter=el('select',null,nav,'ws-file-source');
+sourceFilter.setAttribute('aria-label','File source');
+for(const [value,label] of [['all','All sources'],['created','Created'],['uploaded','Uploaded'],['unknown','Source unknown']])
+    sourceFilter.add(new Option(label,value));
+sourceFilter.onchange=()=>{fileOrigin=sourceFilter.value;render()};
+
 btn(nav,'≡',()=>{
     const d=modal('Sort files');
-    for(const x of ['Recent','Name','Size','Oldest'])btn(d,x,()=>{order=x;d.close();render()});
+    for(const x of ['Recently modified','Last opened','Name','Size','Oldest'])btn(d,x,()=>{order=x;d.close();render()});
 },'Sort');
 const gridBtn=btn(nav,'⊞',()=>{grid=true;render()},'Grid view');
 const listBtn=btn(nav,'☷',()=>{grid=false;render()},'List view');
 function render(){
     results.replaceChildren();
-    Array.from(tabs.children).forEach(b=>b.classList.toggle('chosen',b.textContent===category));
+    Array.from(tabs.children).forEach(b=>{
+        const active=b.textContent===category;b.classList.toggle('chosen',active);b.setAttribute('aria-pressed',String(active));
+    });
     listBtn.classList.toggle('chosen',!grid);
     gridBtn.classList.toggle('chosen',grid);
-    results.classList.toggle('grid',grid);
+    listBtn.setAttribute('aria-pressed',String(!grid));gridBtn.setAttribute('aria-pressed',String(grid));
+    results.classList.toggle('grid',grid && category!=='Trash');
+    imageFilter.hidden=category!=='Images';imageFilter.value=imageOrigin;
+    sourceFilter.hidden=category==='Images'||category==='Trash'||(category==='Spaces'&&!folder);
+    sourceFilter.value=fileOrigin;
     const match=s=>s.toLowerCase().includes(q.toLowerCase());
+    if(category==='Trash'){
+        el('p','Restore items for up to '+trash.retentionDays+' days. Expired items are removed on Space access or workspace startup. Trash still uses storage; restoring does not recreate project links. Limit: '+trash.maxFiles+' files / '+Math.round(trash.maxBytes/1024/1024)+' MiB.',results,'ws-trash-note');
+        if(trash.lockedCount)el('p',trash.lockedCount+' item(s) from locked chats are hidden. Unlock the original chat to manage them. They still expire on schedule.',results,'ws-trash-note');
+        if(trash.files.length)btn(results,'Empty Trash',async()=>{
+            if(!confirm('Permanently delete all '+trash.files.length+' visible items in Trash? Items from locked chats remain hidden. This cannot be undone.'))return;
+            await api('trash-empty',{confirm:true});await refresh();
+        });
+        const shown=trash.files.filter(f=>match(f.name));
+        if(!shown.length)el('p',q?'No matching Trash items.':trash.lockedCount?'No visible Trash items.':'Trash is empty.',results);
+        for(const f of shown){
+            const row=el('div',null,results,'ws-project-file');
+            const detail=el('span',f.name,row);
+            el('small',Math.ceil(f.size/1024)+' KB · Restore until '+new Date(f.expiresAt).toLocaleDateString(),detail);
+            btn(row,'Restore',async()=>{
+                if(!confirm('Restore '+f.name+'? Previous project and page links will not be restored.'))return;
+                await api('trash-restore',{id:f.id,source:f.source,confirm:true});
+                await refresh();
+            },'Restore '+f.name);
+            btn(row,'Delete forever',async()=>{
+                if(!confirm('Permanently delete '+f.name+'? This cannot be undone.'))return;
+                await api('trash-delete',{id:f.id,source:f.source,confirm:true});await refresh();
+            },'Delete forever '+f.name);
+        }
+        return;
+    }
     if(category==='Spaces'&&!folder){
         state.folders.filter(match).forEach(name=>btn(results,'▱  '+name,()=>{folder=name;render()}));
     }else{
         if(folder)btn(results,'‹ Spaces  /  '+folder,()=>{folder='';render()});
-        const files=state.files.filter(f=>match(f.name)&&(folder?f.folder===folder:['Suggested','All',kind(f)].includes(category)));
-        files.sort((a,b)=>order==='Name'?a.name.localeCompare(b.name):order==='Size'?b.size-a.size:(order==='Oldest'?1:-1)*(Date.parse(a.modified)-Date.parse(b.modified)));
+        const files=state.files.filter(f=>match(f.name)&&(folder?f.folder===folder:
+            category==='Suggested'?Boolean(f.openedAt):['All',kind(f)].includes(category)) &&
+            (category==='Images'?(imageOrigin==='all'||imageKind(f)===imageOrigin):(fileOrigin==='all'||imageKind(f)===fileOrigin)));
+        const opened=f=>Date.parse(f.openedAt)||0;
+        files.sort((a,b)=>category==='Suggested'||order==='Last opened'?opened(b)-opened(a):
+            order==='Name'?a.name.localeCompare(b.name):order==='Size'?b.size-a.size:
+            (order==='Oldest'?1:-1)*(Date.parse(a.modified)-Date.parse(b.modified)));
+        if(category==='Suggested' && files.length)el('p','Recently opened',results,'ws-recent-title');
         for(const f of files){
-            const row=btn(results,'',()=>preview(f),f.name,'ws-row');
-            el('b',ext(f).slice(0,5).toUpperCase(),row);
-            const detail=el('span',f.name,row);
-            el('small',[kind(f),f.folder,new Date(f.modified).toLocaleDateString()].filter(Boolean).join(' · '),detail);
+            const row=el('div',null,results,'ws-row');
+            const open=btn(row,'',()=>preview(f),f.name,'ws-file-open');
+            el('b',ext(f).slice(0,5).toUpperCase(),open);
+            const detail=el('span',f.name,open);
+            el('small',[kind(f),imageLabel(f),f.folder,new Date(f.modified).toLocaleDateString()].filter(Boolean).join(' · '),detail);
             el('small','You  ·  '+Math.ceil(f.size/1024)+' KB',row);
-            el('span','•••',row);
+            btn(row,'•••',()=>preview(f,true),'More options for '+f.name,'ws-file-options');
         }
     }
     if(!results.childElementCount){
         const empty=el('div',null,results,'ws-empty');
         el('span','▤',empty);
-        el('p',q?'No results':'No '+(['Suggested','All'].includes(category)?'files':category.toLowerCase())+' yet',empty);
-        if(!q)btn(empty,category==='Spaces'?'＋ Create space':'＋ Create',()=>category==='Spaces'?newFolder():createMenu());
+        el('p',q?'No results':category==='Suggested'?'No recently opened files yet':'No '+(category==='All'?'files':category.toLowerCase())+' yet',empty);
+        if(!q && (category==='Images'?imageOrigin==='all':fileOrigin==='all')){
+            if(category==='Suggested')btn(empty,'Browse all files',()=>{category='All';render()});
+            else btn(empty,category==='Spaces'?'＋ Create space':'＋ Create',()=>category==='Spaces'?newFolder():createMenu());
+        }
     }
 }
 async function refresh(){
     state=await api('list');
+    if(category==='Trash')trash=await api('trash-list');
     render();
 }
 async function changed(){
@@ -106,7 +162,7 @@ async function changed(){
 }
 window.openSpaceView=guard(async target=>{
     if(categories.includes(target)){
-        category=target;
+        category=target;imageOrigin='all';fileOrigin='all';
         folder=q=search.value='';
     }
     show(space);
@@ -121,7 +177,7 @@ async function newFolder(){
 }
 function createMenu(){
     const d=modal('Create');
-    for(const [label,fmt] of Object.entries({'Space':'','Page':'docx','Slides':'pptx','Sheet':'xlsx','Site':'html','PDF':'pdf','Markdown':'md','Text':'txt','CSV':'csv','JSON':'json','Upload file':'upload'})){
+    for(const [label,fmt] of Object.entries({'Page':'docx','Slides':'pptx','Sheet':'xlsx','Site':'html','PDF':'pdf','Markdown':'md','Text':'txt','CSV':'csv','JSON':'json','Space':'','Upload file':'upload'})){
         btn(d,label,()=>{d.close();return fmt==='upload'?upload():fmt?editor(fmt):newFolder()});
     }
 }
@@ -168,15 +224,314 @@ async function asFile(f){
 window.pickSpaceFile=guard(async callback=>{
     await refresh();
     const d=modal('Add from Space');
-    if(!state.files.length)el('p','No files yet.',d);
-    state.files.forEach(f=>btn(d,f.name,async()=>{const selected=await asFile(f);d.close();return callback(selected)}));
+    const searchBox=el('input',null,d);
+    searchBox.type='search'; searchBox.placeholder='Search saved files';
+    searchBox.setAttribute('aria-label','Search saved files');
+    const matches=el('div',null,d);
+    let busy=false;
+    function renderPicker(){
+        matches.replaceChildren();
+        const term=searchBox.value.toLowerCase();
+        const filtered=state.files.filter(f=>f.name.toLowerCase().includes(term));
+        if(!filtered.length)el('p',term?'No matching files.':'No files yet.',matches);
+        for(const f of filtered)btn(matches,f.name,async()=>{
+            if(busy)return;
+            busy=true;
+            try{
+                const selected=await asFile(f);
+                if(!d.open)return;
+                d.close();return callback(selected);
+            }finally{busy=false;}
+        });
+    }
+    searchBox.oninput=renderPicker;
+    btn(d,'Cancel',()=>d.close());
+    renderPicker();
 });
-async function preview(f){
+// Project links are not attachments. Only the Attach action reads bytes into
+// a chat draft; linking and unlinking never delete the original Library file.
+window.openProjectFiles=guard(async (project, callback=null)=>{
+    if(!project?.id)return;
+    const projectId=project.id;
+    const d=modal("Project files — "+project.name);
+    el('p','Project sources are private links to Space files. Uploads save a private Space copy. Removing a link does not delete the file. Only Attach adds a file to your message.',d);
+    const status=el('p','',d);status.setAttribute('role','status');
+    const searchBox=el('input',null,d);
+    searchBox.type='search';searchBox.placeholder='Search project files';
+    searchBox.setAttribute('aria-label','Search project files');
+    const rows=el('div',null,d);
+    const chooser=el('div',null,d);chooser.hidden=true;
+    let files=[],busy=false;
+    const key=f=>({projectId,id:f.id,source:f.source});
+    const run=fn=>async()=>{
+        if(busy || !d.open)return;
+        busy=true;
+        try{status.textContent="";await fn()}
+        catch(e){status.textContent=e.message}
+        finally{busy=false}
+    };
+    async function refreshProject(){
+        files=(await api('project-files',{projectId})).files;
+        if(d.open)renderProject();
+    }
+    async function downloadScoped(f){
+        const response=await api('project-file-download',key(f));
+        const bytes=Uint8Array.from(atob(response.data),c=>c.charCodeAt(0));
+        return new File([bytes],response.name,{type:response.mime});
+    }
+    function renderProject(){
+        rows.replaceChildren();
+        const term=searchBox.value.toLowerCase();
+        const found=files.filter(f=>f.name.toLowerCase().includes(term));
+        if(!found.length)el('p',term?'No matching project files.':'No files linked yet.',rows);
+        for(const f of found){
+            const row=el('div',null,rows,'ws-project-file');
+            el('span',f.name+' · '+Math.ceil(f.size/1024)+' KB',row);
+            if(callback)btn(row,'Attach',run(async()=>{
+                const selected=await downloadScoped(f);
+                if(!d.open)return;
+                d.close();
+                return callback(selected);
+            }),"Attach "+f.name);
+            btn(row,'Preview',run(async()=>{
+                const result=await api('project-file-preview',key(f));
+                if(!d.open)return;
+                const preview=modal(f.name);
+                if(typeof result.text==='string'){
+                    el('pre',result.text,preview);
+                }else{
+                    const playerType={Images:'img',Videos:'video',Audio:'audio'}[kind(f)];
+                    if(!playerType){el('p','Preview not available. Download the file instead.',preview);return;}
+                    const file=await downloadScoped(f);
+                    if(!preview.open)return;
+                    const url=URL.createObjectURL(file);
+                    const player=el(playerType,null,preview);player.src=url;player.controls=true;
+                    preview.addEventListener('close',()=>URL.revokeObjectURL(url),{once:true});
+                }
+            }),"Preview "+f.name);
+            btn(row,'Download',run(async()=>{
+                const file=await downloadScoped(f);
+                if(!d.open)return;
+                const url=URL.createObjectURL(file);
+                const a=el('a');a.href=url;a.download=file.name;a.click();
+                setTimeout(()=>URL.revokeObjectURL(url),1000);
+            }),"Download "+f.name);
+            btn(row,'Remove link',run(async()=>{
+                await api('project-file-remove',key(f));await refreshProject();
+            }),"Remove link to "+f.name);
+        }
+    }
+    searchBox.oninput=renderProject;
+    btn(d,'Upload a project file',()=>{
+        if(busy || !d.open)return;
+        const picker=el('input');picker.type='file';
+        picker.onchange=run(async()=>{
+            const file=picker.files[0];
+            if(!file)return;
+            if(file.size>25*1024*1024)throw Error('Maximum file size is 25 MiB.');
+            const data=await new Promise((resolve,reject)=>{
+                const reader=new FileReader();
+                reader.onload=()=>resolve(reader.result.split(',')[1]);
+                reader.onerror=reject;reader.readAsDataURL(file);
+            });
+            if(!d.open)return;
+            await api('project-file-upload',{projectId,name:file.name,data});
+            await refreshProject();
+            status.textContent="File uploaded and linked. Not attached to chat.";
+        });
+        picker.click();
+    });
+    btn(d,'Link saved file from Space',run(async()=>{
+        const library=(await api('list')).files;
+        if(!d.open)return;
+        chooser.hidden=false;chooser.replaceChildren();
+        el('p','Choose a file from your private Space. This creates a project link; it does not attach or send anything.',chooser);
+        const filter=el('input',null,chooser);
+        filter.type='search';filter.placeholder='Search Space files';filter.setAttribute('aria-label','Search Space files');
+        const options=el('div',null,chooser);
+        const renderLibrary=()=>{
+            options.replaceChildren();
+            const found=library.filter(f=>!files.some(p=>p.id===f.id && p.source===f.source)
+                && f.name.toLowerCase().includes(filter.value.toLowerCase()));
+            if(!found.length)el('p','No matching unlinked files.',options);
+            for(const f of found)btn(options,"Link "+f.name,run(async()=>{
+                await api('project-file-add',key(f));chooser.hidden=true;await refreshProject();
+            }));
+        };
+        filter.oninput=renderLibrary;renderLibrary();
+        btn(chooser,'Cancel linking',()=>{chooser.hidden=true});
+        filter.focus();
+    }));
+    btn(d,'Close',()=>d.close());
+    await refreshProject();
+});
+async function draftEditor(f){
+    let current=await api('draft-open',fileKey(f));
+    const d=modal('Edit original — '+current.name);
+    el('p','Changes save to this same private file only when you choose Save. Up to '+current.maxVersions+' previous versions are kept. Editing an uploaded or binary file requires Edit copy.',d);
+    const area=el('textarea',null,d);
+    area.setAttribute('aria-label','Draft content');
+    area.value=current.text;
+    const status=el('p','',d);status.setAttribute('role','status');
+    const history=el('section',null,d,'ws-draft-history');
+    const historyTitle=el('h3','Version history',history);
+    const versions=el('div',null,history);
+    const versionPreview=el('div',null,history);
+    history.hidden=true;
+    const notesPanel=el('section',null,d,'ws-draft-notes');
+    el('h3','Private passage notes',notesPanel);
+    el('p','Notes stay in your private Space. They attach only to the exact saved revision and wording; changed revisions show the original excerpt separately.',notesPanel);
+    const noteForm=el('div',null,notesPanel,'ws-draft-note-form');noteForm.hidden=true;
+    const noteList=el('div',null,notesPanel);notesPanel.hidden=true;
+    const dirty=()=>area.value!==current.text;
+    let busy=false;
+    const run=fn=>async()=>{
+        if(busy||!d.open)return;
+        busy=true;area.readOnly=true;status.textContent="";
+        try{await fn()}catch(error){status.textContent=error.message}finally{busy=false;area.readOnly=false}
+    };
+    const apply=result=>{
+        current=result;area.value=result.text;
+        renderVersions();versionPreview.replaceChildren();
+    };
+    async function refreshNotes(){
+        const result=await api('draft-notes',fileKey(f));
+        if(!d.open)return;
+        noteList.replaceChildren();
+        if(!result.notes.length)el('p','No private passage notes yet.',noteList);
+        for(const note of result.notes){
+            const item=el('article',null,noteList);
+            el('strong',note.anchored?'Anchored to saved revision':'Historical excerpt — revision changed',item);
+            el('blockquote',note.excerpt,item);el('p',note.note,item);
+            if(note.anchored)btn(item,'Locate passage',()=>{
+                if(dirty()){status.textContent='Save or discard edits before locating a saved passage.';return;}
+                const chars=Array.from(area.value);
+                if(chars.slice(note.start,note.end).join('')!==note.excerpt){
+                    status.textContent='The passage no longer matches.';return;
+                }
+                const start=chars.slice(0,note.start).join('').length;
+                const end=chars.slice(0,note.end).join('').length;
+                area.focus();area.setSelectionRange(start,end);
+            });
+            btn(item,'Delete private note',run(async()=>{
+                if(!confirm('Delete this private note?'))return;
+                await api('draft-note-delete',{...fileKey(f),noteId:note.id,confirm:true});
+                await refreshNotes();
+            }));
+        }
+    }
+    async function addPassageNote(){
+        if(dirty()){status.textContent='Save the original before adding a passage note.';return;}
+        const start=Array.from(area.value.slice(0,area.selectionStart)).length;
+        const end=Array.from(area.value.slice(0,area.selectionEnd)).length;
+        const excerpt=area.value.slice(area.selectionStart,area.selectionEnd);
+        if(end<=start||end-start>2000){status.textContent='Select up to 2,000 characters of the saved draft first.';return;}
+        const expectedToken=current.token;
+        notesPanel.hidden=false;noteForm.hidden=false;noteForm.replaceChildren();
+        el('blockquote',excerpt,noteForm);
+        const body=el('textarea',null,noteForm);
+        body.maxLength=2000;body.setAttribute('aria-label','Private note');body.placeholder='Write a private note about this passage';
+        btn(noteForm,'Save private note',run(async()=>{
+            if(dirty()){status.textContent='Discard or save draft changes before anchoring this note.';return;}
+            await api('draft-note-create',{...fileKey(f),expectedToken,start,end,excerpt,note:body.value});
+            noteForm.hidden=true;noteForm.replaceChildren();
+            await refreshNotes();status.textContent='Private passage note saved.';
+        }),'Save private note','ws-primary');
+        btn(noteForm,'Cancel note',()=>{noteForm.hidden=true;noteForm.replaceChildren()});
+        await refreshNotes();body.focus();
+    }
+    function renderVersions(){
+        versions.replaceChildren();
+        if(!current.versions.length)el('p','No previous versions yet.',versions);
+        for(const item of current.versions)btn(versions,'Version '+item.version+' · '+new Date(item.savedAt).toLocaleString(),run(async()=>{
+            const saved=await api('draft-version',{...fileKey(f),version:item.version});
+            if(!d.open)return;
+            versionPreview.replaceChildren();
+            el('strong','Version '+saved.version,versionPreview);
+            el('pre',saved.text,versionPreview);
+            btn(versionPreview,'Restore version '+saved.version,run(async()=>{
+                const extra=dirty()?' Your unsaved draft will be discarded.':'';
+                if(!confirm('Restore version '+saved.version+' to the original file? Current saved text remains in history.'+extra))return;
+                const updated=await api('draft-restore',{...fileKey(f),version:saved.version,expectedToken:current.token,confirm:true});
+                if(!d.open)return;
+                apply(updated);status.textContent='Previous version restored.';await changed();
+                if(!notesPanel.hidden)await refreshNotes();
+            }));
+        }), 'Preview version '+item.version);
+    }
+    const bar=el('nav',null,d);
+    btn(bar,'Save original',run(async()=>{
+        const updated=await api('draft-save',{...fileKey(f),text:area.value,expectedToken:current.token});
+        if(!d.open)return;
+        apply(updated);status.textContent='Saved in the original file.';await changed();
+        if(!notesPanel.hidden)await refreshNotes();
+    }),'Save original','ws-primary');
+    btn(bar,'Version history',()=>{history.hidden=!history.hidden;if(!history.hidden)renderVersions();});
+    btn(bar,'Add private note',run(addPassageNote));
+    btn(bar,'Private notes',run(async()=>{notesPanel.hidden=!notesPanel.hidden;if(!notesPanel.hidden)await refreshNotes();}));
+    const exit=()=>{
+        const unsavedNote=!noteForm.hidden && Boolean(noteForm.querySelector('textarea')?.value.trim());
+        if(!busy && ((!dirty()&&!unsavedNote)||confirm('Discard unsaved draft or note changes?')))d.close();
+    };
+    d.querySelector('header button').onclick=exit;
+    d.addEventListener('cancel',e=>{e.preventDefault();exit()});
+    btn(bar,'Done',exit);
+    area.focus();
+}
+// These links organize the owner's files. They never grant access to another file.
+async function pageFamily(f,previewDialog){
+    const links=await api('page-navigation',fileKey(f));
+    if(!previewDialog.open)return;
+    const d=modal('Page navigation');
+    el('p','Children are separate private files. Trashing a page removes its navigation links, not its children. Restoring it does not reconnect them.',d);
+    async function openRelated(id){
+        const latest=await api('list');
+        if(!d.open)return;
+        const page=latest.files.find(item=>item.source==='generated' && item.id===id);
+        if(!page){status.textContent='This page is no longer available.';return}
+        d.close();previewDialog.close();await preview(page);
+    }
+    const path=el('nav',null,d);path.setAttribute('aria-label','Parent pages');
+    for(const parent of links.ancestors)btn(path,parent.name,()=>openRelated(parent.id),'Open parent '+parent.name);
+    const here=el('strong',f.name,path);here.setAttribute('aria-current','page');
+    el('h3','Child pages',d);
+    const children=el('div',null,d);
+    if(!links.children.length)el('p','No child pages.',children);
+    for(const child of links.children)btn(children,child.name,()=>openRelated(child.id),'Open child '+child.name);
+    const status=el('p','',d);status.setAttribute('role','status');
+    if(links.canCreate){
+        btn(d,'New child page',()=>{
+            const form=modal('New private child page');
+            const name=el('input',null,form);name.setAttribute('aria-label','Child page name');name.placeholder='Page name';name.maxLength=155;
+            const content=el('textarea',null,form);content.setAttribute('aria-label','Child page text');content.placeholder='Write the first paragraph';content.maxLength=100000;
+            const msg=el('p','',form);msg.setAttribute('role','status');
+            const create=btn(form,'Create child page',async()=>{
+                if(!name.value.trim()){name.focus();return}
+                if(!content.value.trim()){content.focus();return}
+                create.disabled=true;
+                try{
+                    const n=name.value.trim();
+                    const r=await api('page-create-child',{source:f.source,id:f.id,name:/[.](md|txt)$/i.test(n)?n:n+'.md',text:content.value});
+                    await changed();
+                    if(form.open){form.close();await openRelated(r.id)}
+                }catch(error){if(form.open)msg.textContent=error.message}finally{create.disabled=false}
+            });
+            btn(form,'Cancel',()=>form.close());
+            name.focus();
+        });
+    }else el('p','Another child cannot be added here.',d);
+    btn(d,'Done',()=>d.close());
+}
+async function preview(f,optionsOnly=false){
     const d=modal(f.name);
     const bar=el('nav',null,d);
     let file,url;
     const get=async()=>url ||= URL.createObjectURL(file ||= await asFile(f));
-    d.addEventListener('close',()=>{if(url)URL.revokeObjectURL(url)});
+    d.addEventListener('close',()=>{if(url)URL.revokeObjectURL(url);if(!space.hidden)refresh().catch(()=>{});});
+    if(optionsOnly)btn(bar,'Open preview',()=>{d.close();return preview(f)});
+    let originalButton=null;
+    const addOriginal=()=>{if(!originalButton)originalButton=btn(bar,'Edit original',()=>{d.close();return draftEditor(f)});};
+    if(f.editable)addOriginal();
     btn(bar,'Download',async()=>{const a=el('a');a.href=await get();a.download=f.name;a.click()});
     btn(bar,'Rename',async()=>{
         const name=prompt('Rename file',f.name);
@@ -188,11 +543,12 @@ async function preview(f){
             await api('move',{...fileKey(f),folder:dest});picker.close();d.close();await changed();
         });
     });
-    btn(bar,'Delete',async()=>{
-        if(confirm('Delete '+f.name+' permanently?')){await api('delete',fileKey(f));d.close();await changed()}
+    btn(bar,'Move to Trash',async()=>{
+        if(confirm('Move '+f.name+' to Trash? You can restore it for up to 30 days. Project and page links will be removed, but child files will stay.')){await api('delete',fileKey(f));d.close();await changed()}
     });
     el('small',Math.ceil(f.size/1024)+' KB · Created '+new Date(f.createdAt).toLocaleString()+' · Modified '+new Date(f.modified||f.createdAt).toLocaleString(),d);
-    const media={Images:'img',Videos:'video',Meetings:'audio'}[kind(f)];
+    if(optionsOnly)return;
+    const media={Images:'img',Videos:'video',Audio:'audio'}[kind(f)];
     if(media){
         const player=el(media,null,d);player.controls=true;player.src=await get();
     }else if(ext(f)==='pdf'){
@@ -201,6 +557,8 @@ async function preview(f){
         const body=el('pre','Loading…',d);
         const res=await api('preview',fileKey(f));
         body.textContent=res.text;
+        if(res.editable)addOriginal();
+        if(res.privatePage)btn(bar,'Page navigation',()=>pageFamily(f,d));
         if(['xlsx','docx','pptx','md','txt','html','json','csv'].includes(ext(f)))
             btn(bar,'Edit copy',()=>{d.close();editor(ext(f),f.name,res.text)});
     }

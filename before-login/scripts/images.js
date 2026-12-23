@@ -148,6 +148,16 @@ function imageComposer(panel) {
   exNote.className = "image-examples-note";
   const grid = document.createElement("div");
   grid.className = "image-examples-grid";
+  const undo = textNode("button", "Restore previous draft");
+  undo.type = "button"; undo.className = "image-example-undo pill"; undo.hidden = true;
+  let previousDraft = null;
+  function forgetPrevious() { previousDraft = null; undo.hidden = true; }
+  field.addEventListener("input", forgetPrevious);
+  undo.onclick = () => {
+    if (previousDraft === null) return;
+    field.value = previousDraft; forgetPrevious(); update();
+    announce("Previous draft restored. Nothing was sent."); field.focus();
+  };
   const samples = [
     {
       title: "Mountain sunrise",
@@ -168,13 +178,17 @@ function imageComposer(panel) {
       title: "Ocean glass waves",
       prompt: "Abstract translucent blue-green ocean waves sculpted from layered frosted glass, studio lighting",
       art: '<svg viewBox="0 0 160 120" aria-hidden="true"><defs><linearGradient id="ox-img-4" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0f2942"/><stop offset="1" stop-color="#19647e"/></linearGradient></defs><rect width="160" height="120" fill="url(#ox-img-4)"/><path d="M0 58q40-26 80 0t80 0v62H0z" fill="#3fa7d6" opacity=".45"/><path d="M0 72q40-22 80 0t80 0v48H0z" fill="#59cdbe" opacity=".55"/><path d="M0 88q40-18 80 0t80 0v32H0z" fill="#b4f0e8" opacity=".68"/></svg>'
-    }
+    },
+    {title:"Rainy window", prompt:"Rain on a blue evening window, soft amber light behind the glass, quiet geometric illustration", art:'<svg viewBox="0 0 160 120" aria-hidden="true"><rect width="160" height="120" fill="#24364b"/><path fill="#f1c17d" d="M52 28h56v72H52z"/><path stroke="#3d536e" stroke-width="5" d="M80 28v72M52 65h56"/><path stroke="#99cad8" stroke-linecap="round" stroke-width="3" d="m24 24-5 8m13 25-8 13m107-40-6 11m6 31-5 9m-78 20-4 6"/></svg>'},
+    {title:"Coffee still life", prompt:"An overhead study of a blue coffee cup on a terracotta table, bold flat colors and soft afternoon light", art:'<svg viewBox="0 0 160 120" aria-hidden="true"><rect width="160" height="120" fill="#c57e68"/><path d="M0 103 112 0H60L0 54z" fill="#e4a98c"/><ellipse cx="78" cy="67" rx="39" ry="29" fill="#885749"/><circle cx="75" cy="59" r="30" fill="#c2d7db"/><path d="M96 51q22-6 17 9-2 7-15 5" fill="none" stroke="#558093" stroke-width="6"/><circle cx="75" cy="57" r="23" fill="#558093"/><circle cx="75" cy="57" r="18" fill="#56382d"/></svg>'},
+    {title:"Night railway", prompt:"A quiet railway platform under a starry blue sky, subtle symmetrical perspective, warm pools of light", art:'<svg viewBox="0 0 160 120" aria-hidden="true"><rect width="160" height="120" fill="#18283f"/><circle cx="124" cy="25" r="10" fill="#d5e4ff"/><path d="M80 62 15 120H145z" fill="#465c70"/><path d="M77 63 49 120M83 63l28 57" fill="none" stroke="#9cb1be" stroke-width="3"/><path d="M0 73h50V57H0zM110 58h50v16h-50z" fill="#263951"/><path d="M24 82V32h24M136 82V32h-24" stroke="#637c96" stroke-width="3" fill="none"/><circle cx="48" cy="32" r="5" fill="#f8cf86"/><circle cx="112" cy="32" r="5" fill="#f8cf86"/></svg>'},
+    {title:"Geometric garden", prompt:"A colorful geometric garden with sculpted shrubs and a small fountain, playful vector illustration", art:'<svg viewBox="0 0 160 120" aria-hidden="true"><rect width="160" height="120" fill="#f3e7ce"/><path d="M16 92h128v28H16z" fill="#9bb39a"/><circle cx="36" cy="67" r="25" fill="#76957b"/><circle cx="124" cy="67" r="25" fill="#547b67"/><path d="M80 39v26" stroke="#496f81" stroke-width="4"/><path d="M80 41Q63 21 57 53M80 41q17-20 23 12" stroke="#74b5c4" stroke-width="3" fill="none"/><ellipse cx="80" cy="84" rx="29" ry="12" fill="#527e8a"/><ellipse cx="80" cy="79" rx="27" ry="8" fill="#a4d4d0"/><circle cx="22" cy="21" r="9" fill="#efbe75"/></svg>'}
   ];
   for (const item of samples) {
     const card = document.createElement("button");
     card.type = "button";
     card.className = "image-example-card";
-    card.setAttribute("aria-label", item.title + ": " + item.prompt);
+    card.setAttribute("aria-label", "Use example: " + item.title + ". " + item.prompt);
     const art = document.createElement("span");
     art.className = "image-example-art";
     art.innerHTML = item.art;
@@ -183,6 +197,9 @@ function imageComposer(panel) {
     copy.append(textNode("strong", item.title), textNode("span", item.prompt));
     card.append(art, copy);
     card.onclick = () => {
+      if (field.value !== item.prompt) {
+        previousDraft = field.value; undo.hidden = false;
+      }
       field.value = item.prompt;
       update();
       announce("Example prompt added. Nothing has been generated yet.");
@@ -190,7 +207,7 @@ function imageComposer(panel) {
     };
     grid.append(card);
   }
-  examples.append(exHead, exNote, grid);
+  examples.append(exHead, exNote, grid, undo);
   form.append(attachment,label,field,actions);
   panel.append(form,options,status,note,examples);
   update(); refreshPhoto();

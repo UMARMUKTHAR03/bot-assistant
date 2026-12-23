@@ -44,6 +44,55 @@ class PreferenceTests(unittest.TestCase):
             state.update_config({"auto_memory": "0", "ui_prefs": '{"skills": [null]}'})
         self.assertEqual(state.get_config()["auto_memory"], "1")
 
+    def test_temporary_personalization_preference_is_boolean(self):
+        state = self.chat.state
+        state.update_config({"ui_prefs": '{"temporaryPersonalized":true}'})
+        self.assertIs(json.loads(state.get_config()["ui_prefs"])["temporaryPersonalized"], True)
+        for invalid in ("true", 1, None, []):
+            with self.assertRaises(ValueError):
+                state.update_config({"ui_prefs": json.dumps({"temporaryPersonalized": invalid})})
+        self.assertIs(json.loads(state.get_config()["ui_prefs"])["temporaryPersonalized"], True)
+
+    def test_custom_instructions_toggle_retains_saved_text(self):
+        state = self.chat.state
+        state.change({"action":"instructions", "instructions":"Answer in short Tamil sentences."})
+        self.chat.turn("Hello")
+        self.assertIn("Answer in short Tamil sentences.", self.adapter.options["instructions"])
+        state.update_config({"ui_prefs": '{"customInstructionsEnabled":false,"personality":"Brief"}'})
+        self.chat.turn("Another question")
+        self.assertNotIn("short Tamil sentences", self.adapter.options["instructions"])
+        self.assertIn("Brief", self.adapter.options["instructions"])
+        self.assertIn("short Tamil sentences", state.profile()["instructions"])
+        state.update_config({"ui_prefs": '{"customInstructionsEnabled":true}'})
+        self.chat.turn("Third question")
+        self.assertIn("short Tamil sentences", self.adapter.options["instructions"])
+        with self.assertRaises(ValueError):
+            state.update_config({"ui_prefs": '{"customInstructionsEnabled":"false"}'})
+
+    def test_characteristic_controls_reach_model_but_not_unpersonalized_temp(self):
+        state = self.chat.state
+        state.update_config({"ui_prefs": '{"warmth":"More","enthusiasm":"Less","structure":"More","emojis":"Less"}'})
+        self.chat.turn("Hello")
+        guidance = self.adapter.options["instructions"]
+        for part in ("warmer", "understated", "headings and lists", "fewer emojis"):
+            self.assertIn(part, guidance)
+        self.chat.turn("Hello", thread_id="__temp__")
+        self.assertEqual(self.adapter.options["instructions"], "")
+        with self.assertRaises(ValueError):
+            state.update_config({"ui_prefs": '{"warmth":"arbitrary instruction"}'})
+
+    def test_partial_preference_updates_preserve_latest_privacy_choice(self):
+        state = self.chat.state
+        state.update_config({"ui_prefs_patch": {"temporaryPersonalized": True}})
+        state.update_config({"ui_prefs_patch": {"temporaryPersonalized": False}})
+        state.update_config({"ui_prefs_patch": {"warmth": "More"}})
+        prefs = json.loads(state.get_config()["ui_prefs"])
+        self.assertIs(prefs["temporaryPersonalized"], False)
+        self.assertEqual(prefs["warmth"], "More")
+        with self.assertRaises(ValueError):
+            state.update_config({"ui_prefs_patch": {"temporaryPersonalized": "false"}})
+        self.assertEqual(prefs, json.loads(state.get_config()["ui_prefs"]))
+
     def test_avatar(self):
         state = self.chat.state
         profile = state.change({"action":"identity", "avatar":"bot-yellow", "name":"Aurora"})

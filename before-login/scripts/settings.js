@@ -46,6 +46,7 @@ function setOxygenLocale(value, reset=false) {
     if(reset) localStorage.removeItem(oxygenLocaleKey);
     else localStorage.setItem(oxygenLocaleKey,oxygenPreference);
   } catch { saved=false; }
+  if(guestSettingsCompact.matches)guestSettingsMoreOpen=true;
   applyOxygenLocale();
   showPanel("settings",false);
   const status=$("guest-interface-status");
@@ -99,6 +100,13 @@ function settingsSelect(id, title, info, options, value, onChange, glyph) {
   detail.append(label,description); row.append(detail,select);
   return row;
 }
+const guestSettingsCompact=matchMedia("(max-width:640px)");
+let guestSettingsMoreOpen=false;
+guestSettingsCompact.addEventListener("change",()=>{
+  const details=$("guest-settings-more");
+  if(!details)return;
+  details.open=!guestSettingsCompact.matches || guestSettingsMoreOpen || details.contains(document.activeElement);
+});
 function guestSettings(panel) {
   const feedback = textNode("p","");
   feedback.className = "panel-note settings-feedback";
@@ -173,5 +181,10 @@ function guestSettings(panel) {
   const account = document.createElement("section");
   account.className = "settings-note";
   account.append(textNode("h2",uiText("Account settings")),textNode("p",uiText(document.body.dataset.guestAuth ? "Sign in to manage your Oxygen account. Guest preferences stay in this browser." : "The login preview is a demo. No account settings are connected.")),buttonLink("Log in","#login"));
-  panel.append(account);
+  const more=document.createElement("details"); more.id="guest-settings-more";
+  const summary=textNode("summary",uiText("More settings")); summary.id="guest-settings-more-toggle";
+  more.open=!guestSettingsCompact.matches || guestSettingsMoreOpen || history.state?.oxygenGuestSettingsReturn==="privacy";
+  summary.addEventListener("click",()=>{if(guestSettingsCompact.matches)guestSettingsMoreOpen=!more.open;});
+  more.append(summary,general.querySelector("#guest-interface-language").closest(".settings-row"),general.querySelector("#guest-language").closest(".settings-row"),resetLocale,localeStatus,controls,account);
+  panel.append(more);
 }

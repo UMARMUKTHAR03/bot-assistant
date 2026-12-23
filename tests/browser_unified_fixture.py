@@ -145,9 +145,23 @@ def run():
                     page.wait_for_url(origin+"/")
                     assert profile["name"] in page.request.get(origin+"/account.js").text()
                     expect(page.locator(".sidebar-account-row .user-meta strong")).to_have_text(profile["name"],timeout=6000)
-                    if size["width"] < 600 and not page.locator(".sidebar-account-row").is_visible():
+                    if size["width"] < 600 and not page.locator("body").evaluate("e=>e.classList.contains('mobile-sidebar-open')"):
                         page.locator("#sidebar-toggle").click()
                     expect(page.locator(".sidebar-account-row .user-meta strong")).to_be_visible()
+                    page.locator("#sidebar-plugins-btn").click()
+                    ref=page.locator("#plugins-view .reference-catalog-link")
+                    expect(ref).to_have_attribute("href","/oxygen-app/#?panel=plugins&category=ref%3Aall")
+                    expect(ref).to_have_attribute("rel","noopener noreferrer")
+                    with page.expect_popup() as pop:
+                        ref.click()
+                    catalog=pop.value
+                    expect(catalog.locator("#reference-plugins-search")).to_be_visible(timeout=12000)
+                    expect(catalog.locator("#reference-results .reference-entry-connect")).to_have_count(0)
+                    assert catalog.url.startswith(origin+"/oxygen-app/#?panel=plugins")
+                    assert catalog.evaluate("window.opener===null")
+                    catalog.close()
+                    expect(page.locator("#plugins-view")).to_be_visible()
+                    assert page.url==origin+"/"
                     assert page.evaluate("fetch('/auth/logout',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(r=>r.status)") == 200
                     page.goto(origin)
                     page.wait_for_url(origin+"/oxygen-app/")

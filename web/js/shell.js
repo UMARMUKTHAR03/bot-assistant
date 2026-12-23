@@ -120,7 +120,18 @@
         return dialog;
     }
     function projects() {
-        return [...new Set([...read("projects", []), ...threadListData.map(c => c.space)].filter(x => x && x !== "General"))];
+        return (window.projectCatalog || []).map(item => item.name);
+    }
+    function activeProject() {
+        if (["dot","__temp__"].includes(activeThreadId)) return null;
+        const catalog = window.projectCatalog || [];
+        if (activeThreadId === "__draft__") return catalog.find(p => p.id === window.draftProjectId) || null;
+        const meta = threadListData.find(item => item.id === activeThreadId);
+        return catalog.find(p => p.name === meta?.space) || null;
+    }
+    function setDraftProject(name) {
+        window.draftProject = name === "General" ? "" : name;
+        window.draftProjectId = (window.projectCatalog || []).find(item => item.name === name)?.id || null;
     }
     function ask(title, initial, label, project, destructive) {
         return new Promise(resolve => {
@@ -149,7 +160,7 @@
                 dialog.close("confirm");
             };
             dialog.append(fields);
-            dialog.onclose = () => resolve(dialog.returnValue === "confirm" ? (destructive || field.value.trim()) : null);
+            dialog.onclose = () => resolve(dialog.returnValue === "confirm" ? (destructive || (project ? field.value.trim().replace(/\s+/g, " ") : field.value.trim())) : null);
             dialog.showModal();
             if (!destructive) field.select();
         });
@@ -161,37 +172,73 @@
         const name = await ask("Choose project", window.draftProject || "", "Choose", true);
         if (name == null) return;
         if (activeThreadId !== "__draft__") await switchThread("__draft__");
-        window.draftProject = name === "General" ? "" : name;
+        if (name && name !== "General" && !projects().includes(name)) {
+            await post("conversations", {action:"project-create", name});
+            await loadConversations();
+        }
+        setDraftProject(name);
         syncShell();
     }
-    window.moveDraft = async (id, space) => {
-        try {
-            await post("conversations", {action:"move", id, space});
-            await loadConversations();
-        } catch (error) {showTurnStatus(error.message, true);}
-    };
     $("#new-project-btn").addEventListener("click", async () => {
+        try {
         const name = await ask("New project", "", "Create", true);
         if (!name || name === "General") return;
-        save("projects", [...new Set([...projects(), name])]);
+        await post("conversations", {action:"project-create", name});
+        await loadConversations();
         await switchThread("__draft__");
-        window.draftProject = name;
+        setDraftProject(name);
         $("#project-list").hidden = false;
         syncShell();
+        } catch (error) {showTurnStatus(error.message, true);}
     });
     async function editProject(name, remove) {
         const next = remove ? "General" : await ask("Rename project", name, "Save", true);
         if (!next || next === name) return;
         if (remove && !await chatConfirm("Delete project?", "Chats in “" + name + "” will move to General.")) return;
-        const names = projects().filter(p => p !== name);
+        const project = (window.projectCatalog || []).find(item => item.name === name);
+        if (!project) return;
         try {
-            for (const c of threadListData.filter(c => c.space === name)) {
-                await post("conversations", {action:"move", id:c.id, space:next});
+            await post("conversations", {action:remove ? "project-delete" : "project-rename", id:project.id, name:next, confirm:remove});
+            if (window.draftProject === name) {
+                window.draftProject = next === "General" ? "" : next;
+                if (remove) window.draftProjectId = null;
             }
-            save("projects", [...new Set([...names, next])].filter(p => p !== "General"));
-            if (window.draftProject === name) window.draftProject = next === "General" ? "" : next;
             if (sidebarSearchInput.value === name) sidebarSearchInput.value = "";
-        } finally {await loadConversations();}
+        } catch (error) {showTurnStatus(error.message, true);}
+        finally {await loadConversations();}
+    }
+    async function editProjectInstructions(id) {
+        const fresh = await request("/api/conversations");
+        const project = (fresh.projects || []).find(item => item.id === id);
+        if (!project) throw Error("Project no longer exists.");
+        const d = modal("Project instructions");
+        d.append(make("p", project.name), make("p",
+            "These instructions guide new replies in this project only, including chats moved here. Existing replies are unchanged. The configured AI can receive these instructions; do not include secrets."));
+        const editor = make("textarea");
+        editor.rows = 7;
+        editor.maxLength = 4000;
+        editor.value = project.instructions || "";
+        editor.setAttribute("aria-label","Project instructions for " + project.name);
+        const status=make("p");
+        status.setAttribute("role","status");
+        d.append(editor,status);
+        const footer=make("footer");
+        const saveBtn=button("Save", async () => {
+            saveBtn.disabled=true;
+            status.textContent="Saving…";
+            try {
+                await post("conversations", {action:"project-instructions", id,
+                    instructions:editor.value, expectedInstructions:project.instructions || ""});
+                d.close();
+                await loadConversations();
+                showTurnStatus("Project instructions saved.");
+            } catch (error) {status.textContent=error.message;}
+            finally {saveBtn.disabled=false;}
+        },"confirm");
+        footer.append(button("Cancel",()=>d.close()),saveBtn);
+        d.append(footer);
+        d.showModal();
+        editor.focus();
     }
     window.renderProjects = () => {
         const list = $("#project-list");
@@ -202,11 +249,19 @@
                 sidebarSearchWrap.hidden = false;
                 sidebarSearchInput.value = name;
                 await switchThread("__draft__");
-                window.draftProject = name;
+                setDraftProject(name);
                 syncShell();
             }, "sidebar-item");
             open.prepend(icon("space"));
             li.append(open);
+            const project = (window.projectCatalog || []).find(item => item.name === name);
+            if (project) {
+                const instructions = button("", () => editProjectInstructions(project.id), "icon-btn");
+                instructions.title = "Project instructions for " + name;
+                instructions.setAttribute("aria-label", instructions.title);
+                instructions.append(icon("sliders"));
+                li.append(instructions);
+            }
             for (const remove of [false, true]) {
                 const edit = button("", () => editProject(name, remove), "icon-btn");
                 edit.title = (remove ? "Delete " : "Rename ") + name;
@@ -246,74 +301,97 @@
         const dialog = modal("Search");
         const query = make("input");
         query.type = "search";
-        query.placeholder = "Search chats and actions";
+        query.placeholder = "Search chats, projects, files and actions";
         query.setAttribute("aria-label", query.placeholder);
         const results = make("div", "", "search-results");
+        results.setAttribute("aria-live","polite");
         const tabs = make("footer");
+        tabs.classList.add("search-filters");
         let category = "All";
-        let revision = 0;
+        let revision = 0, searching = false;
         let timer;
         const render = () => {
             const current = ++revision;
             clearTimeout(timer);
-            const filter = query.value.trim().toLowerCase();
+            const filter = query.value.trim();
+            searching = false;
             const add = (name, type, cb, detail) => {
                 const option = button(name, () => {dialog.close(); return cb();});
                 option.prepend(icon(type));
                 if (detail) option.append(make("small", detail));
                 results.append(option);
             };
+            const resolve = (kind,id,source) => post("conversations",{action:"search-result",kind,id,source});
             const addChat = c => add(c.title + (c.archived ? " · Archived" : ""), "newchat",
-                () => switchThread(c.id), c.excerpt);
+                async () => {const fresh=await resolve("chat",c.id);return switchThread(fresh.id);}, c.excerpt);
+            const addProject = p => add(p.name,"space",
+                async () => {const fresh=await resolve("project",p.id);return openProjectById(fresh.id);},"Project");
+            const addFile = f => add(f.name,f.image ? "images":"space",
+                async () => {const fresh=await resolve("file",f.id,f.source);return window.previewSpaceFile(fresh);},
+                f.image?"Image · Space":"File · Space");
+            const section=(heading,rows,fn)=>{
+                if(rows.length){results.append(make("small",heading));rows.forEach(fn);}
+            };
             results.replaceChildren();
-            for (const t of tabs.children) t.classList.toggle("selected", t.textContent === category);
-            if (category !== "Actions" && !filter) {
-                const list = threadListData.filter(c => c.id !== "dot" && !c.locked && !c.archived);
-                if (list.length) results.append(make("small","Recent chats"));
-                list.forEach(addChat);
+            for (const t of tabs.children) {
+                t.classList.toggle("selected", t.textContent === category);
+                if (t.textContent !== "Close") t.setAttribute("aria-pressed",String(t.textContent===category));
             }
-            if (category !== "Chats") {
+            if (["All","Chats"].includes(category) && !filter) {
+                const list = threadListData.filter(c => c.id !== "dot" && !c.locked && !c.archived);
+                section("Recent chats",list,addChat);
+            }
+            if (["All","Actions"].includes(category)) {
                 const actions = [["New chat", newChatBtn], [assistantName, dotModeBtn], ["Space", sidebarSpaceBtn],
                     ["Plugins", sidebarPluginsBtn], ["Coding workspace",$("#more-coding-btn")],
                     ["Scheduled tasks",$("#more-tasks-btn")], ["New project",$("#new-project-btn")]];
                 for (const [name, action] of actions) {
-                    if (name.toLowerCase().includes(filter)) add(name, "chevron-right", () => action.click());
+                    if (name.toLowerCase().includes(filter.toLowerCase())) add(name, "chevron-right", () => action.click());
                 }
                 for (const [id,name] of Object.entries(Object.assign({}, ...Object.values(prefSections)))) {
-                    if (("settings " + name).toLowerCase().includes(filter))
+                    if (("settings " + name).toLowerCase().includes(filter.toLowerCase()))
                         add("Settings · " + name,"gear", () => showPreferences(id));
                 }
             }
             if (filter && category !== "Actions") {
-                const pending = make("small","Searching chats…");
+                searching=true;
+                const pending = make("small","Searching your saved content…");
                 results.prepend(pending);
+                const requestCategory=category.toLowerCase();
                 timer = setTimeout(async () => {
                     try {
-                        const data = await post("conversations",{action:"search",query:filter});
+                        const data = await post("conversations",{action:"global-search",category:requestCategory,query:filter});
                         if (current !== revision || !dialog.open) return;
+                        searching=false;
                         pending.remove();
                         const actions = [...results.children];
-                        data.results.forEach(addChat);
+                        results.replaceChildren();
+                        section("Chats",data.results || [],addChat);
+                        section("Projects",data.projects || [],addProject);
+                        section("Images",(data.files || []).filter(f=>f.image),addFile);
+                        section("Files",(data.files || []).filter(f=>!f.image),addFile);
                         results.append(...actions);
                         if (!results.children.length) results.append(make("p","No results"));
-                    } catch (error) {pending.textContent = error.message;}
+                    } catch (error) {
+                        if(current===revision && dialog.open){searching=false;pending.textContent=error.message;}
+                    }
                 },120);
-            } else if (!results.children.length) results.append(make("p","No results"));
+            } else if (!results.children.length) results.append(make("p",filter?"No results":"Enter a search term"));
         };
         query.maxLength = 160;
-        for (const type of ["All", "Chats", "Actions"]) tabs.append(button(type, () => {category = type; render(); query.focus();}));
+        for (const type of ["All", "Chats", "Projects", "Files", "Images", "Actions"])
+            tabs.append(button(type, () => {category = type; render(); query.focus();}));
         tabs.append(button("Close", () => dialog.close()));
         query.oninput = render;
+        dialog.addEventListener("close",()=>{++revision;clearTimeout(timer);});
         dialog.onkeydown = e => {
             if (e.key === "Escape") {
-                e.preventDefault();
-                dialog.close();
-                return;
+                e.preventDefault();dialog.close();return;
             }
             const buttons = [...results.querySelectorAll("button")];
             if (e.key === "Enter" && e.target === query) {
                 e.preventDefault();
-                if (results.firstChild?.textContent !== "Searching chats…") buttons[0]?.click();
+                if (!searching) buttons[0]?.click();
             }
             if (["ArrowUp","ArrowDown"].includes(e.key) && buttons.length) {
                 e.preventDefault();
@@ -324,8 +402,10 @@
         dialog.append(query, results, tabs);
         render();
         dialog.showModal();
+        query.focus();
     }
     sidebarSearchBtn.title = "Search  " + modifier + "+K";
+    sidebarSearchBtn.setAttribute("aria-label","Search chats, projects and files");
     sidebarSearchBtn.addEventListener("click", e => {
         e.stopImmediatePropagation();
         if (!sidebarSearchWrap.hidden) {
@@ -347,7 +427,7 @@
         sidebarMoreMenu.prepend(option);
     }
     function renderPins() {
-        const names = read("sidebarPins",[]);
+        const names = read("sidebarPins",["Images"]);
         document.querySelectorAll(".sidebar-shortcut").forEach(item=>item.remove());
         for (const [name,image,open] of extraItems) {
             if (!Array.isArray(names) || !names.includes(name)) continue;
@@ -360,7 +440,7 @@
     const customize = button("Customize sidebar",()=>{
         closeSidebarPopovers();
         const dialog = modal("Customize sidebar");
-        const names = read("sidebarPins",[]);
+        const names = read("sidebarPins",["Images"]);
         const pins = new Set(Array.isArray(names) ? names : []);
         dialog.append(make("p","Choose extra shortcuts for this browser."));
         for (const [name,image] of extraItems) {
@@ -381,26 +461,37 @@
     sidebarMoreMenu.append(customize);
     const brand = $(".sidebar-brand");
     window.searchChats = searchChats;
+    async function openProjectById(projectId) {
+        const data=await request("/api/conversations");
+        const entry=(data.projects||[]).find(p=>p.id===projectId);
+        if(!entry)throw Error("Project no longer exists.");
+        window.projectCatalog=data.projects || [];
+        const project=modal(entry.name);
+        const chats=make("div","","search-results");
+        for (const c of (data.conversations||[]).filter(t=>t.space===entry.name && !t.archived && !t.locked)) {
+            chats.append(button(c.title,async()=>{
+                const fresh=await post("conversations",{action:"search-result",kind:"chat",id:c.id});
+                project.close();return switchThread(fresh.id);
+            }));
+        }
+        if (!chats.children.length) chats.append(make("p","No chats yet"));
+        project.append(button("Project files",()=>{project.close();return window.openProjectFiles(entry);}));
+        project.append(button("Project instructions",()=>{project.close();return editProjectInstructions(entry.id);}));
+        project.append(chats,button("Start chat",async()=>{
+            const fresh=await post("conversations",{action:"search-result",kind:"project",id:entry.id});
+            project.close();
+            await switchThread("__draft__");
+            window.draftProject=fresh.name;
+            window.draftProjectId=fresh.id;
+            syncShell();
+        },"confirm"),button("Close",()=>project.close()));
+        project.showModal();
+    }
     window.openProjects = () => {
         const dialog = modal("Projects");
         const list = make("div","","search-results");
-        for (const name of projects()) {
-            list.append(button(name, async () => {
-                dialog.close();
-                const project = modal(name);
-                const chats = make("div","","search-results");
-                for (const c of threadListData.filter(t => t.space === name && !t.archived && !t.locked)) {
-                    chats.append(button(c.title, () => {project.close();return switchThread(c.id);}));
-                }
-                if (!chats.children.length) chats.append(make("p","No chats yet"));
-                project.append(chats,button("Start chat",async () => {
-                    project.close();
-                    await switchThread("__draft__");
-                    window.draftProject = name;
-                    syncShell();
-                },"confirm"),button("Close",()=>project.close()));
-                project.showModal();
-            }));
+        for (const entry of window.projectCatalog || []) {
+            list.append(button(entry.name,async()=>{dialog.close();return openProjectById(entry.id);}));
         }
         if (!list.children.length) list.append(make("p","No projects yet"));
         dialog.append(list,button("New project",()=>{dialog.close(); $("#new-project-btn").click();},"confirm"),button("Close",()=>dialog.close()));
@@ -418,6 +509,16 @@
     apps.children[1].append(make("small","Open the local coding workspace"));
     brand.replaceWith(switcher, apps);
     document.addEventListener("keydown", e => {
+        // Keep app-level keys out of native dialogs, IME and other editing surfaces.
+        const usable = !e.defaultPrevented && !e.repeat && !e.isComposing && e.keyCode!==229 &&
+            !e.altKey && !$("dialog[open]") && !chatRootEl.hidden && !document.querySelector(".phone-more:not([hidden])");
+        if (usable && (e.ctrlKey || e.metaKey) && !e.shiftKey && e.key==="/") {
+            e.preventDefault();showPreferences("keyboard");return;
+        }
+        if (usable && e.shiftKey && !e.ctrlKey && !e.metaKey && e.key==="Escape" && !input.disabled &&
+                !activeCall && (!e.target.matches?.("textarea,input,[contenteditable=true]") || e.target===input)) {
+            e.preventDefault();closeSidebarPopovers();setAttachmentMenu(false);input.focus();return;
+        }
         if ((e.ctrlKey || e.metaKey) && e.shiftKey && !$("dialog[open]") && !e.repeat) {
             if (e.key.toLowerCase() === "s") {e.preventDefault(); toggleSidebar();}
             if (e.key.toLowerCase() === "o") {e.preventDefault(); newChatBtn.click();}
@@ -425,7 +526,8 @@
         if (e.key === "Escape") {
             closeSidebarPopovers();
             setAttachmentMenu(false);
-            apps.hidden = models.hidden = true;
+            apps.hidden = true;
+            closeModelMenu(true);
             if (!$("dialog[open]")) closeMobileSidebar();
         }
         if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && !$("dialog[open]")) {
@@ -473,7 +575,12 @@
         d.append(canvas,footer);
         d.showModal();
     }
-    const pick = () => window.pickSpaceFile ? window.pickSpaceFile(file => addFiles([file])) : sidebarSpaceBtn.click();
+    const pick = () => {
+        const epoch = threadEpoch, thread = activeThreadId;
+        return window.pickSpaceFile ? window.pickSpaceFile(file => {
+            if (epoch === threadEpoch && thread === activeThreadId) addFiles([file]);
+        }) : sidebarSpaceBtn.click();
+    };
     const prefix = value => setInput(value + input.value);
     const research = deep => {
         prefix(deep ? "Deep research: " : "Search online: ");
@@ -481,52 +588,190 @@
     };
     function tool(name, hint, symbol, cb, existing) {
         const item = existing || button("", () => {setAttachmentMenu(false); return cb();});
-        item.replaceChildren(icon(symbol), make("span", name), make("small",hint));
+        const label = make("span", null, "tool-label");
+        label.append(make("span", name, "tool-name"), make("small",hint));
+        item.replaceChildren(icon(symbol), label);
         attachmentMenu.append(item);
+        return item;
     }
     const createImage = $("#menu-create-image");
     attachmentMenu.replaceChildren();
     tool("Add photos & files", "Upload from computer", "plus", null, attachFiles);
     attachFiles.append(make("kbd",modifier + "+U"));
     tool("Skydive", "Get help with your screen", "skydive", () => window.openSkydive());
-    tool("Add Space files", "Browse and search your files", "space", pick);
-    tool("Create image", "Visualize anything", "edit", null, createImage);
-    tool("Add browser tabs", "Capture a tab or window", "sidebar", async () => {
-        if (!navigator.mediaDevices?.getDisplayMedia) throw Error("Screen sharing is unavailable in this browser.");
-        const stream = await navigator.mediaDevices.getDisplayMedia({video:true});
-        try {
-            const video = make("video");
-            video.srcObject = stream;
-            await video.play();
-            const canvas = make("canvas");
-            canvas.width = video.videoWidth;
-            canvas.height = video.videoHeight;
-            canvas.getContext("2d").drawImage(video,0,0);
-            canvas.toBlob(blob => addFiles([new File([blob], "capture.png", {type:"image/png"})]));
-        } finally {stream.getTracks().forEach(t => t.stop());}
+    tool("Add Space files", "Browse your account library", "space", pick);
+    const projectFileTool = tool("Project files", "Link, remove or attach files in this project", "space", () => {
+        const project=activeProject(), epoch=threadEpoch, thread=activeThreadId;
+        if (!project) throw Error("Choose a project first.");
+        return window.openProjectFiles(project, file => {
+            if(epoch===threadEpoch && thread===activeThreadId && activeProject()?.id===project.id) addFiles([file]);
+        });
     });
-    tool("Web search", "Find real-time news and info", "search", () => research(false));
+    projectFileTool.id = "project-files-tool";
+    projectFileTool.hidden = true;
+    tool("Create image", "Use the configured image tools", "edit", null, createImage);
+    const canCapture = typeof navigator.mediaDevices?.getDisplayMedia === "function";
+    const captureTool = tool("Capture a tab or window", canCapture ? "Choose what to share" : "Not available in this browser", "sidebar", async () => {
+        if (!navigator.mediaDevices?.getDisplayMedia) throw Error("Screen sharing is unavailable in this browser.");
+        const epoch=threadEpoch, thread=activeThreadId;
+        const current=()=>epoch===threadEpoch && thread===activeThreadId;
+        const canvas=make("canvas");
+        const stream=await navigator.mediaDevices.getDisplayMedia({video:true,audio:false});
+        try {
+            if (!current()) return;
+            const video=make("video");
+            video.muted=true;video.srcObject=stream;
+            await video.play();
+            if (!current()) return;
+            canvas.width=video.videoWidth;canvas.height=video.videoHeight;
+            if (!canvas.width || !canvas.height) throw Error("The shared surface has no video frame.");
+            canvas.getContext("2d").drawImage(video,0,0);
+        } finally {stream.getTracks().forEach(t=>t.stop());}
+        const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));
+        if (!current()) return;
+        if (!blob || !blob.size) throw Error("Could not encode the shared frame.");
+        addFiles([new File([blob],"capture.png",{type:"image/png"})]);
+    });
+    captureTool.disabled = !canCapture;
+    tool("Web search", "Prepare a query for online research", "search", () => research(false));
     tool("Work in a project", "Start a chat in a project", "space", chooseProject);
-    tool("Deep research", "Get a detailed report", "bulb", () => research(true));
+    tool("Deep research", "Prepare a research question", "bulb", () => research(true));
     tool("Sketch", "Draw and attach an image", "edit", showSketch);
-    tool("Study and learn", "Work through questions step by step", "bulb", () => prefix("Teach me step by step using short quizzes: "));
-    tool("Documents", "Generate a downloadable PDF", "space", () => prefix("Create a PDF about "));
-    for (const name of ["GitHub","Gmail","Vercel","LinkedIn"]) {
-        tool(name, "View integration settings", "plugins", () => sidebarPluginsBtn.click());
+    // Saved chats keep one boolean in their owner's workspace. Temporary and unsent
+    // drafts keep it in memory only; never put study topics in browser storage here.
+    let ephemeralStudy = false, studyPending = false;
+    const studyChip = $("#study-chip"), studySuggestion = $("#study-suggestion");
+    const studyMeta = () => threadListData.find(c => c.id === activeThreadId);
+    const studyAllowed = () => {
+        if (typeof workMode === "undefined" || !chatReady || workMode !== "chat" || handleCallText || activeCall) return false;
+        if (activeThreadId === "__temp__") return true;
+        if (activeThreadId === "__draft__") return !window.draftProject || window.draftProject === "General";
+        const c = studyMeta();
+        return c?.mode === "chat" && c.space === "General" && !c.locked && !c.archived;
+    };
+    window.studyForThisTurn = () => !studyAllowed() ? undefined :
+        (["__draft__", "__temp__"].includes(activeThreadId) ? ephemeralStudy : !!studyMeta()?.studyMode);
+    window.studyChanging = () => studyPending;
+    const studyTool = tool("Study and learn", "Learn with hints and practice in this chat", "bulb", () => toggleStudy(!window.studyForThisTurn()));
+    const mention = /^@study(?=\s|$)/i;
+    const refreshStudy = () => {
+        const mode = window.studyForThisTurn();
+        const busy = studyPending || !!activeSendingTurn() || readingFiles;
+        studyTool.hidden = mode === undefined;
+        studyTool.disabled = busy;
+        studyTool.setAttribute("aria-pressed", String(mode === true));
+        studyChip.hidden = mode !== true;
+        studyChip.disabled = busy;
+        studySuggestion.hidden = mode !== false || !mention.test(input.value);
+        studySuggestion.disabled = busy;
+    };
+    async function toggleStudy(enabled, consumeMention = false) {
+        if (!studyAllowed() || studyPending || activeSendingTurn() || readingFiles) return;
+        const id = activeThreadId, epoch = threadEpoch, before = input.value;
+        if (["__temp__", "__draft__"].includes(id)) ephemeralStudy = enabled;
+        else {
+            studyPending = true;
+            refreshStudy();
+            try {
+                const result = await post("conversations", {action:"study", id, enabled});
+                if (threadEpoch !== epoch || activeThreadId !== id) return;
+                threadListData = result.conversations;
+            } finally {
+                studyPending = false;
+                refreshStudy();
+            }
+        }
+        if (consumeMention && input.value === before && mention.test(before)) {
+            input.value = before.replace(/^@study[ \t]?/i, "");
+            input.setSelectionRange(0,0);
+            input.dispatchEvent(new Event("input",{bubbles:true}));
+        }
+        refreshStudy();window.syncPlanMode?.();resizeComposer();
+        input.focus({preventScroll:true});
     }
+    const changeStudy=(...args)=>toggleStudy(...args).catch(err=>showTurnStatus(err.message,true));
+    studyChip.onclick=()=>changeStudy(false);
+    studySuggestion.onclick=()=>changeStudy(true,true);
+    input.addEventListener("input", refreshStudy);
+    input.addEventListener("keydown", e => {
+        if (e.isComposing || e.keyCode === 229 || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return;
+        if (!studySuggestion.hidden && !studySuggestion.disabled && (e.key === "Tab" || (e.key === "Enter" && /^@study\s*$/i.test(input.value)))) {
+            e.preventDefault();e.stopImmediatePropagation();changeStudy(true,true);
+        } else if (e.key === "Backspace" && !studyChip.hidden && !studyChip.disabled &&
+                input.selectionStart === 0 && input.selectionEnd === 0) {
+            e.preventDefault();e.stopImmediatePropagation();changeStudy(false);
+        }
+    },true);
+    window.addEventListener("threadchange",()=>{ephemeralStudy=false;refreshStudy();});
+    window.syncStudyMode=refreshStudy;
+    let planSelected = false;
+    const planChip = $("#plan-chip");
+    const planAllowed = () => {
+        if (!chatReady || activeCall || handleCallText || window.studyForThisTurn?.() || ["dot","__temp__"].includes(activeThreadId)) return false;
+        if (activeThreadId === "__draft__") return true;
+        const c = studyMeta();
+        return c?.mode === "chat" && !c.locked && !c.archived;
+    };
+    const planTool = tool("Plan first", "Review a proposed approach before taking action", "bulb", () => {
+        if (planAllowed() && !activeSendingTurn() && !readingFiles) {
+            planSelected = !planSelected; refreshPlan();resizeComposer();input.focus({preventScroll:true});
+        }
+    });
+    const refreshPlan = () => {
+        const allowed = planAllowed();
+        if (!allowed) planSelected = false;
+        const busy = !!activeSendingTurn() || readingFiles;
+        planTool.hidden = !allowed;
+        planTool.disabled = busy;
+        planTool.setAttribute("aria-pressed", String(planSelected));
+        planChip.hidden = !planSelected;
+        planChip.disabled = busy;
+    };
+    window.planForThisTurn = () => planSelected && planAllowed();
+    window.clearPlanSelection = () => {planSelected=false;refreshPlan();};
+    window.syncPlanMode = refreshPlan;
+    planChip.onclick=()=>{window.clearPlanSelection();resizeComposer();input.focus({preventScroll:true});};
+    window.addEventListener("threadchange",window.clearPlanSelection);
+
+    tool("Flashcards", "Create or review private study cards", "bulb", () => window.openStudyCards());
+    tool("Documents", "Generate a downloadable PDF", "space", () => prefix("Create a PDF about "));
     window.fitTools = menu => {
         const r = $(".composer-stack").getBoundingClientRect();
-        const below = innerHeight-r.bottom-10;
-        const down = below > 195 || below > r.top;
+        const vv = window.visualViewport;
+        const top = vv?.offsetTop ?? 0;
+        const height = vv?.height ?? innerHeight;
+        const above = Math.max(0, r.top-top-12);
+        const below = Math.max(0, top+height-r.bottom-12);
+        const down = below >= above;
         menu.classList.toggle("below", down);
-        menu.style.maxHeight = Math.max(90, down ? below : r.top-10) + "px";
+        menu.style.maxHeight = Math.max(56, Math.min(down ? below : above, height*.62)) + "px";
     };
+
+    const repositionTools = () => {
+        if (!attachmentMenu.hidden) fitTools(attachmentMenu);
+        const modelMenu = $(".model-select");
+        if (modelMenu && !modelMenu.hidden) fitTools(modelMenu);
+    };
+    window.addEventListener("resize", repositionTools);
+    window.visualViewport?.addEventListener("resize", repositionTools);
+    window.visualViewport?.addEventListener("scroll", repositionTools);
 
     const models = make("div", "", "sidebar-popover model-select");
     models.hidden = true;
+    models.id = "configured-model-menu";
+    models.setAttribute("role","group");
+    models.setAttribute("aria-label","Configured model and effort");
     $(".composer-stack").append(models);
     const pill = $("#composer-model-pill");
     const label = $("#composer-model-label");
+    pill.setAttribute("aria-controls",models.id);
+    pill.setAttribute("aria-expanded","false");
+    const closeModelMenu = restore => {
+        const wasOpen = !models.hidden;
+        models.hidden = true;
+        pill.setAttribute("aria-expanded","false");
+        if (wasOpen && restore) pill.focus();
+    };
     label.textContent = "Instant";
     const showModel = window.refreshModel = ({config = {}, modelStatus = {}}) => {
         const id = modelStatus.model || config[config.provider + "_model"];
@@ -537,7 +782,7 @@
         pill.title = [modelStatus.provider || config.provider, id || modelStatus.message].filter(Boolean).join(" · ") || "Select AI model";
     };
     const configure = async data => {
-        models.hidden = true;
+        closeModelMenu(true);
         const value = await post("settings", data);
         showModel(value);
         chatReady = Boolean(value.modelStatus?.ready);
@@ -545,8 +790,9 @@
         showTurnStatus(chatReady ? "" : value.modelStatus?.message || "Model is unavailable.", !chatReady);
     };
     const openModels = async () => {
-        models.hidden = !models.hidden;
-        if (models.hidden) return;
+        if (!models.hidden) {closeModelMenu(true);return;}
+        models.hidden = false;
+        pill.setAttribute("aria-expanded","true");
         fitTools(models);
         models.replaceChildren(make("small","Checking models…"));
         try {
@@ -585,7 +831,7 @@
             if (!list.children.length) list.append(make("small",status.message || "Only one configured model."));
             models.replaceChildren(title,pickModel,list,slider,details);
         } catch (error) {models.replaceChildren(make("small",error.message));}
-        models.append(button("Model & API settings", () => {models.hidden = true; window.openProvider();}));
+        models.append(button("Model & API settings", () => {closeModelMenu(false); window.openProvider();}));
     };
     pill.addEventListener("click", openModels);
     $("#settings-dialog").addEventListener("close", async () => {
@@ -597,7 +843,7 @@
     });
     document.addEventListener("pointerdown", e => {
         if (!apps.contains(e.target) && !switcher.contains(e.target)) apps.hidden = true;
-        if (!models.contains(e.target) && !pill.contains(e.target)) models.hidden = true;
+        if (!models.contains(e.target) && !pill.contains(e.target)) closeModelMenu(false);
     });
 
     $(".ui-defs").insertAdjacentHTML("beforeend", '<symbol id="icon-regen" viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0-.8 6M20 4v6h-6"/></symbol>');
@@ -643,7 +889,8 @@
     });
     tool("Scheduled tasks","View reminders and runs","check",()=>tasksBtn.click());
     tool("Work history","Review progress and completed tasks","reply",()=>historyBtn.click());
-    tool("Plugins","Browse tools and skills","plugins",()=>pluginsBtn.click());
+    // One directory entry: a publisher listing does not mean its service is connected.
+    tool("Plugins and integrations","Browse Oxygen tools and check availability","plugins",()=>pluginsBtn.click());
     const classic = button("Switch layout",async () => {
         apps.hidden=true;
         const workDefault = window.prefs.workspace === "Work";
@@ -674,24 +921,40 @@
     new MutationObserver(syncVoiceButton).observe(document.body,{attributes:true,attributeFilter:["class"]});
     new MutationObserver(syncVoiceButton).observe(attachmentArea,{attributes:true,attributeFilter:["hidden"]});
     const suggestionsForChat = [
-        ["✉️", "Draft a follow-up email"],
-        ["📊", "Create a presentation about solar energy"],
-        ["🗓️", "Help me plan my week"]
+        ["envelope", "Draft a follow-up email"],
+        ["space", "Create a presentation about solar energy"],
+        ["reminder", "Help me plan my week"]
     ];
     const suggestionsForWork = [
-        ["📄","Create a PDF study roadmap for Python and SQL."],
-        ["📊","Create a spreadsheet for my monthly budget."],
-        ["📑","Create a presentation about sustainable energy."]
+        ["space","Create a PDF study roadmap for Python and SQL."],
+        ["space","Create a spreadsheet for my monthly budget."],
+        ["space","Create a presentation about sustainable energy."]
     ];
     const tempSettings = button("", () => {
         const d = modal("Temporary chat settings");
         for (const [mode,name,hint] of [[true,"Personalized","Use your instructions and relevant saved memories."],
             [false,"Unpersonalized","Ignore your instructions and memories."]]) {
-            const choose = button(name,()=>{window.tempPersonalized=mode; d.close(); syncShell();},
-                "temp-option"+(mode === !!window.tempPersonalized ? " selected" : ""));
+            const choose = button(name,async()=>{
+                const epoch = threadEpoch;
+                for (const control of d.querySelectorAll("button")) control.disabled = true;
+                try {
+                    await window.prefsReady;
+                    await savePreferences({temporaryPersonalized:mode});
+                    if (activeThreadId === "__temp__" && epoch === threadEpoch) {
+                        window.tempPersonalized=mode;
+                        syncShell();
+                    }
+                    if (d.open) d.close();
+                } catch {
+                    // Keep the current privacy mode unchanged if persistence fails.
+                    if (d.open) for (const control of d.querySelectorAll("button")) control.disabled = false;
+                }
+            }, "temp-option"+(mode === !!window.tempPersonalized ? " selected" : ""));
+            choose.setAttribute("aria-pressed",String(mode === !!window.tempPersonalized));
             choose.append(make("small",hint));
             d.append(choose);
         }
+        d.append(make("p","Oxygen remembers your choice for future Temporary chats on this account."));
         d.append(button("Done",()=>d.close(),"confirm"));
         d.showModal();
     },"temp-options");
@@ -714,6 +977,7 @@
     temp.before(tempSettings,keep);
     let greeting = 0;
     window.syncShell = () => {
+        projectFileTool.hidden = !activeProject();
         const draft = activeThreadId === "__draft__";
         const temporary = activeThreadId === "__temp__";
         const dot = activeThreadId === "dot";
@@ -726,6 +990,7 @@
                 b.setAttribute("aria-selected",String(b.dataset.workMode === "chat"));
             }
         }
+        refreshStudy();refreshPlan();
         classic.textContent = separate ? "Combine Chat and Work" : "Show Chat and Work tabs";
         const work = separate && draft && isHome && workMode === "work";
         document.body.classList.toggle("classic-tabs",separate);
@@ -741,6 +1006,7 @@
         shareThread.hidden = !active;
         temp.hidden = !(draft || temporary);
         temp.title = temporary ? "Exit temporary chat" : "Temporary chat";
+        temp.setAttribute("aria-label", temp.title);
         workBar.hidden = !work && !(draft && window.draftProject);
         projectBtn.textContent = window.draftProject || "Choose project";
         projectBtn.prepend(icon("space"));
@@ -757,9 +1023,9 @@
         $("#home-hero-sub").title = "Your model provider’s retention policy still applies.";
         suggestions.hidden = !draft || !isHome || window.prefs?.suggestions === false;
         if (!suggestions.hidden) {
-            suggestions.replaceChildren(...(work ? suggestionsForWork : suggestionsForChat.slice(0, mobileCall.matches ? 3 : 2)).map(([symbol,title]) => {
-                const choice = button(title, () => {setInput(title); form.requestSubmit();});
-                choice.prepend(make("span",symbol));
+            suggestions.replaceChildren(...(work ? suggestionsForWork : suggestionsForChat).map(([symbol,title]) => {
+                const choice = button(title, () => {setInput(input.value.trim() ? input.value + "\n" + title : title);});
+                choice.prepend(icon(symbol));
                 return choice;
             }));
         }
@@ -813,6 +1079,52 @@
             actions.append(readBtn);
         }
         actions.append(makeActionButton("#icon-envelope", "Draft email", () => window.emailDraft(text)));
+        const message = visibleMessages[index];
+        const sourceThread = activeThreadId;
+        const meta = threadListData.find(item => item.id === sourceThread);
+        if (message?.id && meta?.mode === "chat" && !meta.locked) {
+            const branch = makeActionButton("#icon-newchat", "Branch from here", async () => {
+                if (activeCall || activeSendingTurn())
+                    return showTurnStatus("Finish or stop the current turn before branching.", true);
+                branch.disabled = true;
+                const epoch = threadEpoch;
+                try {
+                    const data = await post("conversations", {action:"branch", id:sourceThread, replyId:message.id});
+                    await loadConversations();
+                    if (epoch === threadEpoch && activeThreadId === sourceThread) {
+                        await switchThread(data.id);
+                        input.focus();
+                    }
+                } catch (error) {
+                    if (epoch === threadEpoch) showTurnStatus(error.message, true);
+                } finally { branch.disabled = false; }
+            });
+            branch.title = "New private chat with messages and file references through this reply";
+            actions.append(branch);
+            const project = (window.projectCatalog || []).find(p => p.name === meta.space);
+            if (project && message.role === "assistant" && message.content) {
+                const saveSource = makeActionButton("#icon-space", "Save reply to project sources", () => {
+                    const d=modal("Save reply to project sources");
+                    d.append(make("p", "Save a private text copy of this reply in “"+project.name+"”. It will appear in project files and Space; it will not be automatically attached."));
+                    const footer=make("footer"), status=make("p");
+                    status.setAttribute("role","status");
+                    const saveBtn=button("Save",async()=>{
+                        if (activeThreadId !== sourceThread) {status.textContent="The conversation changed. Reopen the reply.";return;}
+                        saveBtn.disabled=true;
+                        try {
+                            const result=await post("workspace",{action:"project-file-save-response",projectId:project.id,
+                                threadId:sourceThread,replyId:message.id,expectedText:message.content});
+                            d.close();
+                            showTurnStatus("Saved to project sources: "+result.name);
+                        } catch(error) {status.textContent=error.message;}
+                        finally {saveBtn.disabled=false;}
+                    },"confirm");
+                    footer.append(button("Cancel",()=>d.close()),saveBtn);
+                    d.append(status,footer);d.showModal();
+                });
+                actions.append(saveSource);
+            }
+        }
         const user = visibleMessages[index-1];
         if (index === visibleMessages.length - 1 && user?.role === "user" && user.id) {
             actions.append(makeActionButton("#icon-regen","Regenerate", () => {

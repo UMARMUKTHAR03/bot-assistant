@@ -435,3 +435,17 @@ html.oxygen-soft-keyboard #chat #composer #prompt {
 }
 .guest-brief-findings h3 {margin:0 0 6px;font-size:13.5px;font-weight:600}
 .guest-brief-findings p {margin:4px 0;font-size:13px;line-height:1.45;color:var(--fg)}
+
+/* Guest-only: visible explanation, readable option rows and keyboard focus. */
+#guest-voice-note {color:var(--muted);font-size:12px;line-height:1.35;margin:7px auto 0;max-width:100%;overflow-wrap:anywhere;text-align:center}
+html.oxygen-short-keyboard #guest-voice-note {display:none}
+#tools-menu .nav-item {min-block-size:44px}
+#tools-menu :is(button,a):focus-visible, #chat #composer :is(button,input,textarea):focus-visible, #demo-account-actions a:focus-visible, #starter:focus-visible, #open-sidebar:focus-visible, #close-sidebar:focus-visible, #guest-brief-dialog :is(button,input,textarea):focus-visible {outline:2px solid #5a87d9;outline-offset:-2px}
+html.oxygen-research-keyboard #guest-brief-dialog[open] {position:fixed;inset:var(--oxygen-research-visible-top) 0 auto;margin:6px auto;max-height:calc(var(--oxygen-research-visible-height) - 12px);overscroll-behavior:contain;scroll-padding:8px}
+@media(max-width:640px),(pointer:coarse){#demo-account-actions .pill,#starter,#open-sidebar,#close-sidebar {min-block-size:44px} #guest-brief-query {font-size:16px}}
+
+/* Appearance-first mobile settings; advanced controls are genuine, not duplicate forms. */
+#guest-settings-more > summary {cursor:pointer;padding:12px 0;min-block-size:44px;font-weight:600;box-sizing:border-box;border-top:1px solid var(--line)}
+#guest-settings-more > summary:focus-visible {outline:2px solid #5a87d9;outline-offset:2px}
+@media(min-width:641px){#guest-settings-more > summary{display:none}}
+@media(max-width:640px){#guest-settings-more .settings-row select,#guest-settings-general .settings-row select{min-block-size:44px;font-size:16px}}
