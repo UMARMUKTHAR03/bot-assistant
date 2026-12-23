@@ -42,9 +42,9 @@
     id("public-mic-controls").hidden=!busy;
     stop.disabled=!["recording","capped"].includes(phase);
     wave.hidden=phase!=="recording";
-    wave.disabled=wave.hidden||mode!=="draft"||Boolean(session?.drafts>=draftLimit);
+    wave.disabled=wave.hidden||mode!=="draft"||Boolean(session?.drafts>=draftLimit&&!session?.live);
     wave.setAttribute("aria-pressed",String(Boolean(session?.live)));
-    wave.title=mode==="final"?"Recording":session?.live?"Turn off live draft":"Enable live draft";
+    wave.title=mode==="final"?"Recording":wave.disabled&&session?.drafts>=draftLimit?"Live draft limit reached":session?.live?"Turn off live draft":"Enable live draft";
     wave.setAttribute("aria-label",wave.title);
     stop.setAttribute("aria-label",phase==="capped"?"Transcribe recording":"Stop and transcribe");
     stop.title=stop.getAttribute("aria-label");
@@ -111,28 +111,50 @@
     }
     return bytes;
   }
-  const postSpeech=(url, bytes, signal)=>fetch(url,{method:"POST",mode:"cors",credentials:"omit",redirect:"error",
-    cache:"no-store",referrerPolicy:"no-referrer",
-    headers:{"Content-Type":"application/octet-stream"},body:bytes,signal});
+  const postSpeech=(url, bytes, signal)=>{
+    const same=new URL(url,location.href).origin===location.origin;
+    return fetch(url,{method:"POST",mode:same?"same-origin":"cors",credentials:"omit",redirect:"error",
+      // Exact Origin is required even on the unified host. Never disclose a page path or query.
+      cache:"no-store",referrer:same?"/":"",referrerPolicy:same?"same-origin":"no-referrer",
+      headers:{"Content-Type":"application/octet-stream"},body:bytes,signal});
+  };
+  function draftClip(s) {
+    // New opt-in epochs use the fast first window. Subsequent uninterrupted speech is
+    // batched to conserve the existing quota; a natural pause releases short phrases sooner.
+    const max=s.firstInEpoch?firstDraftBytes:nextDraftBytes;
+    while(s.size-s.cursor>=pcmMin) {
+      const bytes=audio(s,s.cursor,Math.min(s.size,s.cursor+max)), view=new DataView(bytes.buffer);
+      let nonzero=false,lastVoice=null;
+      for(let i=0;i<bytes.length;i+=2) {
+        const amplitude=Math.abs(view.getInt16(i,true));
+        if(amplitude)nonzero=true;
+        if(amplitude>=192)lastVoice=i+2;
+        else if(lastVoice!==null && i+2-lastVoice>=16000 && i+2>=pcmMin)
+          return bytes.subarray(0,i+2); // 500 ms quiet tail; no overlap or duplicate bytes.
+      }
+      if(!nonzero){s.cursor+=bytes.length;continue;} // Digital silence alone consumes no request.
+      return bytes.length===max?bytes:null; // Keep low-volume samples, including sub-threshold speech.
+    }
+    return null;
+  }
+  function pauseDraft(s,message) {
+    s.live=false;s.cursor=null;
+    render("recording",message);
+  }
   async function draft(s) {
     if(session!==s||s.phase!=="recording"||!s.live||s.cursor===null||s.draftCtrl||s.drafts>=draftLimit)return;
-    // Show the first words sooner, without sending anything captured before opt-in.
-    // Subsequent requests still use the longer chunks and original request cap.
-    const size=s.drafts===0?firstDraftBytes:nextDraftBytes;
-    if(s.size-s.cursor<size)return;
-    const bytes=audio(s,s.cursor,s.cursor+size);s.cursor+=size;
+    const bytes=draftClip(s);
+    if(!bytes)return;
+    s.cursor+=bytes.length;s.firstInEpoch=false;
     s.drafts++;s.sentAudio=true;
     const ctrl=s.draftCtrl=new AbortController(), timer=setTimeout(()=>ctrl.abort(),speechWait);
-    render("recording","Processing live draft… You can keep speaking.",true);
     try {
       const response=await postSpeech(api+"-draft",bytes,ctrl.signal);
       if(session!==s||s.phase!=="recording"||s.draftCtrl!==ctrl)return;
       if(!response.ok) {
-        if(response.status!==429)render("recording","Live draft unavailable. Stop for the final transcript.");
-        if(response.status===429) {
-          s.live=false;s.drafts=draftLimit;
-          render("recording","Live draft limit reached. Stop can still request the final transcript.");
-        }
+        if(response.status===429)s.drafts=draftLimit;
+        pauseDraft(s,response.status===429?"Live draft limit reached. Stop can still request the final transcript."
+          :"Live draft unavailable. Stop for the final transcript.");
         return;
       }
       const data=await response.json();
@@ -159,13 +181,19 @@
       s.writing=true;field.value=s.applied=next;
       field.dispatchEvent(new Event("input",{bubbles:true}));
       s.writing=false;
-      render("recording",s.drafts<draftLimit?"Live draft updated. Still recording.":"Live draft limit reached. Stop for the final transcript.",s.drafts<draftLimit);
+      if(status.textContent)feedback("",true); // Clear a previous clip warning without an update notification.
     }catch{
       if(session===s&&s.phase==="recording"&&s.draftCtrl===ctrl)
-        render("recording","Live draft unavailable. Stop for the final transcript.");
+        pauseDraft(s,"Live draft unavailable. Stop for the final transcript.");
     }finally{
       clearTimeout(timer);
-      if(s.draftCtrl===ctrl){s.draftCtrl=null;}
+      if(s.draftCtrl===ctrl){
+        s.draftCtrl=null;
+        if(session===s&&s.phase==="recording"&&s.live){
+          if(s.drafts>=draftLimit)pauseDraft(s,"Live draft limit reached. Stop can still request the final transcript.");
+          else void draft(s); // Drain audio received in flight, even if no further frame arrives.
+        }
+      }
     }
   }
   async function transcribe(s) {
@@ -304,15 +332,14 @@
   };
   wave.onclick=()=>{
     const s=session;
-    if(mode!=="draft"||s?.phase!=="recording"||s.drafts>=draftLimit)return;
+    if(mode!=="draft"||s?.phase!=="recording"||(!s.live&&s.drafts>=draftLimit))return;
     s.live=!s.live;
     s.cursor=null;
     ++s.epoch;
-    if(s.live)s.node.port.postMessage({type:"draft-boundary",epoch:s.epoch});
+    if(s.live){s.firstInEpoch=true;s.node.port.postMessage({type:"draft-boundary",epoch:s.epoch});}
     else {s.draftCtrl?.abort();s.draftCtrl=null;}
-    render("recording",s.live
-      ?"Live draft is on. Keep speaking while Oxygen collects the first clip to send to Groq."
-      :"Live draft is off. No more clips will be sent before Stop.",true);
+    if(!s.live&&s.drafts>=draftLimit)pauseDraft(s,"Live draft limit reached. Stop can still request the final transcript.");
+    else render("recording","",true); // aria-pressed conveys the toggle without a duplicate announcement.
   };
   stop.onclick=()=>{
     if(session?.phase==="capped")void transcribe(session);

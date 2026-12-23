@@ -100,9 +100,9 @@ html.oxygen-soft-keyboard #chat #composer #prompt {
   max-block-size:clamp(44px,calc(var(--oxygen-visible-height) * .2),92px);
 }
 
-/* Short drafts use a single compact row. Search, photos and the open
+/* Short drafts use a single compact row. Search, photos, selected files and the open
    microphone retain their independent full-width editing layouts. */
-#chat #entry #composer.public-guest-composer:not(.search-preview,.public-mic-busy):has(#attachment[hidden]) {
+#chat #entry #composer.public-guest-composer:not(.search-preview,.public-mic-busy):has(#attachment[hidden]):not(:has(#guest-file-chip:not([hidden]))) {
   display:grid;
   grid-template-columns:max-content minmax(0,1fr) max-content;
   align-items:end;
@@ -111,10 +111,10 @@ html.oxygen-soft-keyboard #chat #composer #prompt {
   padding:3px 5px;
   border-radius:26px;
 }
-#chat #entry #composer.public-guest-composer:not(.search-preview,.public-mic-busy):has(#attachment[hidden]) .composer-actions {display:contents}
-#chat #entry #composer.public-guest-composer:not(.search-preview,.public-mic-busy):has(#attachment[hidden]) .composer-actions > .tools:first-child {grid-area:1/1}
-#chat #entry #composer.public-guest-composer:not(.search-preview,.public-mic-busy):has(#attachment[hidden]) .composer-actions > .tools:last-child {grid-area:1/3;gap:0}
-#chat #entry #composer.public-guest-composer:not(.search-preview,.public-mic-busy):has(#attachment[hidden]) #prompt {
+#chat #entry #composer.public-guest-composer:not(.search-preview,.public-mic-busy):has(#attachment[hidden]):not(:has(#guest-file-chip:not([hidden]))) .composer-actions {display:contents}
+#chat #entry #composer.public-guest-composer:not(.search-preview,.public-mic-busy):has(#attachment[hidden]):not(:has(#guest-file-chip:not([hidden]))) .composer-actions > .tools:first-child {grid-area:1/1}
+#chat #entry #composer.public-guest-composer:not(.search-preview,.public-mic-busy):has(#attachment[hidden]):not(:has(#guest-file-chip:not([hidden]))) .composer-actions > .tools:last-child {grid-area:1/3;gap:0}
+#chat #entry #composer.public-guest-composer:not(.search-preview,.public-mic-busy):has(#attachment[hidden]):not(:has(#guest-file-chip:not([hidden]))) #prompt {
   grid-area:1/2;
   align-self:center;
   box-sizing:border-box;
@@ -126,10 +126,154 @@ html.oxygen-soft-keyboard #chat #composer #prompt {
   font-size:16px;
 }
 @media (max-width:640px),(pointer:coarse) {
-  #chat #entry #composer.public-guest-composer:not(.search-preview,.public-mic-busy):has(#attachment[hidden]) #prompt {min-block-size:44px;padding-block:10px}
-  #chat #entry #composer.public-guest-composer:not(.search-preview,.public-mic-busy):has(#attachment[hidden]) .icon-button {min-inline-size:44px;min-block-size:44px}
+  #chat #entry #composer.public-guest-composer:not(.search-preview,.public-mic-busy):has(#attachment[hidden]):not(:has(#guest-file-chip:not([hidden]))) #prompt {min-block-size:44px;padding-block:10px}
+  #chat #entry #composer.public-guest-composer:not(.search-preview,.public-mic-busy):has(#attachment[hidden]):not(:has(#guest-file-chip:not([hidden]))) .icon-button {min-inline-size:44px;min-block-size:44px}
 }
-#public-data-use {white-space:normal}
+
+/* Inline guest file attachment card keeps Mic, Dictate and Send inside the composer. */
+#chat #entry #composer:has(#guest-file-chip:not([hidden])) {
+  display:block;
+  border-radius:20px;
+  padding:8px 10px;
+}
+#chat #entry #composer:has(#guest-file-chip:not([hidden])) .composer-actions {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:space-between;
+  gap:4px;
+}
+#chat #entry #composer:has(#guest-file-chip:not([hidden])) .composer-actions > .tools:last-child {
+  flex:none;
+  margin-inline-start:auto;
+}
+#guest-file-chip.guest-file-card {
+  display:flex;
+  flex-direction:column;
+  gap:6px;
+  box-sizing:border-box;
+  width:100%;
+  max-width:100%;
+  min-width:0;
+  margin:0 0 8px;
+  padding:8px 10px;
+  border:1px solid var(--line);
+  border-radius:14px;
+  background:var(--panel);
+  text-align:start;
+  overflow:hidden;
+}
+.guest-file-head {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  min-width:0;
+}
+.guest-file-icon {
+  display:grid;
+  place-items:center;
+  flex:none;
+  width:30px;
+  height:30px;
+  border-radius:8px;
+  background:var(--bg);
+  border:1px solid var(--line);
+  color:var(--fg);
+}
+.guest-file-icon svg {width:16px;height:16px}
+#guest-file-name {
+  flex:1 1 auto;
+  min-width:0;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+  font-size:13.5px;
+  font-weight:550;
+  color:var(--fg);
+}
+#guest-file-remove {
+  flex:none;
+  width:34px;
+  height:34px;
+  min-width:34px;
+  min-height:34px;
+  border-radius:50%;
+  color:var(--muted);
+}
+#guest-file-remove svg {width:16px;height:16px}
+@media (pointer:coarse),(max-width:640px) {
+  #guest-file-remove {width:44px;height:44px;min-width:44px;min-height:44px}
+}
+.guest-file-status {
+  font-size:12px;
+  line-height:1.38;
+  color:var(--muted);
+  overflow-wrap:anywhere;
+}
+.guest-file-status:empty {display:none}
+.guest-file-actions {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:6px;
+}
+.guest-file-actions:not(:has(button:not([hidden]))) {display:none}
+.guest-file-actions .pill {
+  min-height:34px;
+  padding:0 12px;
+  font-size:12.5px;
+  font-weight:550;
+}
+@media (pointer:coarse),(max-width:640px) {
+  .guest-file-actions .pill {min-height:44px;padding:0 14px}
+}
+#guest-file-extracted {
+  border-top:1px solid var(--line);
+  padding-top:6px;
+  font-size:12.5px;
+  color:var(--fg);
+}
+#guest-file-extracted summary {
+  cursor:pointer;
+  font-weight:550;
+  color:var(--muted);
+  padding-block:2px;
+}
+.guest-file-extracted-preview {
+  white-space:pre-wrap;
+  overflow:auto;
+  max-height:12rem;
+  max-width:100%;
+  margin:6px 0 0;
+  padding:8px 10px;
+  border:1px solid var(--line);
+  border-radius:10px;
+  background:var(--bg);
+  font-size:12px;
+  line-height:1.45;
+  overflow-wrap:anywhere;
+}
+
+/* Plus menu divider & data-use link rhythm */
+#tools-menu {overflow-x:hidden}
+#tools-menu .nav-item {min-width:0;max-width:100%;white-space:normal}
+#tools-menu .nav-item span {min-width:0;overflow-wrap:anywhere}
+#tools-menu .nav-item i {flex:none}
+#tools-menu .guest-tools-label {
+  margin:6px 6px 2px;
+  padding:8px 6px 2px;
+  border-top:1px solid var(--line);
+}
+#public-data-use {
+  white-space:normal;
+  margin-top:4px;
+  padding-block:6px;
+  border-top:1px solid var(--line);
+  border-radius:0 0 10px 10px;
+  font-size:12.5px;
+  color:var(--muted);
+}
+#public-data-use svg {width:16px;height:16px;flex:none}
 
 #chat .message.assistant b[role="heading"]:focus-visible {outline:2px solid #5a87d9;outline-offset:3px}
 
@@ -147,12 +291,147 @@ html.oxygen-soft-keyboard #chat #composer #prompt {
 @media (min-width:1025px) and (pointer:fine) {
   body.sidebar-closed #demo-layout .top-start .compact-brand {display:inline-flex}
   body.sidebar-closed #demo-layout .top-start .compact-brand img {display:none}
-  #chat:not(.has-messages) #entry #composer.public-guest-composer:not(.search-preview,.public-mic-busy):has(#attachment[hidden]) {
+  #chat:not(.has-messages) #entry #composer.public-guest-composer:not(.search-preview,.public-mic-busy):has(#attachment[hidden]):not(:has(#guest-file-chip:not([hidden]))) {
     align-items:center;
   }
 }
 
-#guest-brief-dialog { box-sizing:border-box; width:min(38rem,calc(100vw - 2rem)); max-height:85vh; overflow:auto; }
-#guest-brief-form { display:grid; gap:.65rem; }
-#guest-brief-query { width:100%; box-sizing:border-box; font:inherit; }
-#guest-research-results { overflow-wrap:anywhere; }
+/* Search result cards & Deep Research evidence brief dialog */
+.guest-search-disclaimer {
+  margin:0 0 10px;
+  font-size:12.5px;
+  color:var(--muted);
+}
+.guest-search-results,
+.guest-brief-source-list {
+  list-style:none;
+  padding:0;
+  margin:0;
+  display:grid;
+  gap:8px;
+}
+.guest-search-card,
+.guest-brief-source-card {
+  display:grid;
+  gap:4px;
+  padding:10px 12px;
+  border:1px solid var(--line);
+  border-radius:12px;
+  background:var(--panel);
+  overflow-wrap:anywhere;
+}
+.guest-search-head {
+  display:flex;
+  align-items:baseline;
+  justify-content:space-between;
+  gap:4px 10px;
+  flex-wrap:wrap;
+}
+.guest-search-title,
+.guest-brief-source-card a {
+  font-weight:580;
+  font-size:14px;
+  line-height:1.35;
+  text-decoration:none;
+  color:var(--fg);
+}
+.guest-search-title:hover,
+.guest-brief-source-card a:hover {
+  text-decoration:underline;
+  text-underline-offset:2px;
+}
+.guest-search-domain {
+  font-size:11.5px;
+  color:var(--muted);
+  white-space:nowrap;
+  background:var(--bg);
+  border:1px solid var(--line);
+  border-radius:999px;
+  padding:1px 7px;
+}
+.guest-search-snippet {
+  font-size:13px;
+  line-height:1.45;
+  color:var(--muted);
+  white-space:normal;
+}
+#guest-brief-dialog {
+  box-sizing:border-box;
+  width:min(40rem,calc(100vw - 1.5rem));
+  max-height:86dvh;
+  overflow:auto;
+  padding:22px;
+  border:1px solid var(--line);
+  border-radius:20px;
+  box-shadow:0 18px 60px #0004;
+}
+#guest-brief-dialog::backdrop {background:#0007}
+#guest-brief-title {margin:0 0 12px;font-size:20px;line-height:1.25}
+#guest-brief-form {display:grid;gap:10px}
+#guest-brief-form > label:first-child {font-size:13px;font-weight:580;color:var(--fg)}
+#guest-brief-query {
+  width:100%;
+  box-sizing:border-box;
+  font:inherit;
+  padding:10px 12px;
+  border:1px solid var(--line);
+  border-radius:12px;
+  background:var(--panel);
+  color:var(--fg);
+  resize:vertical;
+}
+#guest-brief-query:focus-visible {outline:2px solid #5a87d9;outline-offset:1px}
+.guest-brief-info {font-size:12.5px;line-height:1.45;color:var(--muted);margin:0}
+.guest-brief-consent {
+  display:flex;
+  align-items:flex-start;
+  gap:8px;
+  padding:10px 12px;
+  border:1px solid var(--line);
+  border-radius:12px;
+  background:var(--panel);
+  font-size:12.5px;
+  line-height:1.4;
+  color:var(--fg);
+}
+.guest-brief-consent input[type="checkbox"] {
+  width:16px;
+  height:16px;
+  margin:2px 0 0;
+  flex:none;
+  accent-color:var(--accent);
+}
+#guest-research-status {
+  margin:12px 0 8px;
+  font-size:13px;
+  color:var(--muted);
+}
+#guest-research-status:empty {display:none}
+#guest-research-results {overflow-wrap:anywhere}
+.guest-brief-source-list {counter-reset:brief-source;margin-top:6px}
+.guest-brief-source-card {counter-increment:brief-source;position:relative;padding-inline-start:34px}
+.guest-brief-source-card::before {
+  content:counter(brief-source);
+  position:absolute;
+  inset-inline-start:10px;
+  top:11px;
+  width:18px;
+  height:18px;
+  display:grid;
+  place-items:center;
+  border-radius:50%;
+  background:var(--bg);
+  border:1px solid var(--line);
+  font-size:11px;
+  font-weight:600;
+  color:var(--muted);
+}
+.guest-brief-findings {
+  margin-top:12px;
+  padding:12px;
+  border:1px solid var(--line);
+  border-radius:12px;
+  background:var(--panel);
+}
+.guest-brief-findings h3 {margin:0 0 6px;font-size:13.5px;font-weight:600}
+.guest-brief-findings p {margin:4px 0;font-size:13px;line-height:1.45;color:var(--fg)}

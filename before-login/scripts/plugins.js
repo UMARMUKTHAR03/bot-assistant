@@ -176,17 +176,28 @@ function referenceDirectory(panel) {
   const search = iconButton("reference-plugins-submit","catalog-search","Search");
   search.type="submit"; search.className="directory-search-action";
   function submitSearch(value) {
+    clearTimeout(liveTimer);
     goReference(referencePath(slug,value));
     $("reference-plugins-search").focus();
   }
+  let liveTimer = 0;
   form.onsubmit = event=>{event.preventDefault();submitSearch(field.value);};
   form.append(label,field,search);
   const clear=iconButton("reference-plugins-clear","close","Clear search");
   clear.className="directory-search-action directory-clear-action";
   clear.hidden=!field.value;
-  field.addEventListener("input",()=>{ clear.hidden=!field.value; });
+  field.addEventListener("input",()=>{
+    clear.hidden=!field.value;
+    clearTimeout(liveTimer);
+    liveTimer=setTimeout(()=>{
+      if (!field.isConnected) return;
+      history.replaceState(history.state,"",referencePath(slug,field.value));
+      redrawReference(field.value,1);
+    },180);
+  });
   clear.onclick=()=>{
-    if (query) {
+    clearTimeout(liveTimer);
+    if (query || referenceRoute().query) {
       submitSearch("");
     } else {
       field.value="";
@@ -195,7 +206,7 @@ function referenceDirectory(panel) {
     }
   };
   field.addEventListener("keydown",event=>{
-    if (event.key === "Escape" && (field.value || query)) {
+    if (event.key === "Escape" && (field.value || referenceRoute().query)) {
       event.preventDefault();
       event.stopPropagation();
       clear.click();
@@ -203,7 +214,7 @@ function referenceDirectory(panel) {
   });
   form.append(clear);
   panel.querySelector(".plugin-page-header").append(form);
-  const overview=allRoute && !query;
+  const initialOverview=allRoute && !query;
   const categoryNav = document.createElement("nav");
   categoryNav.className="directory-category-links";
   categoryNav.setAttribute("aria-label","Reference category navigation");
@@ -211,18 +222,23 @@ function referenceDirectory(panel) {
   if (categoryNav.childElementCount) panel.append(categoryNav);
   const total = textNode("p",""); total.className="panel-note";
   total.setAttribute("role","status");
-  if (overview) {
-    const scope = document.createElement("div"); scope.className="catalog-scope";
-    const overviewActions = document.createElement("nav");
-    overviewActions.className = "catalog-overview-actions";
-    overviewActions.setAttribute("aria-label","Plugins navigation");
-    const toolsLink = pluginCategoryLink("Oxygen preview tools","", "back-link");
-    overviewActions.append(toolsLink,panel.querySelector(":scope > .back-link"));
-    scope.append(total,overviewActions);
-    panel.append(scope);
-  } else panel.append(total);
+  const overviewScope = document.createElement("div"); overviewScope.className="catalog-scope";
+  const overviewActions = document.createElement("nav");
+  overviewActions.className = "catalog-overview-actions";
+  overviewActions.setAttribute("aria-label","Plugins navigation");
+  const toolsLink = pluginCategoryLink("Oxygen preview tools","", "back-link");
+  const backTop = panel.querySelector(":scope > .back-link");
+  if (initialOverview && backTop) {
+    overviewActions.append(toolsLink,backTop);
+    overviewScope.append(total,overviewActions);
+    panel.append(overviewScope);
+  } else {
+    panel.append(total);
+  }
   const results = document.createElement("div"); results.id="reference-results";
   panel.append(results); field.setAttribute("aria-controls",results.id);
+  const tail = document.createElement("div"); tail.id="reference-tail";
+  panel.append(tail);
 
   function renderCards(title,records,section=null) {
     const wrapper = document.createElement("section"); wrapper.className="directory-section";
@@ -290,54 +306,76 @@ function referenceDirectory(panel) {
     results.append(wrapper);
   }
   const normal = str=>str.normalize("NFKC").toLocaleLowerCase("en");
-  if(allRoute && !query) {
-    const count = referenceById.size.toLocaleString("en");
-    total.textContent=count+" saved listings across "+referenceTopics.size+" categories captured at different times. Not a live list.";
-    const coverage = textNode("p",oxygenPluginLogos.size+" bundled provider logos. Other listings show placeholders. Provider connections are not available in this preview.");
-    coverage.className="panel-note";
-    total.after(coverage);
-    const visible = [];
-    for(const section of referenceManifest.categories) {
-      const items = section.overview.map(referenceTool);
-      visible.push(...items);
-      renderCards(section.name,items,section);
+  function redrawReference(activeQuery, activePage) {
+    results.replaceChildren();
+    tail.replaceChildren();
+    panel.querySelectorAll(":scope > .plugin-brand-attribution, #reference-coverage-note").forEach(n=>n.remove());
+    const overview=allRoute && !activeQuery.trim();
+    panel.classList.toggle("plugin-reference-overview",overview);
+    if(overview) {
+      const count = referenceById.size.toLocaleString("en");
+      total.textContent=count+" saved listings across "+referenceTopics.size+" categories captured at different times. Not a live list.";
+      const coverage = textNode("p",oxygenPluginLogos.size+" bundled provider logos. Other listings show placeholders. Provider connections are not available in this preview.");
+      coverage.id="reference-coverage-note";
+      coverage.className="panel-note";
+      (overviewScope.isConnected ? overviewScope : total).after(coverage);
+      const visible = [];
+      for(const section of referenceManifest.categories) {
+        const items = section.overview.map(referenceTool);
+        visible.push(...items);
+        renderCards(section.name,items,section);
+      }
+      catalogAttribution(tail,visible);
+      return;
     }
-    catalogAttribution(panel,visible);
-    return;
+    const terms=normal(activeQuery.trim()).split(/\s+/).filter(Boolean);
+    const ordered=cat ? cat.order.map(referenceTool) : referenceManifest.records;
+    const snapshot = !cat && Object.hasOwn(referenceManifest.exactQueries,normal(activeQuery.trim()))
+      ? referenceManifest.exactQueries[normal(activeQuery.trim())] : null;
+    let matching;
+    if (snapshot) {
+      matching=snapshot.map(referenceTool); // A recorded result order is evidence, not a computed ranking.
+    } else if (!terms.length) {
+      matching=ordered;
+    } else {
+      const needle=terms.join(" "), exact=[], partial=[];
+      for (const item of ordered) {
+        const name=normal(item.name).trim().replace(/\s+/g," ");
+        if (name===needle) exact.push(item);
+        else if (terms.every(term=>name.includes(term))) partial.push(item);
+      }
+      matching=exact.concat(partial); // Stable within each group; duplicate names retain their individual IDs.
+    }
+    const last=Math.max(1,Math.ceil(matching.length/referencePageSize));
+    const active=Number.isSafeInteger(activePage)?Math.max(1,Math.min(last,activePage)):1;
+    const start=(active-1)*referencePageSize;
+    const shown=matching.slice(start,start+referencePageSize);
+    total.textContent=matching.length
+      ? "Showing "+(start+1)+"–"+(start+shown.length)+" of "+matching.length+" recorded reference items."
+      : "No match in this recorded subset. This does not mean the official catalog has no match.";
+    if(snapshot) {
+      total.textContent+=" This is a saved snapshot of the signed-out search, not a live lookup.";
+    } else if(cat?.coverage==="all-visible") {
+      total.textContent+=" This category preserves all cards shown in the audited reference view.";
+    } else if(cat?.coverage==="ordered-prefix") {
+      total.textContent+=" The reference showed "+cat.observedExpanded+" cards. This ordered sample includes only the first "+cat.order.length+".";
+    } else if (cat && cat.observedExpanded > cat.order.length) {
+      total.textContent+=" The reference category displayed "+cat.observedExpanded+" cards in our audit. This sample keeps the overview order and adds verified names; it is not the full expanded list.";
+    } else if (cat && !cat.observedExpanded) {
+      total.textContent+=cat.order.length ? " Saved prefix only; this is not the complete section." : " This section has no saved listing rows yet.";
+    }
+    if(shown.length) renderCards(activeQuery.trim()?"Search results":"Verified category samples",shown);
+    if(last>1) {
+      const pager=document.createElement("nav");pager.className="directory-category-links";
+      pager.setAttribute("aria-label","Reference catalog pages");
+      if(active>1) pager.append(referenceLink("Previous page",slug,activeQuery,active-1));
+      const state=textNode("p","Page "+active+" of "+last);state.className="panel-note";pager.append(state);
+      if(active<last) pager.append(referenceLink("Next page",slug,activeQuery,active+1));
+      tail.append(pager);
+    }
+    catalogAttribution(tail,shown);
   }
-  const terms=normal(query.trim()).split(/\s+/).filter(Boolean);
-  const ordered=cat ? cat.order.map(referenceTool) : referenceManifest.records;
-  const snapshot = !cat && Object.hasOwn(referenceManifest.exactQueries,normal(query.trim()))
-    ? referenceManifest.exactQueries[normal(query.trim())] : null;
-  const matching=snapshot ? snapshot.map(referenceTool) : ordered.filter(item=>terms.every(t=>normal(item.name).includes(t)));
-  const last=Math.max(1,Math.ceil(matching.length/referencePageSize));
-  const active=Number.isSafeInteger(page)?Math.max(1,Math.min(last,page)):1;
-  const start=(active-1)*referencePageSize;
-  const shown=matching.slice(start,start+referencePageSize);
-  total.textContent=matching.length
-    ? "Showing "+(start+1)+"–"+(start+shown.length)+" of "+matching.length+" recorded reference items."
-    : "No match in this recorded subset. This does not mean the official catalog has no match.";
-  if(snapshot) {
-    total.textContent+=" This is a saved snapshot of the signed-out search, not a live lookup.";
-  } else if(cat?.coverage==="all-visible") {
-    total.textContent+=" This category preserves all cards shown in the audited reference view.";
-  } else if(cat?.coverage==="ordered-prefix") {
-    total.textContent+=" The reference showed "+cat.observedExpanded+" cards. This ordered sample includes only the first "+cat.order.length+".";
-  } else if (cat && cat.observedExpanded > cat.order.length) {
-    total.textContent+=" The reference category displayed "+cat.observedExpanded+" cards in our audit. This sample keeps the overview order and adds verified names; it is not the full expanded list.";
-  } else if (cat && !cat.observedExpanded) {
-    total.textContent+=cat.order.length ? " Saved prefix only; this is not the complete section." : " This section has no saved listing rows yet.";
-  }
-  if(shown.length) renderCards(query?"Search results":"Verified category samples",shown);
-  if(last>1) {
-    const pager=document.createElement("nav");pager.className="directory-category-links";
-    pager.setAttribute("aria-label","Reference catalog pages");
-    if(active>1) pager.append(referenceLink("Previous page",slug,query,active-1));
-    const state=textNode("p","Page "+active+" of "+last);state.className="panel-note";pager.append(state);
-    if(active<last) pager.append(referenceLink("Next page",slug,query,active+1));
-    panel.append(pager);
-  }
-  catalogAttribution(panel,shown);
+  redrawReference(query,page);
 }
 
 function presentTool(entry) {
@@ -379,9 +417,10 @@ function pluginDirectory(panel, category) {
   const selected = pluginCategories[category];
   const catalog = window.oxygenPluginDirectory.filter(entry => !selected?.group || entry.group === selected.group);
   const searchBox = document.createElement("div"); searchBox.className = "directory-search";
-  const label = textNode("label","Search plugins"); label.className = "sr-only"; label.htmlFor = "guest-plugin-search";
+  const scope=selected?.group ? "Oxygen "+selected.group.toLowerCase() : "Oxygen tools";
+  const label = textNode("label","Search "+scope); label.className = "sr-only"; label.htmlFor = "guest-plugin-search";
   const field = document.createElement("input");
-  Object.assign(field,{id:"guest-plugin-search",type:"search",placeholder:"Search plugins",dir:"auto",
+  Object.assign(field,{id:"guest-plugin-search",type:"search",placeholder:"Search "+scope,dir:"auto",
     value:pluginQueries.get(category) || "",maxLength:80,autocomplete:"off"});
   const clear = iconButton("guest-plugin-clear","close","Clear plugin search");
   clear.className="directory-search-action directory-clear-action";
@@ -447,7 +486,12 @@ function pluginDirectory(panel, category) {
       groups.get(entry.group).push(entry);
     }
     const length = Array.from(groups.values()).reduce((total, entries) => total + entries.length,0);
-    count.textContent = length ? length + (length === 1 ? " matching tool" : " matching tools") : "No matching Oxygen plugins. Try a tool name or clear the search.";
+    count.textContent = length ? length + (length === 1 ? " matching tool" : " matching tools") : "No matching "+scope+".";
+    if (!length && terms.length) {
+      // An independent, opt-in lookup. Do not merge publisher listings with supported tools.
+      results.append(referenceLink("Search the recorded plugin catalog instead","all",field.value),
+        textNode("p","Catalog listings are informational; they do not add an Oxygen integration."));
+    }
     for (const [group,entries] of groups) appendCards(selected?.group ? "Available tools" : group,entries);
   }
   clear.onclick = () => { field.value = ""; redraw(); field.focus(); };

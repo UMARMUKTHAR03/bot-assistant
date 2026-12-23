@@ -1,3 +1,4 @@
+import {authPostReferrer} from "/auth/firebase/flow.mjs";
 const el=id=>document.getElementById(id);
 // Keep the ticket only in this document's memory, not in a login URL, storage, or an opener.
 const ticket=location.hash.slice(1);
@@ -7,7 +8,7 @@ const state=el("qr-status"),panel=el("qr-grant-panel"),signin=el("qr-signin-step
 const account=el("qr-account"),hint=el("qr-account-hint"),code=el("qr-compare"),consent=el("qr-consent"),approve=el("qr-approve");
 let busy=false,ended=false,approval=null,expiryTimer=null,hiddenSince=false,loginOpened=false;
 el("qr-direct-login").addEventListener("click",()=>{loginOpened=true;});
-const request=(op,data)=>fetch("/auth/qr/"+op,{method:"POST",mode:"same-origin",credentials:"same-origin",redirect:"error",cache:"no-store",headers:{"Content-Type":"application/json","X-Oxygen-Auth":"1"},body:JSON.stringify(data)});
+const request=(op,data)=>fetch("/auth/qr/"+op,{method:"POST",mode:"same-origin",credentials:"same-origin",redirect:"error",...authPostReferrer,cache:"no-store",headers:{"Content-Type":"application/json","X-Oxygen-Auth":"1"},body:JSON.stringify(data)});
 const resetConsent=()=>{code.value="";consent.checked=false;approve.disabled=true;};
 const update=()=>{approve.disabled=busy||ended||!approval||!/^\d{8}$/.test(code.value)||!consent.checked;};
 code.addEventListener("input",update);consent.addEventListener("change",update);

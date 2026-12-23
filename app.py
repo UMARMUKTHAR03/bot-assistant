@@ -24,6 +24,7 @@ from urllib.parse import parse_qs, quote, unquote, urlsplit
 from uuid import uuid4
 
 from backend import conversations, providers, screen_guide
+from backend.local_images import visitor_workspace
 from backend.assistant_state import AssistantState, AssistantUnavailable, call_uuid, record_activity
 from backend.attachments import (
     IMAGE_EXTENSIONS, AttachmentError, MAX_ATTACHMENTS, MAX_TOTAL_ATTACHMENT_BYTES,
@@ -111,7 +112,8 @@ def read_attachments(value):
 
 
 class Chat:
-    def __init__(self, database, adapter):
+    def __init__(self, database, adapter, *, local_visitor=False):
+        self.local_visitor = local_visitor
         self.database = database
         self.adapter = adapter
         if isinstance(adapter, HybridRouterAdapter):
@@ -460,7 +462,7 @@ class Chat:
 
         if action == "create_image":
             try:
-                out_name, mime, data, note = build_generated_image(content, cfg=self.state.get_config())
+                out_name, mime, data, note = build_generated_image(content, cfg=self.state.get_config(), cancelled=cancelled, local_visitor=self.local_visitor)
             except FileGenerationError as exc:
                 return str(exc), []
             return note, [(out_name, mime, data)]
@@ -1739,7 +1741,7 @@ def main():
 
     def factory(path):
         adapter = MockAdapter() if args.mock else HybridRouterAdapter(args.model, AssistantState(path).get_config)
-        workspace = Chat(path, adapter)
+        workspace = Chat(path, adapter, local_visitor=hosted and visitor_workspace(args.host, os.getenv("BOT_ORIGIN", "")))
         workspace.start_recaps()
         workspace.scheduler.start()
         return workspace

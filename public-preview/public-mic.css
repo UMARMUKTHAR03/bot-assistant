@@ -14,12 +14,17 @@
 #public-mic:is([data-phase="stopping"],[data-phase="transcribing"]) #public-mic-stop span{background:transparent;border:2px solid currentColor;border-inline-end-color:transparent;border-radius:50%;animation:public-mic-progress .9s linear infinite}
 @keyframes public-mic-progress {to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){#public-mic #public-mic-stop span{animation:none!important}}
-#public-mic-wave{width:100%}
+#public-mic-wave{width:100%;display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--muted);padding-inline:12px;transition:background-color .15s ease,border-color .15s ease,color .15s ease}
+#public-mic-wave:hover:not(:disabled){background:var(--hover);color:var(--fg)}
 #public-mic-wave span{display:flex;justify-content:center;align-items:center;gap:4px}
-#public-mic-wave[aria-pressed="true"]{background:var(--panel);outline:1px solid var(--line)}
-#public-mic-wave i{width:4px;height:14px;background:currentColor;border-radius:999px;transform:scaleY(.35)}
-#public-mic[data-phase="recording"] #public-mic-wave i{animation:public-mic-bars .8s ease-in-out infinite alternate}
+#public-mic-wave[aria-pressed="true"]{background:var(--chip);color:var(--chip-text);border-color:#5a87d9;box-shadow:0 0 0 1px color-mix(in srgb,#5a87d9 35%,transparent);font-weight:600}
+#public-mic-wave[aria-pressed="true"]::after{content:"Live ON";font-size:.72rem;line-height:1;letter-spacing:.01em;white-space:nowrap}
+#public-mic-wave i{width:3.5px;height:14px;background:currentColor;border-radius:999px;transform:scaleY(.35);opacity:.65}
+#public-mic-wave[aria-pressed="true"] i{opacity:1}
+/* Wave animates ONLY while live draft is explicitly ON, so ON stays visually ON until Stop or OFF. */
+#public-mic[data-phase="recording"] #public-mic-wave[aria-pressed="true"] i{animation:public-mic-bars .8s ease-in-out infinite alternate}
 #public-mic-wave i:nth-child(2n){animation-delay:-.3s!important}
+#public-mic-wave i:nth-child(3n){animation-delay:-.5s!important}
 #public-mic[data-phase="capped"] #public-mic-wave,#public-mic[data-phase="transcribing"] #public-mic-wave{visibility:hidden}
 #public-mic-result label{display:block;font-size:.85rem}
 #public-mic-transcript{margin:.3rem 0 .5rem;border:1px solid var(--line);border-radius:12px;max-width:100%;overflow-wrap:anywhere}

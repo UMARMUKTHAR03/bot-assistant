@@ -667,10 +667,20 @@ def _local_poster_png(prompt: str, caption: str = "") -> bytes:
     return out.getvalue()
 
 
-def build_generated_image(prompt: str, cfg: dict | None = None, *, summary: str = "") -> tuple[str, str, bytes, str]:
-    """Generate PNG image via OpenAI/Gemini API if key configured, else local Pillow/Matplotlib render."""
+def build_generated_image(prompt: str, cfg: dict | None = None, *, summary: str = "", cancelled=None, local_visitor=False) -> tuple[str, str, bytes, str]:
+    """Opt-in local diffusion is exclusive; otherwise preserve existing image routes."""
+    from backend import local_images
+    if local_images.selected():
+        try:
+            png = local_images.generate(prompt, cancelled=cancelled)
+        except local_images.LocalImageError as exc:
+            raise FileGenerationBlocked(str(exc)) from None
+        return "oxygen-local-image.png", "image/png", png, "Generated on this computer with the local SD 1.5 image model."
     cfg = cfg or {}
-    if os.getenv("BOT_HOSTED") == "1":
+    if local_visitor:
+        # Local account chat BYOK does not authorize image-provider charges or forwarding.
+        cfg = {}
+    elif os.getenv("BOT_HOSTED") == "1":
         cfg = {"openai_api_key": os.getenv("OPENAI_API_KEY"), "gemini_api_key": os.getenv("GEMINI_API_KEY")}
     clean_prompt = (prompt or "").strip()
     if not clean_prompt:
@@ -705,8 +715,13 @@ def build_generated_image(prompt: str, cfg: dict | None = None, *, summary: str 
                 png = base64.b64decode(b64)
                 return f"{_safe_stem(clean_prompt, 'image')}.png", "image/png", png, f"Generated image via Gemini Imagen for **{clean_prompt}**."
 
+    if local_visitor and not re.search(r"\bposter\b", clean_prompt, re.I):
+        raise FileGenerationBlocked("Local AI images are off. See the local image setup guide, or request a text poster; no cloud request was made.")
     if not re.search(r"\bposter\b", clean_prompt, re.I) or openai_key or gemini_key:
         raise FileGenerationBlocked("Image generation unavailable. Configure a valid OpenAI Images or Gemini Imagen API key with image access.")
+    if local_visitor:
+        png = _local_poster_png(clean_prompt, summary or "Offline text poster, not an AI-generated scene.")
+        return f"{_safe_stem(clean_prompt, 'poster')}.png", "image/png", png, "Created an offline text poster, not an AI-generated scene."
     png = _local_poster_png(clean_prompt, summary)
     mode_note = (
         f"AI image generation requires an OpenAI or Gemini key. Created a local text poster for **{clean_prompt}** "

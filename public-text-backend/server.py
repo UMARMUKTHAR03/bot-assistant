@@ -24,7 +24,9 @@ MIC="/v1/mic"
 DRAFT="/v1/mic-draft"
 MIC_ROUTES=(MIC,DRAFT)
 SYSTEM=("You are Oxygen's public text preview. Answer briefly and accurately in the user's language. "
-        "There are no tools, web search, files, persistent accounts or memories. Do not claim you used them.")
+        "Use the messages supplied from this chat to answer follow-ups, including facts the user just told you. "
+        "If the detail is not in those messages, say you don't know or ask for it; do not guess. "
+        "You cannot access other chats, saved memories, accounts, files, web search or tools.")
 MAX_BODY=10000
 
 class Invalid(ValueError):

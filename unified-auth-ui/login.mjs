@@ -1,5 +1,5 @@
 import {createOxygenFirebaseBridge} from "/auth/firebase/bridge.mjs";
-import {mountNativeFirebaseForm,showLoginFailure} from "/auth/firebase/flow.mjs";
+import {authPostReferrer,mountNativeFirebaseForm,showLoginFailure,showResetCooldown,RESET_WAIT_MS} from "/auth/firebase/flow.mjs";
 const form=document.querySelector("form"), status=document.querySelector("#status");
 try {
   const response=await fetch("/auth/firebase/config",{credentials:"same-origin",cache:"no-store",redirect:"error"});
@@ -10,27 +10,47 @@ try {
   const signupMode=["#signup","#qr-phone-signup"].includes(location.hash) && typeof flow?.signup==="function";
   if(signupMode){document.querySelector("#auth-title").textContent="Create your Oxygen account";const login=document.querySelector("#return-login");login.hidden=false;
     login.addEventListener("click",event=>{event.preventDefault();history.replaceState(null,"",qrPhone?"/auth/firebase/login#qr-phone":"/auth/firebase/login");location.reload();});
-    form.querySelector("button[type=submit]").textContent="Create account";form.setAttribute("aria-label","Create your Oxygen account");form.elements.password.autocomplete="new-password";document.querySelector("#signup-notice").hidden=false;document.querySelector("#watch-label").hidden=true;}
+    form.querySelector("button[type=submit]").textContent="Create account";form.setAttribute("aria-label","Create your Oxygen account");form.elements.password.autocomplete="new-password";document.querySelector("#signup-notice").hidden=false;}
+  const passwordToggle=document.querySelector("#auth-password-toggle");
+  const hidePassword=()=>{
+    form.elements.password.type="password";
+    if(passwordToggle){passwordToggle.setAttribute("aria-pressed","false");passwordToggle.setAttribute("aria-label","Show password");}
+  };
+  if(passwordToggle){
+    passwordToggle.addEventListener("click",()=>{
+      const reveal=form.elements.password.type==="password";
+      form.elements.password.type=reveal?"text":"password";
+      passwordToggle.setAttribute("aria-pressed",String(reveal));
+      passwordToggle.setAttribute("aria-label",reveal?"Hide password":"Show password");
+      form.elements.password.focus({preventScroll:true});
+    });
+  }
+  form.addEventListener("submit",hidePassword,true);
   if (!mountNativeFirebaseForm({form,email:form.elements.email,password:form.elements.password,
        submit:form.querySelector("button[type=submit]"),status,flow,signupMode})) throw new Error("Sign-in disabled");
   const panel=document.querySelector("#verification-return"), check=document.querySelector("#check-verification"), cancel=document.querySelector("#cancel-verification"), send=document.querySelector("#send-verification"), instructions=document.querySelector("#verification-instructions");
-  const create=document.querySelector("#create-account"), resetPassword=document.querySelector("#reset-password"), defaultSend=document.querySelector("#send-default-verification"), setup=document.querySelector("#first-profile"), profileForm=document.querySelector("#profile-form");
+  const create=document.querySelector("#create-account"), resetPassword=document.querySelector("#reset-password"), returnHome=document.querySelector("#auth-return-home"), watchBox=document.querySelector("#watch-verification"), defaultSend=document.querySelector("#send-default-verification"), setup=document.querySelector("#first-profile"), profileForm=document.querySelector("#profile-form");
   if(qrPhone)profileForm.querySelector("button[type=submit]").textContent="Continue to QR approval";
-  let pending=false, checking=false, timer=null, mailAttempted=false, setupTimer=null, autoCheck=false;
+  let pending=false, checking=false, timer=null, mailAttempted=false, setupTimer=null, autoCheck=false, resetTimer=null;
+  if(watchBox)watchBox.addEventListener("change",()=>{if(pending)autoCheck=watchBox.checked;});
   const signupAvailable=typeof flow.signup==="function";
   create.hidden=!signupAvailable||signupMode;
   resetPassword.hidden=signupMode||typeof flow.resetPassword!=="function";
+  const clearResetTimer=()=>{if(resetTimer){clearTimeout(resetTimer);resetTimer=null;}};
   resetPassword.addEventListener("click",async()=>{
     if(typeof flow.resetPassword!=="function"||checking||resetPassword.disabled)return;
     const input=form.elements.email;
-    form.elements.password.value="";
+    hidePassword();form.elements.password.value="";
     if(!input.value.trim()||!input.validity.valid){status.textContent="Enter a valid email address to request a password reset.";input.focus();return;}
+    const waitUntil=Date.now()+RESET_WAIT_MS;
     checking=true;resetPassword.disabled=true;status.textContent="Requesting password reset…";
     try{await flow.resetPassword(input.value.trim());}
     catch{/* Do not disclose account status or provider errors. */}
     finally{
-      status.textContent="If an eligible account exists, check its inbox for password reset instructions. Please wait before requesting again.";
-      checking=false;setTimeout(()=>{resetPassword.disabled=false;},60000);
+      status.textContent="If an eligible account exists, check its inbox or spam folder for the reset link. After resetting, sign in to Oxygen with your new password.";
+      if(returnHome)returnHome.hidden=false;
+      checking=false;clearResetTimer();
+      showResetCooldown(resetPassword,waitUntil,{later:(fn,ms)=>{resetTimer=setTimeout(fn,ms);}});
     }
   });
   const showSetup=()=>{
@@ -60,7 +80,7 @@ try {
   window.addEventListener("pageshow",event=>{if(event.persisted && useRedirect && flow.hasGoogleRedirect?.())location.reload();});
   google.addEventListener("click",async()=>{
     if(checking||google.disabled||form.getAttribute("aria-busy")==="true"||typeof flow.googleLogin!=="function")return;
-    checking=true;google.disabled=true;form.setAttribute("aria-busy","true");form.elements.password.value="";status.textContent="Opening Google sign-in…";
+    checking=true;google.disabled=true;form.setAttribute("aria-busy","true");hidePassword();form.elements.password.value="";status.textContent="Opening Google sign-in…";
     try{const result=useRedirect ? await flow.startGoogleRedirect() : await flow.googleLogin();if(result==="onboarding_required")showSetup();else if(result==="signed_in_for_qr")showPhoneReady();}
     catch(error){if(useRedirect)offerPopup();showLoginFailure(status,error,"google");}
     finally{checking=false;google.disabled=false;form.removeAttribute("aria-busy");}
@@ -70,7 +90,7 @@ try {
   apple.addEventListener("click",async()=>{
     if(typeof flow.appleLogin!=="function"){status.textContent="Apple sign-in is not available yet. Choose another sign-in option.";return;}
     if(checking||apple.disabled)return;
-    checking=true;apple.disabled=true;form.elements.password.value="";
+    checking=true;apple.disabled=true;hidePassword();form.elements.password.value="";
     try{const result=await flow.appleLogin();if(result==="onboarding_required")showSetup();else if(result==="signed_in_for_qr")showPhoneReady();}
     catch{status.textContent="Apple sign-in was not completed. Try again or use your original sign-in method.";}
     finally{checking=false;apple.disabled=false;}
@@ -78,7 +98,7 @@ try {
   const phone=document.querySelector("#phone-login"), phonePanel=document.querySelector("#phone-panel"), codePanel=document.querySelector("#phone-code-panel"), number=document.querySelector("#phone-number"), code=document.querySelector("#phone-code"), requestCode=document.querySelector("#phone-request"), confirmCode=document.querySelector("#phone-confirm");
   phone.hidden=qrPhone;
   const clearPhoneUI=()=>{flow.cancelPhone?.();phonePanel.hidden=true;codePanel.hidden=true;number.value=code.value="";};
-  phone.addEventListener("click",()=>{if(typeof flow.requestPhoneCode!=="function"){status.textContent="Phone OTP is not available yet. Choose another sign-in option.";return;}if(checking||phone.hidden)return;form.hidden=true;form.elements.password.value="";phonePanel.hidden=false;status.textContent="Requesting a code sends your number to Google Firebase for sign-in and abuse prevention. Google may store it. Text-message rates may apply.";number.focus();});
+  phone.addEventListener("click",()=>{if(typeof flow.requestPhoneCode!=="function"){status.textContent="Phone OTP is not available yet. Choose another sign-in option.";return;}if(checking||phone.hidden)return;form.hidden=true;hidePassword();form.elements.password.value="";phonePanel.hidden=false;status.textContent="Requesting a code sends your number to Google Firebase for sign-in and abuse prevention. Google may store it. Text-message rates may apply.";number.focus();});
   document.querySelector("#phone-cancel").addEventListener("click",()=>{if(checking)return;clearPhoneUI();restore("Phone sign-in cancelled.");});
   requestCode.addEventListener("click",async()=>{
     if(checking||requestCode.disabled)return;checking=true;requestCode.disabled=true;codePanel.hidden=true;code.value="";
@@ -108,7 +128,7 @@ try {
   const qrRestart=document.querySelector("#qr-restart"),qrTime=document.querySelector("#qr-time");
   let qrGrant=null,qrTimer=null,qrClock=null,qrExpiry=0,qrPolling=false;
   const showTime=()=>{const n=Math.max(0,Math.ceil((qrExpiry-Date.now())/1000));qrTime.textContent=Math.floor(n/60)+":"+String(n%60).padStart(2,"0");};
-  const qrRequest=async(path,payload)=>fetch("/auth/qr/"+path,{method:"POST",credentials:"same-origin",mode:"same-origin",cache:"no-store",redirect:"error",headers:{"Content-Type":"application/json","X-Oxygen-Auth":"1"},body:JSON.stringify(payload)});
+  const qrRequest=async(path,payload)=>fetch("/auth/qr/"+path,{method:"POST",credentials:"same-origin",mode:"same-origin",cache:"no-store",redirect:"error",...authPostReferrer,headers:{"Content-Type":"application/json","X-Oxygen-Auth":"1"},body:JSON.stringify(payload)});
   const clearQR=()=>{const old=qrGrant;qrGrant=null;clearInterval(qrClock);clearTimeout(qrTimer);qrTimer=null;qrPanel.hidden=true;qrImage.removeAttribute("src");qrCode.textContent="";return old;};
   const qrEnded=message=>{clearQR();restore(message);qrRestart.hidden=false;qrRestart.focus();};
   qrRestart.addEventListener("click",()=>qr.click());
@@ -132,7 +152,7 @@ try {
     try{
       const response=await qrRequest("create",{}),data=await response.json();
       if(!response.ok||!Number.isInteger(data.expiresIn)||data.expiresIn<1||data.expiresIn>120||!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(data.image)||!/^\d{8}$/.test(data.code))throw Error();
-      form.elements.password.value="";qrGrant={ticket:data.ticket,secret:data.secret};qrExpiry=Date.now()+data.expiresIn*1000;
+      form.elements.password.value="";hidePassword();qrGrant={ticket:data.ticket,secret:data.secret};qrExpiry=Date.now()+data.expiresIn*1000;
       showTime();qrClock=setInterval(showTime,1000);qrImage.src=data.image;qrCode.textContent=data.code;form.hidden=true;qrPanel.hidden=false;status.textContent="Waiting for explicit approval on your signed-in device.";
       qrTimer=setTimeout(pollQR,3000);
     }catch{qrEnded("Could not start QR sign-in. Wait before requesting a new code.");}
@@ -147,7 +167,7 @@ try {
   });
   create.addEventListener("click",()=>{
     if(!signupAvailable||checking)return;
-    form.elements.password.value="";
+    hidePassword();form.elements.password.value="";
     location.href=qrPhone?"/auth/firebase/login#qr-phone-signup":"/auth/firebase/login#signup";
     location.reload();
   });
@@ -168,7 +188,7 @@ try {
   });
   const restore=(message)=>{pending=false;clearTimeout(timer);panel.hidden=true;send.hidden=true;defaultSend.hidden=true;form.hidden=false;status.textContent=message;};
   function showVerification(fresh=false){
-    pending=true;mailAttempted=false;autoCheck=fresh||form.querySelector("#watch-verification").checked;instructions.textContent="Verify using your existing email link, then return to this tab. No new email was sent.";form.hidden=true;panel.hidden=false;send.hidden=typeof flow.sendVerificationEmail!=="function";send.disabled=false;defaultSend.hidden=typeof flow.sendDefaultVerification!=="function";defaultSend.disabled=false;status.textContent="Waiting for email verification.";if(!send.hidden&&!defaultSend.hidden)instructions.textContent="Choose Oxygen or Firebase verification email, or use an existing link. Return here to check verification.";
+    pending=true;mailAttempted=false;autoCheck=fresh||Boolean(watchBox?.checked);if(watchBox)watchBox.checked=autoCheck;instructions.textContent="Verify using your existing email link, then return to this tab. No new email was sent.";form.hidden=true;panel.hidden=false;send.hidden=typeof flow.sendVerificationEmail!=="function";send.disabled=false;defaultSend.hidden=typeof flow.sendDefaultVerification!=="function";defaultSend.disabled=false;status.textContent="Waiting for email verification.";if(!send.hidden&&!defaultSend.hidden)instructions.textContent="Choose Oxygen or Firebase verification email, or use an existing link. Return here to check verification.";
     check.focus();
     timer=setTimeout(()=>{void flow.cancelVerification().catch(()=>{});restore("Verification window expired. Sign in again.");},240000);
     // Creating a new account explicitly requests a single verification email. Never resend on returning login or focus.
@@ -222,7 +242,7 @@ try {
   cancel.addEventListener("click",async()=>{try{await flow.cancelVerification();}catch{}restore("Verification check cancelled. Sign in again.");});
   document.addEventListener("visibilitychange",()=>{if(!document.hidden&&autoCheck)void verify();});
   window.addEventListener("focus",()=>{if(autoCheck)void verify();});
-  window.addEventListener("pagehide",()=>{flow.cancelOnboarding?.();clearPhoneUI();clearQR();profileForm.reset();void flow.cancelVerification().catch(()=>{});});
+  window.addEventListener("pagehide",()=>{clearResetTimer();flow.cancelOnboarding?.();clearPhoneUI();clearQR();profileForm.reset();void flow.cancelVerification().catch(()=>{});});
   if(useRedirect && flow.hasGoogleRedirect()){
     status.textContent="Finishing Google sign-in…";
     let result;

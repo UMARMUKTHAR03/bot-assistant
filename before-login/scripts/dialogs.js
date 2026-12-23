@@ -93,14 +93,14 @@ function placeGuestTools() {
   const maxX = Math.floor(Math.min(stage.right,viewRight)-gutter);
   const minY = Math.ceil(Math.max(stage.top,viewTop)+gutter);
   const maxY = Math.floor(Math.min(stage.bottom,viewBottom)-gutter);
-  const width = Math.min(218,Math.max(1,maxX-minX));
+  const width = Math.min(244,Math.max(1,maxX-minX));
   menu.style.width = width+"px";
   menu.style.left = Math.max(minX,Math.min(trigger.left,maxX-width))+"px";
   const full = menu.scrollHeight + 2*menu.clientTop;
   const upper = Math.min(maxY,Math.max(minY,Math.floor(trigger.top-gap)));
   const lower = Math.min(maxY,Math.max(minY,Math.ceil(trigger.bottom+gap)));
   const above = upper-minY, below = maxY-lower;
-  const preferAbove = full<=above || (full>below && above>=below);
+  const preferAbove = full>below && (full<=above || above>=below);
   const anchoredRoom = preferAbove ? above : below;
   const overlay = anchoredRoom<54;
   const room = Math.max(1,overlay ? maxY-minY : anchoredRoom);

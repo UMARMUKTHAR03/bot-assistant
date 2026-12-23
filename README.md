@@ -1,106 +1,81 @@
-# Oxygen · Bot Assistant
+# Oxygen
 
-[**Open Oxygen ↗**](https://bot-assistant-umarmukthar03.onrender.com/) · [Setup](#run-locally) · [Skydive](docs/SKYDIVE.md) · [Voice](#talk-to-dot) · [Deployment](docs/DEPLOYMENT.md) · [Test report](docs/TEST_REPORT.md)
+**[Open the hosted demo](https://bot-assistant-umarmukthar03.onrender.com/) · [Run locally](#run-locally) · [Architecture](#architecture) · [Test evidence](#verification)**
 
-Oxygen is an installable web app for conversations, voice calls, research and files. Ask Dot a question, follow its sources, or keep a conversation with the documents in your project. Use the host model or connect your own OpenAI or Gemini key.
+Oxygen is a Python web assistant with two ways in: try a question in the public guest chat, or run a private workspace on your own computer. The guest can turn a spoken question into an editable draft, extract text from a small file, and show sources for a web search. The local workspace keeps chat and files on disk and can use Ollama and Whisper without a cloud inference key.
 
-[![Verify assistant](https://github.com/UMARMUKTHAR03/bot-assistant/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/UMARMUKTHAR03/bot-assistant/actions/workflows/verify.yml) · [Model & API](#connect-your-model) · [Install on phone or desktop](docs/PLATFORMS.md)
-
-> [!IMPORTANT]
-> The free Render demo can take time to wake up. Its temporary disk can lose accounts, chats, transcripts and files on a restart or deployment. Use a unique password and avoid sensitive material. For durable data, use a persistent volume and [backups](docs/DEPLOYMENT.md).
-
-![Desktop home with history, suggestions and a single composer](docs/screens/desktop.webp)
-
-## Skydive and Dot
-
-Open **Skydive** beside your profile, in the composer **+** menu or in **More** on a phone. Press **Ctrl + Space** to open it from the keyboard. Try “Find voice settings”, then choose **Do it**. Share a screenshot, camera, screen or paused video frame to locate a visible label. Connect a vision model for scene analysis.
-
-![Skydive locating an email field on a sample screenshot](docs/screens/skydive.webp)
-
-- **Dot tasks** turn “Remind me to stretch in 15 minutes every day” into a [schedule you can review](docs/screens/review-task.webp). Schedule summaries and public research, check activity or export a calendar event.
-- **Email** accepts an uploaded `.eml` message for analysis. Choose **Draft email** under a reply to edit it and download a draft. You choose when to send from your email client.
-- **Desktop helper** can find a visible label locally and click it once after confirmation. It runs separately from the website.
-
-Read the [guide to setup, screen capture and data sharing](docs/SKYDIVE.md).
-
-## Connect your model
-
-1. Sign in to Oxygen with an Oxygen account. Open **Settings → General → Model & API**. You can also use **More → Model & API** on a phone or the model menu in the composer.
-2. Select **OpenAI** or **Google Gemini**. Paste a restricted API key in the password field and choose **Get models**. Choose a model returned for the key. Availability depends on the provider and project.
-3. Choose **Auto** for detected current questions, **Always** for web research on each model reply, or **Off**. OpenAI users can opt into paid transcription and an AI-generated voice. Select **Connect**. Check the model name in the composer before sending.
-4. **Disconnect** restores the host model. The server holds a connected key in memory for this login for up to six hours after connecting or updating it. Logout and server restarts remove it. Use a trusted host, set provider limits and keep keys out of messages and Git.
-
-Model calls can send conversation context, selected memory, instructions and attachments to the provider. Charges for API models, web tools and speech are separate from consumer subscriptions. See [provider data handling](docs/INFERENCE.md).
-
-### Check current information
-
-Ask “What’s the weather in Chennai?” or “Convert 100 USD to INR”. Without a personal key, enable **Online research** first. The built-in tools can retrieve weather estimates, dated exchange rates, BBC headlines, Wikipedia summaries and scholarly results. For broader coverage, choose a search-capable API model or configure a search service. Check source links, timestamps and location before relying on an answer.
-
-[Dot welcome](docs/screens/dot.webp) · [API setup](docs/screens/api.webp) · [Sourced weather response](docs/screens/weather.webp) · [Voice transcript with source](docs/screens/call-sources.webp) · [Sign-in and registration](docs/screens/registration.webp)
-
-## Get around
-
-| Desktop | Phone |
-| --- | --- |
-| Use the sidebar to open a new chat, Dot, Space or Plugins. Choose **More → Customize sidebar** to add shortcuts. | Open the two-line menu for history. Use **Home**, **Dot** and **More** at the bottom of the screen. |
-| Press **Ctrl / ⌘ + K** to search actions, chat titles and message text. Use **Ctrl / ⌘ + Shift + S** to collapse the sidebar. | Hold a tool in **More** to pin it. Keep up to two extra tabs. Hold a pinned tab to replace or unpin it. |
-| Select **Instant** beside the microphone to adjust response effort. The **Oxygen** menu can restore the separate **Chat** and **Work** tabs. | Tap **Ask anything** to expand the composer and reveal effort, voice and temporary chat controls. |
-
-| Phone home | More tools | Voice call |
+| Choose this | What you need | Who processes the request? |
 | --- | --- | --- |
-| ![Home](docs/screens/mobile.webp) | ![Tools and search](docs/screens/more.webp) | ![Full-screen voice call](docs/screens/mobile-call.webp) |
+| **[Hosted guest](https://bot-assistant-umarmukthar03.onrender.com/)** | A browser. Some actions require sign-in; enabled services and quotas vary. | Oxygen's server and the provider for the selected tool. No operator key is distributed to visitors. |
+| **[Local workspace](docs/LOCAL_RUNTIME.md)** | Docker Compose or the Python setup below; a first download of the models. | Ollama handles chat and Whisper handles dictation on your computer. There is no cloud per-message quota for local inference. |
+| **Local workspace + your API key** | A local account and your own supported OpenAI or Google Gemini key. | Your local server forwards selected data to **your** provider. That provider's usage limits and charges apply. |
 
-## Talk to Dot
+### What to try
 
-1. Open Oxygen on HTTPS or localhost. Choose the **waveform** to start a voice chat, or select **Dot → Call**. Give your browser microphone access.
-2. Speak when **Listening** appears. After a pause, Oxygen transcribes your speech, streams a reply and plays it aloud. **Settings → Voice** controls language, input and output devices, pause duration and optional interruption by speaking. Headphones help prevent feedback.
-3. Use **Mute** to release microphone input or **Interrupt** to stop a reply. Drag the desktop call card by its header, or minimize and restore it on a phone.
-4. The video button shares a camera or screen when supported. Each spoken question sends one frame to Oxygen and any connected vision provider. Avoid sensitive screens. **Stop sharing** returns to ordinary conversation and web research.
-5. Toggle **CC** for captions. Open **Call transcript** for live text and source links. **End Call** saves a call card in the conversation. Reopen it to read or download the transcript. Switching to another chat ends the call.
+- **Chat:** ask a short question, then a follow-up in the same thread. Start a new chat for a different topic.
+- **Dictate:** allow microphone access, speak a short phrase and press Stop. Review the draft before sending. Hosted guest transcription sends audio to a provider; local Whisper does not.
+- **Search:** run a web search and open a returned source. For Deep Research, ask a comparison question and inspect the numbered excerpts. They are evidence to check, not a guarantee of accuracy or recency.
+- **Files:** try a short, non-sensitive `.txt` file. In the guest parser, selecting the file is distinct from consenting to upload it. Don’t use confidential material to test a public demo.
 
-If Dot mishears a name or place, check the transcript and repeat the question with a clear city name. For English on the free demo, select **Settings → Voice → Speech language → English** to enable an English vocabulary hint. Verify locations against the linked source.
+### Browser preview
 
-The **microphone** beside the composer is for dictation. Confirm a recording to insert text, check the words, then send it. Calls require a saved chat because they keep a transcript.
+Fresh local screenshots of the integrated guest and authentication UI, using synthetic fixtures (not live provider calls or physical devices):
 
-![Desktop call card and transcript from a simulated microphone test](docs/screens/transcript.webp)
+| Desktop guest | Phone login | Tablet supported tools |
+| --- | --- | --- |
+| ![Desktop guest chat](docs/screens/release-desktop-home.webp) | ![Phone-sized sign-in showing Oxygen identity](docs/screens/release-phone-login.webp) | ![Tablet-sized supported tools catalog](docs/screens/release-tablet-plugins.webp) |
 
-## Work with messages and files
+### An example output
 
-- **Chat** streams answers and supports stop, retry, editing, prompt versions, read-aloud, feedback, sharing and archiving. Votes stay in your own account.
-- **Temporary chat** ignores saved memories and instructions by default. Choose **Personalized** to use them for the current chat. **Save chat** copies completed text exchanges into history. Attachments and source cards stay out of that copy. External providers apply their own data policies.
-- **Projects** group conversations. The plus menu opens file upload, Space, sketching, research, project selection and scheduled work. **Work history** tracks recent tasks on this device.
-- **Space** organizes uploaded and generated files, including PDFs, Office documents, slides and spreadsheets. **Coding workspace** supports local project files, Git diffs and sandboxed JavaScript checks.
-- **Settings** includes appearance, instructions, memory, voice, usage, storage, privacy and account security. The usage chart counts user messages over seven UTC days.
+![Oxygen workspace answering a weather question about Chennai with a dated Open-Meteo source](docs/screens/weather.webp)
 
-<details>
-<summary>Explore the workspace screenshots</summary>
+This **signed-in workspace** screenshot comes from [local QA with a disposable account](docs/TEST_REPORT.md). It shows a historical result, not today's weather or the current guest screen. [Workspace controls and more examples](docs/WORKSPACE.md).
 
-| Tools | Separate Work layout |
+## Features and limits
+
+| Feature in this source tree | Scope / current verification boundary |
 | --- | --- |
-| ![Composer tools](docs/screens/tools.webp) | ![Work](docs/screens/work.webp) |
-| **Space** | **Plugins** |
-| ![Space files](docs/screens/space.webp) | ![Plugin directory](docs/screens/plugins.webp) |
-| **Settings** | **Usage** |
-| ![Settings](docs/screens/settings.webp) | ![Activity chart](docs/screens/usage.webp) |
+| Hosted chat and dictation | Groq-backed guest chat and speech have separate request limits. Fixture tests cover conversation isolation and an editable final transcript. A simulated microphone is not a physical-device test. |
+| Guest search and research | Optional Tavily Basic provides links and snippets; an evidence brief can make a second search and return partial results. Groq interpretation is separate and requires explicit selection. A working source link does not prove every result is fresh. |
+| Guest images | Optional Cloudflare Workers AI generates from a prompt. Unavailable, quota and retry states are separate from success. Fixture output does not verify today's live image generation or download. |
+| Guest files | Optional stateless parser handles UTF-8 TXT/MD/CSV/JSON and text-bearing PDF, up to **2 MiB**. The bounded PDF worker uses POSIX resource controls. It does not run files, store guest uploads, send them to a model, or extract text from a scanned PDF via OCR. |
+| Sign-in and workspace handoff | The hosted flow supports verified email and configured Google sign-in; phone-to-laptop QR approval is a separate flow. Provider, email-action return and mobile handoff require deployment-specific checks. Production Apple and SMS sign-in are not claimed. |
+| Local chat, files and personal keys | Local accounts are separate from hosted accounts. Personal chat keys are held in the local server's memory per login, not committed to Git or saved in a chat. Logout/restart clears the connection. Web research and cloud speech are distinct opt-ins. |
+| Local image output | Offline text posters are built in. An optional, default-off native SD 1.5 worker can load separately licensed, locally staged weights. Test fixtures cover routing, output validation and cancellation; **real image inference on physical hardware is not verified**. Image understanding is a separate capability. |
+| Plugin directory | Listings, artwork and sign-in prompts are not proof of an installed connector or authorization to use it. Only reviewed artwork is included; see [connector scope](docs/CONNECTORS.md). |
 
-[Voice settings](docs/screens/voice.webp) · [Mobile settings](docs/screens/mobile-settings.webp) · [Search](docs/screens/search.webp)
+## Architecture
 
-</details>
+```mermaid
+flowchart TB
+  subgraph hosted[Hosted Oxygen]
+    B[Browser] --> R[Render: Python HTTP server]
+    R --> G[Guest API: feature gates and quotas]
+    G --> P[Groq: chat and speech]
+    G --> I[Cloudflare: optional images]
+    G --> T[Tavily: optional search and research]
+    G --> F[Bounded file parser]
+    B --> A[Firebase Authentication]
+    A -->|ID token via browser| R
+    R --> W[Session and account workspace]
+    W --> S[Turso / libSQL when durable storage is configured]
+  end
+  subgraph local["Visitor's computer"]
+    LB[Browser on loopback] --> L[Local Python account workspace]
+    L --> DB[Local SQLite and files]
+    L --> O[Ollama chat and Whisper dictation]
+    L --> D[Optional local diffusion worker]
+  end
+  L -->|Explicit personal connection| K[OpenAI or Google Gemini]
+```
 
-## Choose a runtime
+The hosted guest service and the signed-in workspace share a site, not necessarily a model or storage path. In durable hosted mode the registry assigns a separate database to an account; the ephemeral Render filesystem is **not** durable storage. A local clone needs neither Firebase nor Turso. See [architecture details](docs/ARCHITECTURE.md), [deployment and backup](docs/DEPLOYMENT.md), and [local data boundaries](docs/LOCAL_RUNTIME.md).
 
-| Runtime | Models and storage |
-| --- | --- |
-| [Free demo](https://bot-assistant-umarmukthar03.onrender.com/) | SmolLM2 135M, Whisper Tiny and eSpeak NG. Short context, one inference slot and temporary storage. |
-| Local or Docker Compose | Ollama with Qwen, Whisper Base and local speech output. SQLite is kept on disk. Optional vision weights enable image understanding. |
-| Personal APIs | Choose an available OpenAI or Gemini chat model per signed-in session. |
-| Operator-managed APIs | Configure an OpenAI-compatible endpoint or Gemini through the [model guide](docs/INFERENCE.md). Providers may charge for usage and receive request data. Keep keys out of Git. |
-
-Oxygen is an independent project. Small models can give inaccurate answers, mishear speech and struggle with long files. Calls use transcription, text generation and speech synthesis. The interface does not include ChatGPT subscriptions, continuous audio and video inference or OpenAI cloud workspaces. See [capabilities and limits](docs/KNOWN_LIMITATIONS.md).
+**Quotas and privacy:** shared demo limits protect operator-owned capacity; provider limits can still apply, and a failed attempt can count toward a local limit. There is no promise of unlimited online use or an automatic paid fallback. A guest file is processed on the server after consent; local parsing means it is not forwarded to a third-party model, not that it stayed in the browser. With a personal API connection, relevant prompts, context and attachments may leave the visitor's computer. Keep keys, private files and recordings out of Git and demo screenshots.
 
 ## Run locally
 
-Clone the repository and open its root directory.
+For repository visitors who want their own installation. No local installation is needed to try the hosted link. The [visitor guide](docs/LOCAL_RUNTIME.md) covers readiness checks, BYOK and optional native images.
 
 ```sh
 git clone --branch main https://github.com/UMARMUKTHAR03/bot-assistant.git
@@ -109,16 +84,15 @@ cd bot-assistant
 
 ### Docker Compose
 
-Install Docker with Compose. Allow enough space for the models and at least 8 GB of RAM for the local CPU setup.
+On Windows, macOS or Linux, install Docker with Compose. Allow disk space for model downloads and at least 8 GB RAM for the basic CPU configuration; this is not a guarantee of model speed or sufficient memory for diffusion.
 
 ```sh
-cp .env.example .env
 docker compose config -q
 docker compose up -d --build
 docker compose ps
 ```
 
-Open [localhost on port 3000](http://127.0.0.1:3000/) after the model downloads finish. The database and Ollama models live in named volumes. Use `docker compose down` to stop the stack and retain the volumes.
+After model downloads finish, open [the local workspace](http://127.0.0.1:3000/) and register a **local** account. `docker compose down` stops it and retains the named volumes. An `.env` file is optional for overrides; never copy secrets from a hosted deployment.
 
 ### Windows
 
@@ -143,32 +117,31 @@ ollama pull qwen3:1.7b
 mkdir -p models
 curl -fL https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin -o models/ggml-base.bin
 echo "465707469ff3a37a2b9b8d8f89f2f99de7299dac  models/ggml-base.bin" | sha1sum -c -
-python app.py --accounts
+python app.py --accounts --host 127.0.0.1
 ```
 
 Visit [localhost on port 8000](http://127.0.0.1:8000/). Account mode isolates user data under `data/`. Running `python app.py` on loopback opens the separate legacy single-user database.
 
-## Repository guide
+## Verification
 
-| Path | Contents |
-| --- | --- |
-| [app.py](app.py) | HTTP routes, streamed responses and process entry point |
-| [backend/](backend/) | Accounts, conversations, storage, model adapters, speech, scheduling and files |
-| [web/](web/) | HTML pages and icons, [JavaScript](web/js/) and [styles](web/css/) |
-| [tests/](tests/) | Python unit and integration tests |
-| [scripts/](scripts/) | Browser checks, backup, visual comparison and Windows utilities |
-| [desktop/](desktop/) | Optional offline desktop screen guide and confirmed mouse action |
-| [deploy/](deploy/) | Render launcher for the web process and its local inference server |
-| [docs/](docs/) | [Architecture](docs/ARCHITECTURE.md), [models](docs/INFERENCE.md), [connectors](docs/CONNECTORS.md), [reference audit](docs/reference/feature-matrix.md) and [deployment](docs/DEPLOYMENT.md) |
-
-## Verify a change
+[CI configuration](.github/workflows/verify.yml) · [Workspace verification report](docs/TEST_REPORT.md) · [Guest provider checks](docs/reference/next-provider-diagnosis.md) · [Auth acceptance notes](docs/reference/next-auth-diagnosis.md) · [Integrated local QA report](docs/reference/next-integrated-qa.md)
 
 ```sh
 python -m unittest discover -s tests -v
-for script in web/js/*.js; do node --check "$script" || exit 1; done
+node --test tests/test_email_action_return.mjs
 docker compose config -q
 ```
 
-See the [test report](docs/TEST_REPORT.md) for live model, browser and microphone checks. Run browser scripts against a disposable local server because they create accounts, messages and files.
+Run integration/browser fixtures against **disposable local data**, not production accounts. Source and fixture checks establish behavior at the tested revision; real provider calls after cooldown, physical mobile sign-in/QR, microphone behavior and release-specific UI still need separate acceptance. A green test does not deploy anything. The [known limitations](docs/KNOWN_LIMITATIONS.md) describe workspace boundaries.
 
-[MIT license](LICENSE)
+## Source map
+
+| Code | Responsibility |
+| --- | --- |
+| [Guest UI](before-login/), [guest build](scripts/build_unified_guest.mjs), [browser adapters](public-preview/) | Public navigation, composer, asset assembly and guest actions |
+| [Guest API](public-text-backend/), [unified entry](backend/unified_entry.py) | Feature gates, bounded requests, files, providers and sign-in handoff |
+| [Auth UI](unified-auth-ui/), [runtime wiring](backend/unified_runtime.py), [storage routing](backend/storage.py) | Firebase session exchange, configured providers, account storage |
+| [Python server](app.py), [backend](backend/), [workspace UI](web/) | Workspace chats, files, local models, voice and optional personal API connections |
+| [Checks](tests/), [scripts](scripts/), [Render packaging](Dockerfile.render) | Automated verification, readiness tools, build and deployment inputs |
+
+Oxygen is independent of OpenAI and other providers. [Application license: MIT](LICENSE). Model weights, provider terms and third-party artwork have separate licenses or restrictions.

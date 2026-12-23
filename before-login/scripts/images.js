@@ -139,7 +139,59 @@ function imageComposer(panel) {
     // Keep this image-only draft out of the unrelated public text Chat.
     return openGuestAuth("#login?view=images",field);
   };
+  const examples = document.createElement("section");
+  examples.className = "image-examples";
+  examples.setAttribute("aria-label", uiText("Example prompts"));
+  const exHead = textNode("h2", uiText("Example prompts"));
+  exHead.className = "image-examples-heading";
+  const exNote = textNode("p", uiText("Select an example to fill the box. Nothing is generated automatically."));
+  exNote.className = "image-examples-note";
+  const grid = document.createElement("div");
+  grid.className = "image-examples-grid";
+  const samples = [
+    {
+      title: "Mountain sunrise",
+      prompt: "Minimalist misty mountain peaks at sunrise, soft pastel sky, editorial poster style",
+      art: '<svg viewBox="0 0 160 120" aria-hidden="true"><defs><linearGradient id="ox-img-1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f7c8a2"/><stop offset=".55" stop-color="#e8d6f0"/><stop offset="1" stop-color="#a8c9ea"/></linearGradient></defs><rect width="160" height="120" fill="url(#ox-img-1)"/><circle cx="106" cy="40" r="15" fill="#fff5d6"/><path d="M0 92 42 46l30 34 26-26 32 30 30-20v56H0z" fill="#637ba8"/><path d="M0 100l54-36 38 30 34-22 34 24v24H0z" fill="#3b4d71" opacity=".9"/></svg>'
+    },
+    {
+      title: "Botanical study",
+      prompt: "Botanical watercolor illustration of eucalyptus leaves on warm textured paper, clean daylight",
+      art: '<svg viewBox="0 0 160 120" aria-hidden="true"><rect width="160" height="120" fill="#f2efe7"/><path d="M36 106C54 78 86 48 122 18" stroke="#53745b" stroke-width="2.5" fill="none" stroke-linecap="round"/><ellipse cx="64" cy="70" rx="18" ry="9" transform="rotate(-32 64 70)" fill="#7ea383"/><ellipse cx="88" cy="50" rx="16" ry="8" transform="rotate(-28 88 50)" fill="#62896a"/><ellipse cx="52" cy="48" rx="14" ry="8" transform="rotate(24 52 48)" fill="#96b698"/><ellipse cx="104" cy="64" rx="15" ry="7.5" transform="rotate(28 104 64)" fill="#89aa8a"/><ellipse cx="78" cy="84" rx="14" ry="7" transform="rotate(22 78 84)" fill="#6e9374"/></svg>'
+    },
+    {
+      title: "Warm desk lamp",
+      prompt: "Cozy minimalist study desk with a ceramic lamp casting warm dusk light, architectural illustration",
+      art: '<svg viewBox="0 0 160 120" aria-hidden="true"><rect width="160" height="120" fill="#1e2438"/><polygon points="78,42 128,96 34,96" fill="#ffdfa0" opacity=".24"/><rect x="0" y="96" width="160" height="24" fill="#3a3340"/><rect x="69" y="88" width="22" height="8" rx="2" fill="#d9cbb8"/><rect x="78" y="54" width="4" height="34" fill="#c7b8a3"/><path d="M58 56h44l-9-22H67z" fill="#e6a95e"/><ellipse cx="80" cy="56" rx="22" ry="4" fill="#fff0c4"/></svg>'
+    },
+    {
+      title: "Ocean glass waves",
+      prompt: "Abstract translucent blue-green ocean waves sculpted from layered frosted glass, studio lighting",
+      art: '<svg viewBox="0 0 160 120" aria-hidden="true"><defs><linearGradient id="ox-img-4" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0f2942"/><stop offset="1" stop-color="#19647e"/></linearGradient></defs><rect width="160" height="120" fill="url(#ox-img-4)"/><path d="M0 58q40-26 80 0t80 0v62H0z" fill="#3fa7d6" opacity=".45"/><path d="M0 72q40-22 80 0t80 0v48H0z" fill="#59cdbe" opacity=".55"/><path d="M0 88q40-18 80 0t80 0v32H0z" fill="#b4f0e8" opacity=".68"/></svg>'
+    }
+  ];
+  for (const item of samples) {
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = "image-example-card";
+    card.setAttribute("aria-label", item.title + ": " + item.prompt);
+    const art = document.createElement("span");
+    art.className = "image-example-art";
+    art.innerHTML = item.art;
+    const copy = document.createElement("span");
+    copy.className = "image-example-copy";
+    copy.append(textNode("strong", item.title), textNode("span", item.prompt));
+    card.append(art, copy);
+    card.onclick = () => {
+      field.value = item.prompt;
+      update();
+      announce("Example prompt added. Nothing has been generated yet.");
+      field.focus();
+    };
+    grid.append(card);
+  }
+  examples.append(exHead, exNote, grid);
   form.append(attachment,label,field,actions);
-  panel.append(form,options,status,note);
+  panel.append(form,options,status,note,examples);
   update(); refreshPhoto();
 }

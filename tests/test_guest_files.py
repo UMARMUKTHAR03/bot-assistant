@@ -2,6 +2,8 @@
 and the disabled-by-default /v1/files HTTP route in public-text-backend/guest_api.py.
 """
 import http.client
+from contextlib import chdir
+from tempfile import TemporaryDirectory
 import json
 import sys
 import threading
@@ -63,6 +65,14 @@ class GuestFilesParserTests(unittest.TestCase):
         with self.assertRaises(gf.GuestFeatureError):
             gfiles.parse_guest_file("fake.pdf", "application/pdf", b"not a pdf")
 
+    def test_successful_parses_leave_runtime_directory_empty(self):
+        with TemporaryDirectory() as folder, chdir(folder):
+            first = gfiles.parse_guest_file("temporary.txt", "text/plain", b"A single-use synthetic note")
+            second = gfiles.parse_guest_file("other.pdf", "application/pdf", MINIMAL_PDF)
+            self.assertEqual(first["text"], "A single-use synthetic note")
+            self.assertNotIn(first["text"], second["text"])
+            self.assertEqual(list(Path(folder).iterdir()), [])
+
     def test_invalid_oversized_empty_traversal_binary(self):
         for name, mime, raw, code in (
             ("empty.txt", "text/plain", b"", 400),
@@ -100,6 +110,8 @@ class GuestFilesParserTests(unittest.TestCase):
                         "Content-Length": str(len(body)), "X-Oxygen-Filename": name,
                     })
                     res = c.getresponse()
+                    self.assertEqual(res.getheader("Cache-Control"), "no-store")
+                    self.assertIsNone(res.getheader("Set-Cookie"))
                     out = res.status, json.loads(res.read())
                     c.close()
                     return out

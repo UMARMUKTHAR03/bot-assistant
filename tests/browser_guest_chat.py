@@ -49,15 +49,19 @@ def exercise(page):
                     break
         page.locator("#new-chat").click()
 
-    for i in range(4):
-        send(f"Question {i}")
+    exchanges=(("Hello","How can I help?"),
+               ("My favourite colour is blue.","That's a great choice."),
+               ("What is my favourite colour?","Blue."),
+               ("Next question","Next answer"))
+    for i,(question,reply) in enumerate(exchanges):
+        send(question)
         assert count()==i+1
         expect(stop).to_be_visible()
         ctx = page.evaluate("calls.at(-1).body.context")
-        assert ctx == [row for j in range(max(0,i-2),i) for row in (
-            {"role":"user","content":f"Question {j}"}, {"role":"assistant","content":f"Answer {j}"})]
-        answer(200, {"reply":f"Answer {i}"})
-        expect(last).to_have_text(f"Answer {i}")
+        assert ctx == [row for q,a in exchanges[max(0,i-2):i] for row in (
+            {"role":"user","content":q}, {"role":"assistant","content":a})]
+        answer(200, {"reply":reply})
+        expect(last).to_have_text(reply)
     send("திரும்ப முயற்சி")
     stop.click()
     assert page.evaluate("calls.at(-1).signal.aborted") and count()==5

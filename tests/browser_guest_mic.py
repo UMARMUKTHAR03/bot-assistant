@@ -42,6 +42,7 @@ STUB = """
   Object.defineProperty(navigator,'mediaDevices',{value:{getUserMedia:async()=>({
     getAudioTracks:()=>[track],getTracks:()=>[track],
   })}});
+  sim.nativeFetch=window.fetch.bind(window);
   window.fetch=(url,o)=>{
     if(!['/v1/mic','/v1/mic-draft'].includes(url))throw Error('unexpected request');
     const samples=new Int16Array(o.body.slice().buffer);
@@ -141,6 +142,72 @@ def exercise(page):
     assert ev("sim.stops===6 && sim.calls.every(c=>c.options.credentials==='omit' && c.options.redirect==='error')")
 
 
+def continuous_preview(page):
+    # Exercise short utterances, a second consent epoch, a slow response and separate final.
+    mic, wave, stop, field, status=(page.locator("#"+name) for name in (
+        "dictate","public-mic-wave","public-mic-stop","prompt","public-mic-status"))
+    ev=page.evaluate
+    ev("sim.calls.length=0")
+    field.fill("Typed:")
+    mic.click()
+    ev("sim.audio(16000*3,-.75);sim.deliver()")  # Before Wave: full final only.
+    assert ev("sim.calls.length")==0
+    wave.click()
+    ev("sim.ack();sim.audio(16000*3,.25);sim.audio(12000*3,0);sim.deliver()")
+    assert ev("sim.calls.length")==1, "One short spoken phrase and a pause must produce a draft."
+    assert ev("sim.calls[0].samples.every(x=>x===0||x===8192)")
+    ev("sim.audio(16000*3,.375);sim.audio(20000*3,0);sim.deliver()")
+    assert ev("sim.calls.length")==1, "Only one draft may be in flight."
+    ev("sim.reply(0,'How are you?')")
+    expect(field).to_have_value("Typed: How are you?")
+    page.wait_for_function("sim.calls.length===2")
+    assert ev("sim.calls[1].samples.every(x=>x===0||x===12288)")
+    ev("sim.reply(1,'I am fine.')")
+    expect(field).to_have_value("Typed: How are you? I am fine.")
+    wave.click()
+    ev("sim.audio(16000*3,-.5);sim.deliver()")  # Explicit OFF.
+    wave.click()
+    ev("sim.ack();sim.audio(46080*3,.5);sim.deliver()")
+    assert ev("sim.calls.length")==3, "OFF→ON must restore first-clip latency, not wait six seconds."
+    assert ev("sim.calls[2].samples.every(x=>x===16384)")
+    ev("sim.reply(2,'Next level.')")
+    expect(field).to_have_value("Typed: How are you? I am fine. Next level.")
+    ev("sim.audio(14000*3,.625);sim.audio(20000*3,0);sim.deliver()")
+    assert ev("sim.calls.length")==4
+    ev("sim.calls[3].resolve(new Response(null,{status:429}))")
+    expect(status).to_contain_text("limit reached")
+    expect(wave).to_be_disabled()
+    expect(wave).to_have_attribute("aria-pressed","false")
+    ev("sim.audio(120000*3,.25);sim.deliver()")
+    assert ev("sim.calls.length")==4
+    stop.click()
+    ev("sim.flush()")
+    assert ev("sim.calls.length===5 && sim.calls[4].url==='/v1/mic' && sim.calls[4].samples.includes(-24576) && sim.calls[4].samples.includes(-16384)")
+    ev("sim.reply(4,'Hello. How are you? I am fine. Next level. I am the best.')")
+    expect(field).to_have_value("Typed: Hello. How are you? I am fine. Next level. I am the best.")
+    assert ev("sim.calls.length")==5
+
+
+def transport_preview(page, observed):
+    # Real Chromium fetch with a simulated first-party network response. This page carries
+    # a synthetic query: neither the page route nor its query may be referred to by a POST.
+    page.evaluate("void (window.fetch=sim.nativeFetch)")
+    page.locator("#dictate").click()
+    page.locator("#public-mic-wave").click()
+    page.evaluate("sim.ack();sim.audio(100000*3,0);sim.deliver()")
+    assert not observed  # No draft request or quota consumption for digital silence alone.
+    with page.expect_response(lambda r:r.url.endswith("/v1/mic-draft")):
+        page.evaluate("sim.audio(50000*3,.375);sim.deliver()")
+    expect(page.locator("#prompt")).to_have_value("Typed: Hello. How are you? I am fine. Next level. I am the best. Transport draft")
+    with page.expect_response(lambda r:r.url.endswith("/v1/mic")):
+        page.locator("#public-mic-stop").click()
+        page.evaluate("sim.flush()")
+    # Controller accepted both exact-origin requests; no credential or path-bearing referrer.
+    assert observed==[(path,"https://oxygen.test","https://oxygen.test/",None)
+                      for path in ("/v1/mic-draft","/v1/mic")], observed
+    expect(page.locator("#prompt")).to_have_value("Typed: Hello. How are you? I am fine. Next level. I am the best. Transport final")
+
+
 def run():
     with TemporaryDirectory() as tmp, sync_playwright() as pw:
         work=Path(tmp)
@@ -155,10 +222,16 @@ def run():
             ctx=browser.new_context(viewport={"width":width,"height":height},has_touch=touch,
                                     is_mobile=touch,reduced_motion="reduce",service_workers="block")
             denied=[]
+            observed=[]
             def route(r):
                 u=urlsplit(r.request.url)
                 f=(dist/u.path.lstrip("/")).resolve()
-                if u.netloc=="oxygen.test" and f.is_relative_to(dist) and f.is_file():
+                if u.netloc=="oxygen.test" and u.path in ("/v1/mic","/v1/mic-draft") and r.request.method=="POST":
+                    h=r.request.all_headers()
+                    observed.append((u.path,h.get("origin"),h.get("referer"),h.get("cookie")))
+                    r.fulfill(status=200 if h.get("origin")=="https://oxygen.test" else 403,
+                              json={"text":"Transport final" if u.path=="/v1/mic" else "Transport draft"})
+                elif u.netloc=="oxygen.test" and f.is_relative_to(dist) and f.is_file():
                     r.fulfill(path=str(f),content_type=mimetypes.guess_type(f)[0] or "application/octet-stream")
                 else:
                     denied.append(r.request.url)
@@ -169,12 +242,14 @@ def run():
             errors=[]
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.clock.install()
-            page.goto("https://oxygen.test/index.html")
+            page.goto("https://oxygen.test/index.html?fixture-query=not-for-referrer")
             exercise(page)
+            continuous_preview(page)
+            transport_preview(page,observed)
             assert not errors,errors
             assert not denied,denied
             ctx.close()
-            print(f"PASS {width}x{height}: mic boundary, short taps, draft limits, edit/cancel, duration cap")
+            print(f"PASS {width}x{height}: consent boundary, short phrases, continuous preview/refill, OFF→ON, edits/cancel, quotas, full final, native same-origin draft/final transport")
         browser.close()
 
 

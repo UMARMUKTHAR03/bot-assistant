@@ -20,7 +20,7 @@ window.calls = [];
 window.fetch = (url, options) => {
  if (new URL(url, location).pathname !== '/v1/images') return nativeFetch(url, options);
  const call = {url, body:JSON.parse(options.body), signal:options.signal,
-               method:options.method, credentials:options.credentials, redirect:options.redirect};
+               method:options.method, credentials:options.credentials, redirect:options.redirect, mode:options.mode, referrer:options.referrer, policy:options.referrerPolicy};
  calls.push(call);
  return new Promise((resolve,reject) => {
    call.fail = () => reject(new TypeError('sensitive diagnostic'));
@@ -50,7 +50,7 @@ def exercise(page):
     generate.click()
     assert count()==1
     assert page.evaluate("calls[0].body")=={"prompt":"Test flower","aspectRatio":"auto"}
-    assert page.evaluate("calls.every(c=>c.url==='/v1/images' && c.method==='POST' && c.credentials==='omit' && c.redirect==='error')")
+    assert page.evaluate("calls.every(c=>c.url==='/v1/images' && c.method==='POST' && c.credentials==='omit' && c.redirect==='error' && c.policy==='same-origin' && c.referrer==='/' && c.mode==='same-origin')")
     stop.click()
     assert page.evaluate("calls[0].signal.aborted")
     retry.click()
@@ -66,8 +66,14 @@ def exercise(page):
     expect(status).to_contain_text("unavailable")
     retry.click(); answer(200,{"mimeType":"text/plain","dataBase64":png})
     expect(status).to_contain_text("unavailable")
-    retry.click(); answer(429,{},extra={"Retry-After":"2"})
-    expect(status).to_contain_text("quota")
+    retry.click(); answer(429,{},extra={"X-Oxygen-Reason":"provider_limited"})
+    expect(status).to_contain_text("provider is limiting requests")
+    assert "seconds" not in status.inner_text()  # Reset unknown; do not invent one.
+    retry.click(); answer(504,{},extra={"X-Oxygen-Reason":"provider_timeout"})
+    expect(status).to_contain_text("timed out")
+    retry.click(); answer(429,{},extra={"Retry-After":"2","X-Oxygen-Reason":"local_quota"})
+    expect(status).to_contain_text("Oxygen guest quota")
+    expect(status).to_contain_text("2 seconds")
     n=count(); retry.click(); assert count()==n
     page.clock.fast_forward(2200); assert count()==n
     retry.click(); expect(stop).to_be_visible()

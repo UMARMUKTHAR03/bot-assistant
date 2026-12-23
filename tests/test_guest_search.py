@@ -4,6 +4,7 @@ import json
 import sys
 import threading
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 
@@ -12,7 +13,7 @@ import httpx
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"public-text-backend"))
 from guest_api import GuestAPI
 from guest_features import GuestFeatureError
-from guest_search import TavilySearch,configured_search,search_results,MAX_JSON
+from guest_search import TavilySearch,configured_search,search_results,news_window,MAX_JSON
 
 
 def adapter(handler):
@@ -42,6 +43,41 @@ class GuestSearchTests(unittest.TestCase):
             "include_answer":False,"include_raw_content":False,"include_images":False,"max_results":5})
         self.assertNotIn("Cookie",req.headers)
 
+    def test_explicit_news_one_credit_and_no_fallback(self):
+        for q, expected in (("OpenAI latest news","week"),("SpaceX latest news","week"),
+                            ("Today's headlines in the UAE","day"),("SpaceX news today","day"),
+                            ("இன்றைய செய்திகள்","day"),("சமீபத்திய செய்திகள்","week")):
+            calls=[]
+            def reply(req):
+                calls.append(json.loads(req.content))
+                return httpx.Response(200, json={"results":[]})
+            self.assertEqual(adapter(reply).search({"query":q}), {"sources":[],"newsWindow":expected})
+            self.assertEqual(calls,[{"query":q, "search_depth":"basic", "auto_parameters":False,
+                "max_results":5, "include_answer":False, "include_raw_content":False, "include_images":False,
+                "topic":"news","time_range":expected,"filter_by_published_date":True}])
+        for q in ("latest Python version", "today's weather", "compare solar and wind in the UAE",
+                  "meaning of breaking news", 'find "latest news"', "latest news before 2021",
+                  "latest news last month", "latest news during the past 90 days",
+                  "latest news three months ago", "latest news before 1860"):
+            self.assertIsNone(news_window(q), q)
+
+    def test_dates_require_provider_evidence_and_real_calendar_dates(self):
+        now = datetime(2026, 12, 23, 12, tzinfo=timezone.utc)
+        def rows(stamps):
+            return {"results":[{"url":"https://example.org/"+str(i), "title":"Source",
+                    "content":"Text mentions 2030-01-01", "published_date":stamp} for i,stamp in enumerate(stamps)]}
+        r=search_results(rows(["Tue, 22 Dec 2026 13:12:11 GMT","2026-12-22","2026-02-30",
+                               None,"2026-12-24"]),now=now)["sources"]
+        self.assertEqual([x.get("sourceDate") for x in r],["2026-12-22","2026-12-22",None,None,None])
+        r=search_results(rows(["2026-12-16T12:00:00Z","2026-12-16T11:59:59Z",
+                               "2026-12-16", "2026-12-23T14:00:00+03:00", "2026-12-23T13:00:00Z"]),
+                         window="week",now=now)
+        self.assertEqual([x["url"] for x in r["sources"]],["https://example.org/0","https://example.org/3"])
+        r=search_results(rows(["2026-12-21",None,{"bogus":1}]),window="day",now=now)
+        self.assertEqual(r,{"sources":[],"newsWindow":"day"})
+        self.assertEqual(search_results(rows(["2026-12-23"]),window="day",now=now)
+                         ["sources"][0]["sourceDate"],"2026-12-23")
+
     def test_bound_queries(self):
         a=adapter(lambda _:self.fail("should not send"))
         for data in ([],{},{"query":" "},{"query":"word","history":[]},{"query":"x"*301},{"query":"a\x00b"}):
@@ -58,7 +94,8 @@ class GuestSearchTests(unittest.TestCase):
 
     def test_http_failure_bounds(self):
         for res,status in ((httpx.Response(302,headers={"Location":"https://example.org"}),503),
-                           (httpx.Response(429,text="sensitive"),429),(httpx.Response(432),429),
+                           (httpx.Response(429,text="sensitive"),429),(httpx.Response(432),429),(httpx.Response(433),429),(httpx.Response(434),503),
+                           (httpx.Response(408),504),(httpx.Response(504),504),
                            (httpx.Response(200,json={"unexpected":[]}),502),
                            (httpx.Response(200,content=b"x"*(MAX_JSON+1),headers={"Content-Type":"application/json"}),502)):
             with self.assertRaises(GuestFeatureError) as e:adapter(lambda _,r=res:r).search({"query":"fixture"})

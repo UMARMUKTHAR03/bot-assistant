@@ -7,6 +7,24 @@
   const ALLOWED_FILE_EXT = /\.(txt|md|csv|json|pdf)$/i;
   const ALLOWED_IMAGE_MIME = new Set(["image/png", "image/jpeg", "image/webp"]);
   const adapters = () => window.OXYGEN_GUEST_ADAPTERS || {};
+  // Exact-Origin is required by Oxygen. For a same-origin POST, a no-referrer
+  // policy can instead serialize Origin as "null". Send at most the site root,
+  // never the page path, query, hash, cookies or a cross-origin redirect.
+  const guestPostOrigin = Object.freeze({mode:"same-origin",referrerPolicy:"same-origin",referrer:"/"});
+  const featureFailure = res => Object.assign(new Error(), {status:res.status,
+    reason:res.headers.get("X-Oxygen-Reason"), seconds:publicRetrySeconds(res)});
+  function failureText(name, err) {
+    // Only display local copy; never display text from an upstream response.
+    const again = err.seconds ? " Try again in " + err.seconds + " seconds or later." : " Try again later.";
+    if (err.reason === "local_quota") return "Oxygen guest quota reached for " + name + "." + again;
+    if (err.reason === "local_busy") return "Oxygen is handling another request." + again;
+    if (err.reason === "provider_limited") return "The " + name + " provider is limiting requests." + again;
+    if (err.reason === "provider_quota") return "The " + name + " provider's quota was reached." + again;
+    if (err.reason === "provider_busy") return "The " + name + " provider is busy." + again;
+    if (err.status === 429) return name + " quota or capacity limit reached." + again;
+    if (err.status === 504) return name + " timed out. You can retry.";
+    return name + " unavailable. You can retry later.";
+  }
   const filesEndpoint = () => document.body.dataset.guestFiles === "bounded";
 
   function safeHttpsUrl(raw) {
@@ -20,7 +38,7 @@
     }
   }
 
-  function renderSourceList(container, sources, isFixture) {
+  function renderSourceList(container, sources, isFixture, newsWindow=null) {
     container.replaceChildren();
     if (isFixture) {
       const tag = document.createElement("p");
@@ -31,25 +49,45 @@
     if (!sources.length) {
       const empty = document.createElement("p");
       empty.className = "panel-note";
-      empty.textContent = "No matching sources returned.";
+      empty.textContent = newsWindow
+        ? "No matching sources with a date in the requested window. No broader search was run."
+        : "No matching sources returned.";
       container.append(empty);
       return;
     }
     const ul = document.createElement("ul");
+    ul.className = "guest-search-results";
     for (const s of sources.slice(0, 8)) {
       const href = safeHttpsUrl(s?.url);
-      const title = typeof s?.title === "string" ? s.title.trim().slice(0, 200) : "";
+      const title = typeof s?.title === "string" ? Array.from(s.title.trim()).slice(0, 200).join("") : "";
       if (!href || !title) continue;
       const li = document.createElement("li");
+      li.className = "guest-search-card";
+      const header = document.createElement("div");
+      header.className = "guest-search-head";
       const a = document.createElement("a");
+      a.className = "guest-search-title";
       a.href = href;
       a.target = "_blank";
       a.rel = "noopener noreferrer";
       a.textContent = title;
-      li.append(a);
+      const domain = document.createElement("span");
+      domain.className = "guest-search-domain";
+      domain.textContent = new URL(href).hostname.replace(/^www\./i, "");
+      header.append(a, domain);
+      li.append(header);
+      const stamp = typeof s.sourceDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s.sourceDate)
+        ? Date.parse(s.sourceDate + "T00:00:00Z") : NaN;
+      if (Number.isFinite(stamp) && new Date(stamp).toISOString().slice(0,10) === s.sourceDate) {
+        const d = document.createElement("time");
+        d.dateTime = s.sourceDate;
+        d.textContent = s.sourceDate;
+        li.append(document.createTextNode(" · Source date (Tavily estimate): "), d);
+      }
       if (typeof s.snippet === "string" && s.snippet.trim()) {
         const p = document.createElement("span");
-        p.textContent = " — " + s.snippet.trim().slice(0, 500);
+        p.className = "guest-search-snippet";
+        p.textContent = Array.from(s.snippet.trim()).slice(0, 500).join("");
         li.append(p);
       }
       ul.append(li);
@@ -72,19 +110,30 @@
 
     const chip = document.createElement("div");
     chip.id = "guest-file-chip";
-    chip.className = "attachment";
+    chip.className = "guest-file-card";
     chip.hidden = true;
+    const headRow = document.createElement("div");
+    headRow.className = "guest-file-head";
+    const fileGlyph = document.createElement("i");
+    fileGlyph.className = "guest-file-icon";
+    fileGlyph.setAttribute("aria-hidden", "true");
+    if (typeof icon === "function") fileGlyph.innerHTML = icon("clip");
     const nameEl = document.createElement("span");
     nameEl.id = "guest-file-name";
     const statusEl = document.createElement("span");
     statusEl.id = "guest-file-status";
-    statusEl.className = "panel-note";
+    statusEl.className = "guest-file-status";
     const rmBtn = document.createElement("button");
     rmBtn.type = "button";
     rmBtn.id = "guest-file-remove";
     rmBtn.className = "icon-button";
     rmBtn.setAttribute("aria-label", "Remove file");
-    rmBtn.textContent = "×";
+    rmBtn.title = "Remove file";
+    if (typeof icon === "function") rmBtn.innerHTML = icon("close");
+    else rmBtn.textContent = "×";
+    headRow.append(fileGlyph, nameEl, rmBtn);
+    const actionsRow = document.createElement("div");
+    actionsRow.className = "guest-file-actions";
     const cancelBtn = document.createElement("button");
     cancelBtn.type = "button";
     cancelBtn.id = "guest-file-cancel";
@@ -100,18 +149,19 @@
     const submitBtn = document.createElement("button");
     submitBtn.type = "button";
     submitBtn.id = "guest-file-submit";
-    submitBtn.className = "pill";
+    submitBtn.className = "pill primary";
     submitBtn.textContent = "Upload and parse";
     submitBtn.hidden = true;
+    actionsRow.append(submitBtn, cancelBtn, retryBtn);
     const extracted = document.createElement("details");
     extracted.id = "guest-file-extracted";
     extracted.hidden = true;
     const summary = document.createElement("summary");
     summary.textContent = "Extracted text";
     const preview = document.createElement("pre");
-    preview.style.cssText = "white-space:pre-wrap;overflow:auto;max-height:12rem;max-width:min(100%,28rem);overflow-wrap:anywhere;";
+    preview.className = "guest-file-extracted-preview";
     extracted.append(summary, preview);
-    chip.append(nameEl, statusEl, submitBtn, cancelBtn, retryBtn, rmBtn, extracted);
+    chip.append(headRow, statusEl, actionsRow, extracted);
     composer.insertBefore(chip, document.getElementById("prompt"));
     guestFileChip = chip;
 
@@ -182,6 +232,7 @@
           const body = await file.arrayBuffer();
           if (fileCtrl !== ctrl) return;
           const res = await fetch("/v1/files", {
+            ...guestPostOrigin,
             method: "POST",
             credentials: "omit",
             redirect: "error",
@@ -194,13 +245,16 @@
           });
           if (fileCtrl !== ctrl) return;
           const data = await res.json().catch(() => ({}));
+          // Decoding can finish after cancel, removal, or another file selection.
+          if (fileCtrl !== ctrl) return;
           if (!res.ok) {
             statusEl.textContent = data?.error || (res.status === 503 ? "File processing is not enabled." : "Could not parse file.");
             retryBtn.hidden = ![429, 502, 504].includes(res.status);
           } else {
             const extra = data.pagesTotal ? ` · ${data.pagesRead}/${data.pagesTotal} pages` : data.rowsRead ? ` · ${data.rowsRead} rows` : "";
             if (!Number.isSafeInteger(data.charCount) || data.charCount < 0 || data.charCount > 12000) throw new Error("Invalid parser response.");
-            if (typeof data.text !== "string" || data.text.length > 12000 || data.text.length !== data.charCount && Array.from(data.text).length !== data.charCount) throw new Error("Invalid extracted text.");
+            // Python reports Unicode code points, not UTF-16 code units.
+            if (typeof data.text !== "string" || data.text.length > 2 * data.charCount || Array.from(data.text).length !== data.charCount) throw new Error("Invalid extracted text.");
             preview.textContent = data.text; extracted.hidden = false;
             statusEl.textContent = `Parsed ${data.charCount} chars${extra}${data.truncated ? " (truncated)" : ""}`;
           }
@@ -226,17 +280,36 @@
     submitBtn.onclick = retryBtn.onclick = () => { if (guestFile) void processGuestFile(guestFile); };
 
     const filesMenuBtn = toolsMenu.querySelector('button[data-dialog="files"]');
+    const loginHeading = toolsMenu.querySelector(".guest-tools-label");
     if (filesMenuBtn) {
       const localBtn = document.createElement("button");
       localBtn.type = "button";
       localBtn.id = "guest-file-pick";
       localBtn.className = "nav-item";
-      localBtn.textContent = filesEndpoint() ? "Upload and parse file (2 MB max)" : "Preview local file (2 MB max)";
+      const pickIcon = document.createElement("i");
+      if (typeof icon === "function") pickIcon.innerHTML = icon("clip");
+      const pickText = document.createElement("span");
+      const rawLabel = filesEndpoint() ? "Parse file (2 MB max)" : "Preview file (2 MB max)";
+      pickText.dataset.oxygenText = rawLabel;
+      pickText.textContent = typeof uiText === "function" ? uiText(rawLabel) : rawLabel;
+      localBtn.append(pickIcon, pickText);
       localBtn.onclick = () => {
         if (typeof setMenu === "function") setMenu(false, true);
         input.click();
       };
-      filesMenuBtn.before(localBtn);
+      if (loginHeading) loginHeading.before(localBtn);
+      else filesMenuBtn.before(localBtn);
+    }
+    const privacyMenuLink = document.getElementById("public-data-use");
+    if (privacyMenuLink && toolsMenu.contains(privacyMenuLink)) {
+      const privIcon = document.createElement("i");
+      if (typeof icon === "function") privIcon.innerHTML = icon("help");
+      const privLabel = privacyMenuLink.textContent.trim();
+      const privText = document.createElement("span");
+      privText.dataset.oxygenText = privLabel;
+      privText.textContent = typeof uiText === "function" ? uiText(privLabel) : privLabel;
+      privacyMenuLink.replaceChildren(privIcon, privText);
+      toolsMenu.append(privacyMenuLink);
     }
 
     input.onchange = async () => {
@@ -255,7 +328,7 @@
       preview.textContent = ""; extracted.hidden = true; extracted.open = false;
       if (filesEndpoint() && typeof adapters().files !== "function") {
         submitBtn.hidden = false;
-        statusEl.textContent = "Ready to upload to Oxygen for parsing. Do not upload confidential files.";
+        statusEl.textContent = "Ready to upload for parsing (not sent yet). Do not upload confidential files.";
         return;
       }
       await processGuestFile(file);
@@ -282,16 +355,15 @@
   window.addEventListener("pagehide", resetImageView);
   async function fetchImage(req, {signal}) {
     const res = await fetch("/v1/images", {method:"POST", credentials:"omit", redirect:"error",
-      mode:"same-origin", cache:"no-store", referrerPolicy:"no-referrer",
+      ...guestPostOrigin, cache:"no-store",
       headers:{"Content-Type":"application/json"}, body:JSON.stringify(req), signal});
     if (signal.aborted) throw new DOMException("Stopped", "AbortError");
     if (!res.ok) {
-      if (res.status === 429) {
-        const header = res.headers.get("Retry-After") || "";
-        const seconds = /^\d{1,5}$/.test(header) && +header > 0 && +header <= 86400 ? +header : 60;
-        imagesLimitedUntil = performance.now() + seconds * 1000;
+      const err = featureFailure(res);
+      if (err.seconds && (err.status === 429 || err.reason === "provider_busy")) {
+        imagesLimitedUntil = performance.now() + err.seconds * 1000;
       }
-      throw Object.assign(new Error(), {status:res.status});
+      throw err;
     }
     // The Oxygen handler always sends a bounded, uncompressed JSON body. Also
     // cap the decoded stream, independent of proxy Content-Length/encoding.
@@ -364,7 +436,7 @@
       if (ctrl || !form.isConnected || form.closest("[hidden]")) return;
       if (performance.now() < imagesLimitedUntil) {
         box.hidden = false;
-        st.textContent = "Image quota reached. Try again in " + Math.ceil((imagesLimitedUntil-performance.now())/1000) + " seconds.";
+        st.textContent = "Wait before the next image request. Try again in " + Math.ceil((imagesLimitedUntil-performance.now())/1000) + " seconds.";
         return;
       }
       lastReq = req;
@@ -401,9 +473,7 @@
         st.textContent = res.isFixture ? "Local test fixture image (not live generation)." : "Image ready.";
       } catch (err) {
         if (ctrl !== current) return;
-        st.textContent = err?.status === 429 ? "Image quota reached. Try again later."
-          : err?.status === 504 ? "Image request timed out. You can retry."
-          : "Image generation unavailable. You can retry later.";
+        st.textContent = failureText("Image generation", err);
         retryBtn.hidden = false;
       } finally {
         clearTimeout(timer);
@@ -454,12 +524,11 @@
     if (retrySearch.disabled) cooldownTimer = setTimeout(syncRetry, waitSearch()*1000);
   }
   async function fetchSearch(query, signal) {
-    const res=await fetch("/v1/search",{method:"POST",mode:"same-origin",redirect:"error",credentials:"omit",
-      cache:"no-store",referrerPolicy:"no-referrer",headers:{"Content-Type":"application/json"},
+    const res=await fetch("/v1/search",{...guestPostOrigin,method:"POST",redirect:"error",credentials:"omit",
+      cache:"no-store",headers:{"Content-Type":"application/json"},
       body:JSON.stringify({query}),signal});
     if(signal.aborted) throw new DOMException("Stopped","AbortError");
-    if(!res.ok) throw Object.assign(new Error(),{status:res.status,
-      seconds:publicRetrySeconds(res) ?? 60});
+    if(!res.ok) throw featureFailure(res);
     if (!res.body || res.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase()!=="application/json") throw Error();
     const reader=res.body.getReader(), decoder=new TextDecoder();
     let size=0, text="";
@@ -531,16 +600,19 @@
       const rows=res.sources.filter(row=>row&&typeof row.title==="string"&&row.title.trim()&&safeHttpsUrl(row.url));
       if(res.sources.length&&!rows.length)throw Error();
       endSearch(t,"",false);
-      renderSourceList(body,rows,Boolean(res.isFixture));
+      const windowLabel = res.newsWindow === "day" ? "past 24 hours" : res.newsWindow === "week" ? "past 7 days" : null;
+      renderSourceList(body,rows,Boolean(res.isFixture),windowLabel);
       if(rows.length) {
         const note=document.createElement("p");
-        note.textContent="Search result excerpts, not independently verified. Open a source to check it.";
+        note.className="guest-search-disclaimer";
+        note.textContent=(windowLabel ? "News search: " + windowLabel + ". " : "")
+          + "Search result excerpts, not independently verified. Open a source to check it.";
         body.prepend(note);say("Search results ready.");
       } else say("No matching sources.");
     }catch(err){
       if(request!==t)return;
-      if(err.status===429)searchUntil=performance.now()+1000*(Number.isInteger(err.seconds)&&err.seconds>0&&err.seconds<=86400?err.seconds:60);
-      endSearch(t,err.status===429?"Search quota reached. Try again later.":err.status===504?"Search timed out. You can retry.":"Search unavailable. You can retry later.",true);
+      if(err.seconds && (err.status===429 || err.reason==="provider_busy"))searchUntil=performance.now()+1000*err.seconds;
+      endSearch(t,failureText("Search",err),true);
     }
   };
 
@@ -557,8 +629,9 @@
     const question=el("textarea","guest-brief-query"), label=el("label",null,"Research question");
     label.htmlFor=question.id; question.required=true;question.maxLength=300;question.rows=3;
     const choice=el("input","guest-brief-opt-in");choice.type="checkbox";choice.autocomplete="off";
-    const opt=el("label");opt.append(choice,document.createTextNode(" Also send this question and up to five numbered excerpts to Groq for an unverified interpretation, for this run only."));opt.hidden=!summaryOn;
+    const opt=el("label");opt.className="guest-brief-consent";opt.append(choice,document.createTextNode(" Also send this question and up to five numbered excerpts to Groq for an unverified interpretation, for this run only."));opt.hidden=!summaryOn;
     const info=el("p",null,"Run sends only this question and possibly a primary-source variation to Tavily. No chat history or files are included. Stop only stops waiting; an authorized run can still finish and use quota.");
+    info.className="guest-brief-info";
     const actions=el("div");actions.className="research-popover-actions";
     const run=el("button","guest-research-run","Run brief"), stop=el("button","guest-research-cancel","Stop waiting"), close=el("button","guest-brief-close","Close");
     run.type="submit";stop.type=close.type="button";stop.hidden=true;
@@ -580,41 +653,54 @@
     form.onsubmit=async e=>{
       e.preventDefault();if(active||!dlg.open)return;
       const q=question.value.trim();if(!q||Array.from(q).length>300)return;
-      if(waitSearch()){status.textContent="Search quota reached. Try again in "+waitSearch()+" seconds.";return;}
+      if(waitSearch()){status.textContent="Wait before the next search. Try again in "+waitSearch()+" seconds.";return;}
       const consent=summaryOn && choice.checked;choice.checked=false;
       const ctrl=active=new AbortController();
       run.disabled=question.disabled=choice.disabled=true;stop.hidden=false;stop.focus();
       out.replaceChildren();status.textContent="Collecting source excerpts…";
       timer=setTimeout(()=>{if(active===ctrl){ctrl.abort();finish();status.textContent="Research timed out. You can run it again.";run.textContent="Run again";}},85000);
       try{
-        const res=await fetch("/v1/research",{method:"POST",mode:"same-origin",redirect:"error",credentials:"omit",
-          referrerPolicy:"no-referrer",cache:"no-store",headers:{"Content-Type":"application/json"},
+        const res=await fetch("/v1/research",{...guestPostOrigin,method:"POST",redirect:"error",credentials:"omit",
+          cache:"no-store",headers:{"Content-Type":"application/json"},
           body:JSON.stringify({query:q,synthesize:consent}),signal:ctrl.signal});
         if(active!==ctrl||!dlg.open)return;
-        if(res.status===429){searchUntil=performance.now()+1000*(publicRetrySeconds(res)??60);throw Error("quota");}
-        if(!res.ok||!res.body||res.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase()!=="application/json")throw Error();
+        if(!res.ok){
+          const err=featureFailure(res);
+          if(err.seconds && (err.status===429 || err.reason==="provider_busy"))searchUntil=performance.now()+1000*err.seconds;
+          throw err;
+        }
+        if(!res.body||res.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase()!=="application/json")throw Error();
         const reader=res.body.getReader(), decoder=new TextDecoder();let text="",size=0;
         for(;;){const {value,done}=await reader.read();if(done)break;
           if((size+=value.byteLength)>65536){await reader.cancel();throw Error();}text+=decoder.decode(value,{stream:true});}
         if(active!==ctrl||!dlg.open)return;
         const data=JSON.parse(text+decoder.decode());
         if(!Array.isArray(data.sources)||data.sources.length>5||![1,2].includes(data.passes)||
-           !data.sources.every((s,i)=>s?.id===i+1 && safeHttpsUrl(s.url) && typeof s.title==="string" && s.title.length<=200 &&
-                 typeof s.snippet==="string" && s.snippet.length<=500))throw Error();
+           !data.sources.every((s,i)=>s?.id===i+1 && safeHttpsUrl(s.url) && typeof s.title==="string" && Array.from(s.title).length<=200 &&
+                 typeof s.snippet==="string" && Array.from(s.snippet).length<=500))throw Error();
         const list=el("ol");
-        for(const s of data.sources){const li=el("li"), a=el("a",null,s.title);a.href=s.url;a.target="_blank";a.rel="noopener noreferrer";
-          li.append(a,document.createTextNode(": "+s.snippet));list.append(li);}
+        list.className="guest-brief-source-list";
+        for(const s of data.sources){
+          const li=el("li");li.className="guest-brief-source-card";
+          const a=el("a",null,s.title);a.href=s.url;a.target="_blank";a.rel="noopener noreferrer";
+          const domain=el("span",null,new URL(s.url).hostname.replace(/^www\./i,""));domain.className="guest-search-domain";
+          const snippet=el("span",null,s.snippet);snippet.className="guest-search-snippet";
+          const head=el("div");head.className="guest-search-head";head.append(a,domain);
+          li.append(head,snippet);list.append(li);
+        }
         out.append(list);
         let message=data.sources.length?"Source excerpts only; full pages have not been verified.":"No matching source excerpts.";
         if(data.partial)message+=" Partial brief: the second search was limited or unavailable.";
         if(consent && data.interpretation==="unverified" && Array.isArray(data.findings) && data.findings.length>=1 && data.findings.length<=3 &&
            data.findings.every(f=>Number.isInteger(f?.id) && typeof f.quote==="string" && f.quote.trim().length>=3 &&
-              data.sources[f.id-1]?.snippet.includes(f.quote) && typeof f.interpretation==="string" && f.interpretation.length<=500)){
-          out.append(el("h3",null,"Unverified model interpretations"));
-          for(const f of data.findings)out.append(el("p",null,"["+f.id+"] "+f.interpretation+" · “"+f.quote+"”"));
+              data.sources[f.id-1]?.snippet.includes(f.quote) && typeof f.interpretation==="string" && Array.from(f.interpretation).length<=500)){
+          const wrap=el("div");wrap.className="guest-brief-findings";
+          wrap.append(el("h3",null,"Unverified model interpretations"));
+          for(const f of data.findings)wrap.append(el("p",null,"["+f.id+"] "+f.interpretation+" · “"+f.quote+"”"));
+          out.append(wrap);
         }else if(consent)message+=" No validated interpretation available.";
         status.textContent=message;run.textContent="Run again";
-      }catch(err){if(active===ctrl){status.textContent=err.message==="quota"?"Search quota reached. Try later.":"Research unavailable. You can run it again.";run.textContent="Run again";}}
+      }catch(err){if(active===ctrl){status.textContent=failureText("Research",err);run.textContent="Run again";}}
       finally{if(active===ctrl){finish();run.focus();}}
     };
   } else

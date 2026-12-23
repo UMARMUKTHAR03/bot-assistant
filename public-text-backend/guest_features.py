@@ -20,9 +20,15 @@ SAFE_FILENAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.\- ]{0,119}$")
 
 
 class GuestFeatureError(ValueError):
-    def __init__(self, message: str, status: int = 400):
+    def __init__(self, message: str, status: int = 400, *, reason=None, retry_after=None):
         super().__init__(message)
         self.status = status
+        self.reason = reason
+        # Retry-After may also be a date or a malformed upstream value. Never
+        # guess when capacity will return or reflect arbitrary provider headers.
+        self.retry_after = (int(retry_after) if isinstance(retry_after, str)
+                            and re.fullmatch(r"[0-9]{1,5}", retry_after)
+                            and 0 < int(retry_after) <= 86400 else None)
 
 
 def _validate_https_url(url: str) -> str:

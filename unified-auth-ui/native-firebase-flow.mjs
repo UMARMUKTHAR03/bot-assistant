@@ -1,4 +1,8 @@
 // Optional local pilot. No network or SDK initialization on import.
+// The auth document suppresses referrers. On same-origin auth POSTs, Fetch §3.2
+// can also turn Origin into "null" under that policy. Preserve the strict server
+// Origin check, and expose at most the site root, never an action URL or QR ticket.
+export const authPostReferrer = Object.freeze({referrerPolicy:"same-origin",referrer:"/"});
 const controls = Object.freeze({ "Content-Type":"application/json", "X-Oxygen-Auth":"1" });
 function validOrigin(expected, location) {
   if (typeof expected !== "string" || location?.origin !== expected) return false;
@@ -31,13 +35,29 @@ export function showLoginFailure(status, error, method) {
   // A phone keyboard or the provider buttons can leave the status above the visible area.
   status.scrollIntoView?.({block:"nearest",behavior:"instant"});
 }
-export function nativeFirebaseFlow({ enabled = false, expectedOrigin, auth, sdk, location, request, verificationMail=false, signupEnabled=false, googleEnabled=false, appleEnabled=false, phoneEnabled=false, getRedirectAuth=null, redirectProject="", getTabStorage=()=>window.sessionStorage }) {
+// UI-only clock: delivered mail and cooldown eligibility are not account-status signals.
+export const RESET_WAIT_MS = 60_000;
+export function showResetCooldown(button, until, {now=Date.now, later=setTimeout}={}) {
+  const label=button.textContent;
+  const render=()=>{
+    const ms=Math.max(0, until-now());
+    button.disabled=ms>0;
+    button.textContent=ms>0 ? `Request again in ${Math.ceil(ms/1000)}s` : label;
+    if(ms>0)later(render,Math.min(ms,1000));
+  };
+  render();
+}
+export function nativeFirebaseFlow({ enabled = false, expectedOrigin, auth, sdk, location, request, verificationMail=false, signupEnabled=false, googleEnabled=false, appleEnabled=false, phoneEnabled=false, getRedirectAuth=null, redirectProject="", getTabStorage=()=>window.sessionStorage, emailActionReturnEnabled=false }) {
   if (enabled !== true || !validOrigin(expectedOrigin, location) || !auth || !sdk || typeof request !== "function")
     return null;
+  // This destination comes ONLY from the validated configured origin. Never
+  // accept a caller-supplied return URL, copy query/hash, or mint a session here.
+  const actionOptions=emailActionReturnEnabled===true
+    ? [Object.freeze({url:expectedOrigin+"/auth/firebase/login",handleCodeInApp:false})] : [];
   const submit = async (path, payload) => {
     let res;
     try {
-      res=await request(path,{method:"POST",mode:"same-origin",credentials:"same-origin",redirect:"error",
+      res=await request(path,{method:"POST",mode:"same-origin",credentials:"same-origin",redirect:"error",...authPostReferrer,
         cache:"no-store",headers:controls,body:JSON.stringify(payload)});
     } catch { throw sessionFailure("oxygen/network"); }
     if (signupEnabled===true && path==="/auth/firebase/session" && res.status===422)return "invalid_setup";
@@ -230,7 +250,7 @@ export function nativeFirebaseFlow({ enabled = false, expectedOrigin, auth, sdk,
         await sdk.reload(current.user);
         if(!usable(current))return "sign_in_again";
         if(current.user.emailVerified===true)return "already_verified";
-        try{await sdk.sendEmailVerification(current.user);return "mail_accepted";}
+        try{await sdk.sendEmailVerification(current.user,...actionOptions);return "mail_accepted";}
         catch{return "mail_unknown";}
       }),
       finishOnboarding:(values)=>run(async()=>{
@@ -244,9 +264,9 @@ export function nativeFirebaseFlow({ enabled = false, expectedOrigin, auth, sdk,
         // Firebase's own reset action handler and expiry are deliberately unchanged.
         if(typeof email!=="string"||!email.trim()||email.length>254)return "reset_unavailable";
         if(Date.now()<resetAfter)return "reset_reported";
-        resetAfter=Date.now()+60000;
+        resetAfter=Date.now()+RESET_WAIT_MS;
         await stopWaiting();clearSetup();clearPhone();
-        try{await sdk.sendPasswordResetEmail(auth,email.trim());}catch{/* No account-specific response. */}
+        try{await sdk.sendPasswordResetEmail(auth,email.trim(),...actionOptions);}catch{/* No account-specific response. */}
         return "reset_reported";
       }),
       cancelOnboarding:clearSetup
@@ -281,7 +301,7 @@ export function nativeFirebaseFlow({ enabled = false, expectedOrigin, auth, sdk,
         // A single explicit click; no automatic resend and no persisted token.
         try{
           const response=await request("/auth/firebase/verification-email",{
-            method:"POST",mode:"same-origin",credentials:"same-origin",redirect:"error",
+            method:"POST",mode:"same-origin",credentials:"same-origin",redirect:"error",...authPostReferrer,
             cache:"no-store",headers:controls,body:JSON.stringify({idToken:token})
           });
           if(response.status===429)return "mail_cooldown";

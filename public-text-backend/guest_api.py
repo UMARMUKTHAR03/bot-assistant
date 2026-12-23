@@ -72,7 +72,10 @@ class GuestAPI:
             guest.send(403,{"error":"Request denied."})
             return True
         if not self.workers.acquire(False):
-            guest.limited(30)
+            if main.path in (IMAGES, SEARCH, RESEARCH):
+                self._feature_error(guest, 429, "service", "local_busy", 30)
+            else:
+                guest.limited(30)
             return True
         try:
             guest.request.settimeout(5)
@@ -116,6 +119,17 @@ class GuestAPI:
         return self._handle_json(guest, image_prompt, lambda p:self.images.generate_image({"prompt":p}),
                                  self.state.images_quota, 8192, "image")
 
+    @staticmethod
+    def _feature_error(guest, status, kind, reason, wait=None):
+        # Fixed public categories only; no provider text, payload or credentials.
+        if reason not in {"local_quota", "local_busy", "provider_limited", "provider_quota",
+                           "provider_timeout", "provider_busy", "provider_unavailable"}:
+            reason = "provider_unavailable"
+        extra = [("X-Oxygen-Reason", reason)]
+        if type(wait) is int and 0 < wait <= 86400:
+            extra.append(("Retry-After", str(wait)))
+        guest.send(status, {"error":f"Guest {kind} unavailable.", "reason":reason}, extra=extra)
+
     def _handle_json(self, guest, validate, generate, quota, max_bytes, kind):
         if guest.headers.get_all("Content-Type") != ["application/json"] or guest.headers.get_all("Content-Encoding"):
             return guest.send(415, {"error":"JSON required."})
@@ -141,16 +155,15 @@ class GuestAPI:
         except (ValueError, TypeError, OSError, RecursionError):
             return guest.send(400, {"error":"Invalid request or unsupported options."})
         if not quota.active.acquire(False):
-            return guest.limited(30)
+            return self._feature_error(guest, 429, kind, "local_busy", 30)
         try:
             wait = quota.charge(bucket(guest.client_address[0]))
             if wait:
-                return guest.limited(wait)
+                return self._feature_error(guest, 429, kind, "local_quota", wait)
             guest.send(200, generate(value))
         except GuestFeatureError as exc:
-            if exc.status == 429:
-                return guest.limited(60)
-            guest.send(exc.status, {"error":f"Guest {kind} unavailable."})
+            reason = exc.reason or {429:"provider_limited", 504:"provider_timeout"}.get(exc.status, "provider_unavailable")
+            self._feature_error(guest, exc.status, kind, reason, exc.retry_after)
         finally:
             quota.active.release()
 

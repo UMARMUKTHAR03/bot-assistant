@@ -20,7 +20,7 @@ window.calls = [];
 window.fetch = (url, options) => {
  if (new URL(url, location).pathname !== '/v1/search') return nativeFetch(url, options);
  const call = {url, body:JSON.parse(options.body), signal:options.signal,
-               method:options.method, credentials:options.credentials, redirect:options.redirect};
+               method:options.method, credentials:options.credentials, redirect:options.redirect, mode:options.mode, referrer:options.referrer, policy:options.referrerPolicy};
  calls.push(call);
  return new Promise((resolve,reject) => {
    call.fail = () => reject(new TypeError('sensitive diagnostic'));
@@ -58,15 +58,19 @@ def exercise(page):
     page.evaluate("oxygenPreference='ta';applyOxygenLocale()")
     expect(field).to_have_attribute("placeholder","Tavily மூலம் இணையத்தில் தேடுங்கள்")
     page.evaluate("oxygenPreference='en';applyOxygenLocale()")
-    field.fill("first source")
+    field.fill("SpaceX latest news")
     assert count()==0
     page.evaluate("historyTurns=[{role:'user',content:'PRIVATE context'}]")
     field.press("Enter")
-    assert page.evaluate("calls[0].body")=={"query":"first source"}
+    assert page.evaluate("calls[0].body")=={"query":"SpaceX latest news"}
     headers={"Content-Type":"application/json"}
     row={"title":"<b>Guide</b>","url":"https://example.org/guide","snippet":"a short excerpt"}
-    answer(200,{"sources":[row,dict(row,url="http://unsafe.test")]},headers)
+    row["sourceDate"]="2026-12-22"
+    answer(200,{"newsWindow":"week","sources":[row,dict(row,url="http://unsafe.test")]},headers)
     expect(last).to_contain_text("not independently verified")
+    expect(last).to_contain_text("past 7 days")
+    expect(last).to_contain_text("Tavily estimate")
+    expect(last.locator("time")).to_have_attribute("datetime","2026-12-22")
     link=last.locator("a")
     expect(link).to_have_count(1)
     expect(link).to_have_text("<b>Guide</b>")
@@ -81,14 +85,14 @@ def exercise(page):
     send("not yet");expect(field).to_have_value("not yet");assert count()==3
     page.clock.fast_forward(2100);expect(retry).to_be_enabled();assert count()==3
     retry.click();answer(503,{"error":"sensitive diagnostic"});expect(last).to_contain_text("unavailable")
-    retry.click();answer(200,{"sources":[]},headers);expect(last).to_contain_text("No matching")
+    retry.click();answer(200,{"newsWindow":"day","sources":[]},headers);expect(last).to_contain_text("No broader search")
     send("unfinished");new_chat()
     assert page.evaluate("calls.at(-1).signal.aborted")
     answer(200,{"sources":[row]},headers)
     expect(page.locator(".assistant")).to_have_count(0)
     mode();send("slow");page.clock.fast_forward(25100);expect(last).to_contain_text("timed out")
     assert page.evaluate("calls.at(-1).signal.aborted")
-    assert page.evaluate("calls.every(c=>c.url==='/v1/search'&&c.method==='POST'&&c.credentials==='omit'&&c.redirect==='error')")
+    assert page.evaluate("calls.every(c=>c.url==='/v1/search'&&c.method==='POST'&&c.credentials==='omit'&&c.redirect==='error' && c.policy==='same-origin' && c.referrer==='/' && c.mode==='same-origin')")
     assert "sensitive diagnostic" not in page.locator("body").inner_text()
 
 

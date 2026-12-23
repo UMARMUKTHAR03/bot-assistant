@@ -34,6 +34,16 @@ def confirm_fresh_registry(db_path, project):
         if db.execute("SELECT count(*) FROM oxygen_firebase_native_identity WHERE project!=?",(project,)).fetchone()[0]:
             raise RuntimeError("Foreign-project identity in fresh registry.")
 
+def email_action_return_enabled(env, origin):
+    """Set to the exact configured origin only after reviewing Firebase Authorized Domains."""
+    reviewed = env.get("OXYGEN_EMAIL_ACTION_REVIEWED_ORIGIN", "")
+    if not reviewed:
+        return False
+    if reviewed != origin:
+        raise RuntimeError("Email action return origin does not match the configured Oxygen origin.")
+    return True
+
+
 def configured_entry(root, accounts, env=None):
     env = os.environ if env is None else env
     if env.get("OXYGEN_UNIFIED_ENTRY") != "pilot":
@@ -52,6 +62,7 @@ def configured_entry(root, accounts, env=None):
 
     root = Path(root)
     origin = accounts.origin
+    email_action_return = email_action_return_enabled(env, origin)
     project = env.get("OXYGEN_FIREBASE_PROJECT_ID", "")
     api_key = env.get("OXYGEN_FIREBASE_WEB_API_KEY", "")
     app_id = env.get("OXYGEN_FIREBASE_WEB_APP_ID", "")
@@ -198,7 +209,7 @@ def configured_entry(root, accounts, env=None):
         "/auth/firebase/bridge.mjs": ("text/javascript; charset=utf-8", (dist / "native-firebase.bundle.mjs").read_bytes()),
         "/auth/firebase/flow.mjs": ("text/javascript; charset=utf-8", (login / "native-firebase-flow.mjs").read_bytes()),
         "/auth/firebase/config": ("application/json; charset=utf-8", json.dumps({
-            "enabled":True, "expectedOrigin":origin, "verificationMail":mail is not None, "signupEnabled":signup is not None, "googleEnabled":signup is not None and signup.google_enabled, "appleEnabled":signup is not None and signup.apple_enabled, "phoneEnabled":signup is not None and signup.phone_enabled, "qrEnabled":signup is not None and signup.qr_enabled, "googleRedirectEnabled":redirect_mode=="redirect", "publicConfig":{
+            "enabled":True, "expectedOrigin":origin, "emailActionReturnEnabled":email_action_return, "verificationMail":mail is not None, "signupEnabled":signup is not None, "googleEnabled":signup is not None and signup.google_enabled, "appleEnabled":signup is not None and signup.apple_enabled, "phoneEnabled":signup is not None and signup.phone_enabled, "qrEnabled":signup is not None and signup.qr_enabled, "googleRedirectEnabled":redirect_mode=="redirect", "publicConfig":{
             "projectId":project, "appId":app_id, "apiKey":api_key,
             "authDomain":project+".firebaseapp.com"}
         }).encode()),

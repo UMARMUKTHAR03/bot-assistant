@@ -45,8 +45,10 @@ docker compose start assistant
 
 Keep backups encrypted and off-host. For rollback stop the server, preserve the current data separately, restore the complete timestamped snapshot with its matching key material into an empty data directory and restore ownership to the service user (UID 10001 in the image). Start the matching code revision. Verify integrity, sign-in, history, files, tasks and model availability. Never replace a user's original database with test data.
 
-## Render Free
+## Render free: embedded workspace and unified guest entry
+
+The unified hosted build adds a separate guest UI/API and Firebase handoff. It can be configured for durable Turso/libSQL storage; its guest Groq, Tavily or Cloudflare paths are not served by the embedded workspace model. See the [two runtime paths](../README.md#architecture) before selecting a deployment profile.
 
 Use `Dockerfile.render` with the free plan, auto-deploy disabled and /api/health as the health check. The image downloads a SHA-256 checked llama.cpp CPU server and a quantized SmolLM2-135M-Instruct model. Both run on the same machine with inference restricted to loopback. This option needs no external AI billing key. It has a 2,048-token context and reply limits of 180, 320 or 512 tokens depending on effort. Voice replies use up to 96 tokens. It is less capable than the local Qwen build. The image includes multilingual Whisper Tiny Q5_1 and eSpeak NG for voice. Browser automation, vision and paid APIs are excluded from this constrained service. Use the local setup for those features.
 
-The service URL survives idle periods, but the free instance can sleep. Its SQLite files, accounts, reminders, and workspaces are ephemeral. Export anything important before leaving. Do not use real sensitive data. Use a local installation or a persistent volume with backups for durable storage.
+The service URL survives idle periods, but the free instance can sleep. Without verified external storage, SQLite files, accounts, reminders, and workspaces on the ephemeral service disk can be lost. Export anything important before leaving. Do not use real sensitive data. Use a local installation or a persistent volume with backups for durable storage.

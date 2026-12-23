@@ -54,6 +54,16 @@ class GuestImageTests(unittest.TestCase):
         self.assertEqual(json.loads(req.content), {"prompt":"flower","steps":4})
         self.assertNotIn("Cookie",req.headers)
 
+    def test_documented_result_only_envelope_and_explicit_errors(self):
+        image = {"image":fixture_image()}
+        def respond(payload):
+            return adapter(lambda _:httpx.Response(200,json=payload)).generate_image({"prompt":"test"})
+        self.assertEqual(respond({"result":image})["mimeType"], "image/jpeg")
+        for extra in ({"success":False},{"success":None},{"errors":[{"code":1234}]},
+                      {"success":True,"errors":[{"code":1234}]}):
+            with self.subTest(extra=extra), self.assertRaises(GuestFeatureError):
+                respond({"result":image, **extra})
+
     def test_no_unsupported_inputs_forwarded(self):
         a = adapter(lambda _: self.fail("Unexpected HTTP request"))
         for data in [{}, {"prompt":"   "}, {"prompt":"x"*1001}, {"prompt":"a","aspectRatio":"landscape"},

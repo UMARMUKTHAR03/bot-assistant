@@ -4,11 +4,13 @@ from threading import Thread
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"public-text-backend"))
 from guest_api import GuestAPI
+from groq_adapter import payload as groq_payload
 
 calls=[]
 class Fake:
     def complete(self,rows,*_):
-        calls.append(rows)
+        # Capture the real fixed adapter's wire format without contacting it.
+        calls.append(json.loads(groq_payload(rows))["messages"])
         return {"reply":"Fixture answer"}
 def speech(body, interim):
     calls.append((len(body),interim))
@@ -47,9 +49,19 @@ with ThreadingHTTPServer(("127.0.0.1",0),Main) as main:
         assert request("/v1/text",b"x"*10001,"application/json")[0]==413
         assert request("/v1/text",json.dumps({"message":"a"*501,"context":[]}).encode(),"application/json")[0]==400
         assert not calls
-        for _ in range(3):
-            s,h,b=request("/v1/text",payload,"application/json")
+        fact="My favourite colour is blue."
+        follow_up="What is my favourite colour?"
+        history=[{"role":"user","content":fact},{"role":"assistant","content":"Fixture answer"}]
+        for message,context in ((fact,[]),(follow_up,history),(follow_up,[])):
+            body=json.dumps({"message":message,"context":context}).encode()
+            s,h,b=request("/v1/text",body,"application/json")
             assert s==200 and json.loads(b)["reply"]=="Fixture answer" and "access-control-allow-origin" not in h
+            wire=calls[-1]
+            assert wire[0]["role"]=="system" and wire[1:]==context+[{"role":"user","content":message}]
+        # A new chat from the same connection peer gets neither the old fact nor reply.
+        assert "blue" not in json.dumps(calls[2]) and fact in json.dumps(calls[1])
+        policy=calls[1][0]["content"].lower()
+        assert "from this chat" in policy and "cannot access other chats" in policy
         s,h,_=request("/v1/text",payload,"application/json")
         assert s==429 and int(h["retry-after"])>0
         assert len(calls)==3
@@ -61,5 +73,5 @@ with ThreadingHTTPServer(("127.0.0.1",0),Main) as main:
         assert len(api.state.draft_quota.events)==2
         for path,method in (("/api/chat","POST"),("/v1/text","GET"),("/v1/text?ignored=1","POST"),("/v1/mic/preview/","POST")):
             assert request(path,payload,"application/json",method=method)[0]==418
-        print("PASS exact guest host/origin and paths, duplicate/unsafe HTTP inputs, text quota, shared draft alias quota, isolated Mic, main fallthrough.")
+        print("PASS exact guest host/origin and paths, request-local follow-up to Groq payload, new-chat isolation, duplicate/unsafe HTTP inputs, text quota, shared draft alias quota, isolated Mic, main fallthrough.")
     finally: main.shutdown()

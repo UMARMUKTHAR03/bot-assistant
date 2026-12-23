@@ -3,7 +3,7 @@ import {initializeApp} from "firebase/app";
 import * as sdk from "firebase/auth";
 import {nativeFirebaseFlow} from "./native-firebase-flow.mjs";
 
-export function createOxygenFirebaseBridge({enabled = false, expectedOrigin, publicConfig, verificationMail=false, signupEnabled=false, googleEnabled=false, googleRedirectEnabled=false, appleEnabled=false, phoneEnabled=false} = {}) {
+export function createOxygenFirebaseBridge({enabled = false, expectedOrigin, publicConfig, verificationMail=false, signupEnabled=false, googleEnabled=false, googleRedirectEnabled=false, emailActionReturnEnabled=false, appleEnabled=false, phoneEnabled=false} = {}) {
   if (enabled !== true || typeof expectedOrigin !== "string" || window.location.origin !== expectedOrigin ||
       !expectedOrigin.startsWith("https://")) return null;
   const {projectId, authDomain, apiKey, appId} = publicConfig || {};
@@ -19,6 +19,6 @@ export function createOxygenFirebaseBridge({enabled = false, expectedOrigin, pub
     ? () => redirectAuth ||= sdk.initializeAuth(initializeApp({projectId, apiKey, appId, authDomain:window.location.host},
         "oxygen-google-redirect"), {persistence:sdk.inMemoryPersistence,popupRedirectResolver:sdk.browserPopupRedirectResolver})
     : null;
-  return nativeFirebaseFlow({getRedirectAuth,redirectProject:projectId,enabled,expectedOrigin,auth,sdk,verificationMail,signupEnabled,googleEnabled,appleEnabled,phoneEnabled,location:window.location,
+  return nativeFirebaseFlow({emailActionReturnEnabled,getRedirectAuth,redirectProject:projectId,enabled,expectedOrigin,auth,sdk,verificationMail,signupEnabled,googleEnabled,appleEnabled,phoneEnabled,location:window.location,
     request:window.fetch.bind(window)});
 }

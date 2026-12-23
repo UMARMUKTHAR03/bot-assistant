@@ -33,5 +33,11 @@ Object.assign(oxygenDictionary,{
   "Guest research briefs are off in this build. Signing in does not run research.":"இந்தப் பதிப்பில் விருந்தினர் ஆராய்ச்சி அறிக்கைகள் கிடைக்காது. உள்நுழைவதால் ஆராய்ச்சி தொடங்காது.",
   "Sign in to open your Oxygen workspace.":"உங்கள் Oxygen பணியிடத்தைத் திறக்க உள்நுழையுங்கள்.",
   "Sign in to manage your Oxygen account. Guest preferences stay in this browser.":"உங்கள் Oxygen கணக்கை நிர்வகிக்க உள்நுழையுங்கள். விருந்தினர் விருப்பங்கள் இந்த உலாவியில் இருக்கும்.",
-  "Clear messages from this tab without changing your saved preferences or account.":"சேமித்த விருப்பங்களையோ கணக்கையோ மாற்றாமல் இந்தத் தாவலில் உள்ள செய்திகளை அழிக்கலாம்."
+  "Clear messages from this tab without changing your saved preferences or account.":"சேமித்த விருப்பங்களையோ கணக்கையோ மாற்றாமல் இந்தத் தாவலில் உள்ள செய்திகளை அழிக்கலாம்.",
+  "Privacy and data use":"தனியுரிமை மற்றும் தரவுப் பயன்பாடு",
+  "Upload file (2 MB max)":"கோப்பைப் பதிவேற்றவும் (அதிகபட்சம் 2 MB)",
+  "Parse file (2 MB max)":"கோப்பைப் படி (அதிகபட்சம் 2 MB)",
+  "Preview file (2 MB max)":"கோப்பை முன்னோட்டமிடவும் (அதிகபட்சம் 2 MB)",
+  "Example prompts":"மாதிரி குறிப்புகள்",
+  "Select an example to fill the box. Nothing is generated automatically.":"பெட்டியில் நிரப்ப ஒரு மாதிரியைத் தேர்ந்தெடுக்கவும். எதுவும் தானாக உருவாக்கப்படாது."
 });

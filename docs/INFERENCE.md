@@ -1,5 +1,7 @@
 # Model and research operations
 
+This guide describes the **account workspace** model router. For public guest chat/mic, Images, Web Search and Deep Research, see the [separate hosted provider path](../README.md#architecture).
+
 ## Local setup
 
 Install Ollama, start it, and run these commands on the same machine as the Python application.

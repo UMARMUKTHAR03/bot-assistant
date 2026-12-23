@@ -1,6 +1,14 @@
 # Application architecture
 
-Python serves static HTML, JavaScript and CSS and handles JSON, audio, files and newline-delimited response streams. The backend owns model calls, permission checks and SQLite writes. No Node build is needed.
+See the [hosted and local architecture diagram](../README.md#architecture) for both entry points. Python serves HTML, JavaScript and CSS and handles JSON, audio, files and streamed responses. Running the native local workspace does not require Node; the unified Render image **does** use Node at build time to assemble guest assets and bundle the Firebase client.
+
+## Hosted guest and sign-in
+
+- [Guest runtime wiring](../backend/unified_runtime.py) enables only matching built/runtime feature flags. The public [guest handlers](../public-text-backend/) route guest chat and dictation to Groq, optional image prompts to Cloudflare Workers AI, optional source queries to Tavily, and consented file bytes to an in-process or bounded subprocess parser. A research brief returns source excerpts even without AI synthesis; optional interpretation is scoped to the question and selected excerpts.
+- The Firebase client obtains an ID token; the server verifies it and establishes an Oxygen session for the linked account. Browser possessing a token alone is not authorization to open another workspace. Email returns and QR approval have separate checks. [Auth details](reference/next-auth-diagnosis.md).
+- The [storage router](../backend/storage.py) uses local SQLite by default. Its explicitly configured durable libSQL mode obtains a registry and per-owner database slots; startup checks the expected durable configuration. Do not infer which storage mode a running deployment uses from the homepage or the live URL.
+
+## Account workspace and local runtime
 
 * `backend/accounts.py` stores salted scrypt hashes and SHA-256 session digests. Random session cookies last seven days and carry HttpOnly and SameSite=Lax. HTTPS origins also receive Secure. Hosted POST requests require a matching Origin. Password rotation revokes other sessions. The registry maps account IDs to separate databases, project directories, schedulers and Chromium sessions.
 * `app.py` and `backend/assistant_state.py` migrate existing tables on startup. Per-user turn locks serialize generation. Saved request IDs support retry. Temporary context comes from the tab. Voice turns have a session and turn ID. A cancelled response can leave a transcript fragment without creating a completed exchange. Separate local Fernet keys protect configured provider secrets. Chat and file contents remain ordinary SQLite data.
@@ -15,7 +23,7 @@ Python serves static HTML, JavaScript and CSS and handles JSON, audio, files and
 * `backend/conversations.py` searches unlocked history in the active account and computes seven-day UTC activity counts. Saving a temporary chat validates the order of all messages and commits the new conversation and its text together.
 * `web/js/shell.js` and `web/js/mobile.js` use the same composer, message stream and call state. The compact phone navigation starts at 42rem and below. The HTTP server maps public URLs to an explicit list of scripts and styles in `web/js/` and `web/css/`.
 
-## Render configuration
+## Embedded workspace runtime (not the guest provider path)
 
 ```mermaid
 flowchart LR
@@ -36,8 +44,8 @@ flowchart LR
   Server -->|Text stream and audio via TLS| UI
 ```
 
-The Docker image verifies the model downloads against pinned SHA-256 digests. The launcher starts llama.cpp on loopback, waits for its health check and then starts the account server. Render checks `/api/health`. An authenticated `/api/mic` request checks transcription readiness separately.
+The Docker image verifies the model downloads against pinned SHA-256 digests. With the embedded provider selected, the launcher starts llama.cpp on loopback, waits for its health check and then starts the account server. With other provider modes it starts the Python server directly. Render checks `/api/health`. An authenticated `/api/mic` request checks transcription readiness separately.
 
 AudioWorklet captures mono samples in the browser. Voice activity detection ends a turn after a pause of 550, 900 or 1,600 ms. Final transcription has priority over live previews. The browser sends the transcript as a voice turn, receives streamed text, and requests speech playback. A saved call uses session and turn identifiers to associate transcript entries. Optional interruption detection listens locally during playback. Sustained sound stops playback and passes the last half second of samples into the next turn. Use headphones to limit acoustic feedback. Mute releases input. End Call aborts active work and releases playback. Dictation history is held in the current tab. Saved text lives in the account workspace.
 
-The free service has one inference slot and one transcription worker at a time. The free configuration uses temporary storage. For durable installations, preserve the account registry, per-user data and encryption keys together.
+The constrained embedded workspace profile uses one inference slot and one transcription worker at a time; this does not describe the remote guest API quotas. On Render, SQLite on the service filesystem alone is temporary. A durable installation uses a verified external database or a persistent volume with backups. Preserve the registry, per-owner state and required key material together. [Local visitor modes](LOCAL_RUNTIME.md) also cover default-off, disk-model diffusion and per-session personal keys.

@@ -1,0 +1,7 @@
+# Optional native visitor profile only. First install a matching torch/torchvision
+# pair from https://pytorch.org/get-started/locally/ for your OS and device.
+# Never add to the default server/Render build.
+diffusers>=0.35,<0.40
+transformers>=4.51,<5
+accelerate>=1.5,<2
+safetensors>=0.5,<1

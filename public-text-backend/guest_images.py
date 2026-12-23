@@ -77,7 +77,12 @@ class CloudflareImages:
                         "Accept":"application/json", "Accept-Encoding":"identity"},
                         json={"prompt":prompt, "steps":4}) as res:
                     if res.status_code == 429:
-                        raise GuestFeatureError("Image quota reached. Try later.", 429)
+                        # Workers AI 429 covers both rate/allocation limits and transient
+                        # capacity; the status alone does not identify which.
+                        raise GuestFeatureError("Image provider is limiting requests.", 429,
+                            reason="provider_limited", retry_after=res.headers.get("Retry-After"))
+                    if res.status_code in (408, 504):
+                        raise GuestFeatureError("Image provider timed out.", 504, reason="provider_timeout")
                     if res.status_code != 200:
                         raise GuestFeatureError("Image generation unavailable.", 503)
                     length = res.headers.get("Content-Length")
@@ -91,12 +96,15 @@ class CloudflareImages:
                             raise ValueError
                         buf.extend(chunk)
             payload = json.loads(buf)
-            if not isinstance(payload, dict) or payload.get("success") is not True or not isinstance(payload.get("result"),dict):
+            # Run-model's HTTP 200 schema permits a result without the common
+            # success flag. Explicit errors/failure are never a valid image.
+            if (not isinstance(payload, dict) or payload.get("success", True) is not True
+                    or payload.get("errors", []) != [] or not isinstance(payload.get("result"), dict)):
                 raise ValueError
             return validated_result(payload["result"].get("image"))
         except GuestFeatureError:
             raise
         except httpx.TimeoutException:
-            raise GuestFeatureError("Image generation timed out.", 504) from None
+            raise GuestFeatureError("Image generation timed out.", 504, reason="provider_timeout") from None
         except (httpx.HTTPError, ValueError, TypeError, RecursionError, OSError):
             raise GuestFeatureError("Image generation unavailable.", 502) from None

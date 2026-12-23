@@ -45,6 +45,7 @@ def fixture(guest, browser, touch, enabled):
     context.route("**/*", respond)
     p = context.new_page()
     p.set_default_timeout(5000)
+    p.set_default_navigation_timeout(30000)
     p.on("pageerror", lambda exc: errors.append(str(exc)))
 
     def gate(link, signup=False):

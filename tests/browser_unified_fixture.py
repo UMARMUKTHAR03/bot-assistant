@@ -17,6 +17,7 @@ from app import Chat, Handler, ThreadingHTTPServer
 from backend.accounts import Accounts
 from backend.firebase_native import NativeFirebaseExchange
 from backend.guest_static import GuestStatic
+from backend.qr_signin import QRSignIn
 from backend.model import MockAdapter
 from backend.transcribe import TestTranscriptionAdapter, TranscriptionJobs
 from backend.unified_entry import UnifiedEntry
@@ -35,7 +36,14 @@ def run():
             check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         context.load_cert_chain(temp / "tls.crt", temp / "tls.key")
-        server = ThreadingHTTPServer(("127.0.0.1", 0), partial(Handler, chat=None,
+        # Observe only harmless metadata on this temporary synthetic origin.
+        observed = []
+        class ProbeHandler(Handler):
+            def do_POST(self):
+                if self.path in {"/auth/firebase/session","/auth/qr/create","/auth/qr/status"}:
+                    observed.append((self.path,self.headers.get("Origin"),self.headers.get("Referer")))
+                super().do_POST()
+        server = ThreadingHTTPServer(("127.0.0.1", 0), partial(ProbeHandler, chat=None,
             transcriber=TranscriptionJobs(TestTranscriptionAdapter())))
         server.socket = context.wrap_socket(server.socket, server_side=True)
         server.accounts = Accounts(temp / "data", lambda path: Chat(path,MockAdapter()))
@@ -55,15 +63,19 @@ def run():
         exchange.prelink()
         root = Path(__file__).resolve().parents[1]
         dist, ui = root / "public-preview-dist", root / "unified-auth-ui"
-        pages = {"/auth/firebase/login":("text/html",(ui/"login.html").read_bytes()),
+        QRSignIn.initialize(server.accounts.db)
+        qr = QRSignIn(server.accounts.db, project, origin)
+        pages = {"/auth/qr/approve":("text/html",(ui/"qr-approve.html").read_bytes()),
+                 "/auth/qr/approve.js":("text/javascript",(ui/"qr-approve.mjs").read_bytes()),
+                 "/auth/firebase/login":("text/html",(ui/"login.html").read_bytes()),
                  "/auth/firebase/login.js":("text/javascript",(ui/"login.mjs").read_bytes()),
                  "/auth/firebase/bridge.mjs":("text/javascript",(dist/"native-firebase.bundle.mjs").read_bytes()),
                  "/auth/firebase/flow.mjs":("text/javascript",(ui/"native-firebase-flow.mjs").read_bytes()),
-                 "/auth/firebase/config":("application/json",json.dumps({"enabled":True,"expectedOrigin":origin,
+                 "/auth/firebase/config":("application/json",json.dumps({"enabled":True,"qrEnabled":True,"expectedOrigin":origin,
                      "publicConfig":{"projectId":project,"authDomain":project+".firebaseapp.com",
                          "apiKey":"AIza"+"x"*35,"appId":"1:1234567890:web:abcdef123456"}}).encode())}
         pages.update(auth_art_pages(ui))
-        server.oxygen_unified = UnifiedEntry(guest=GuestStatic(dist),exchange=exchange,origin=origin,pages=pages)
+        server.oxygen_unified = UnifiedEntry(guest=GuestStatic(dist),exchange=exchange,origin=origin,pages=pages,qr=qr)
         Thread(target=server.serve_forever,daemon=True).start()
         try:
             with sync_playwright() as pw:
@@ -91,15 +103,45 @@ def run():
                                 "expires_in":"900","token_type":"Bearer","user_id":uid,"project_id":project})
                         return route.abort()
                     ctx.route("**/*",network)
+                    # Chromium doesn't implement this particular origin-serialization rule
+                    # consistently. Exercise ordinary UI actions under both its native behavior
+                    # and a deterministic model of WHATWG Fetch §3.2, for the scoped POST only.
+                    if size["width"] < 600:
+                        ctx.add_init_script(r"""
+                        { const send=window.fetch.bind(window);
+                          window.fetch=(url,init={})=>{
+                            const target=new URL(url,location.href);
+                            if(target.origin===location.origin && /^\/auth\/(?:qr\/|firebase\/session$)/.test(target.pathname)
+                               && init.method==="POST" && init.mode==="same-origin"
+                               && (init.referrerPolicy || "no-referrer")==="no-referrer")
+                              return Promise.resolve(new Response("{}",{status:403}));
+                            return send(url,init);
+                          };
+                        }
+                        """)
+                    observed.clear()
                     page=ctx.new_page()
                     page.goto(origin)
                     page.wait_for_url(origin+"/oxygen-app/")
                     page.locator('a[href="/auth/firebase/login"]:visible').first.click()
+                    with page.expect_response(lambda r:r.url==origin+"/auth/qr/create") as create:
+                        page.locator("#qr-login").click()
+                    assert create.value.status==200, "QR creation must pass exact same-origin checks"
+                    challenge=create.value.json()
+                    phone=ctx.new_page()
+                    with phone.expect_response(lambda r:r.url==origin+"/auth/qr/status") as status:
+                        phone.goto(origin+"/auth/qr/approve#"+challenge["ticket"])
+                    assert status.value.status==401, "Signed-out phone should be prompted to sign in, not get a generic error"
+                    expect(phone.locator("#qr-signin-step")).to_be_visible()
+                    phone.close()
+                    page.locator("#qr-cancel").click()
                     page.get_by_label("Email address").fill(profile["email"])
-                    page.get_by_label("Password").fill("test-only-fixture-password")
+                    page.get_by_label("Password", exact=True).fill("test-only-fixture-password")
                     with page.expect_response(lambda r:r.url==origin+"/auth/firebase/session",timeout=8000) as info:
                         page.get_by_role("button",name="Continue",exact=True).click()
-                    assert info.value.status==200
+                    assert info.value.status==200, "Legitimate account exchange must pass strict origin check"
+                    # The request referrer is ONLY the app root, never a page, ticket, or action URL.
+                    assert {(path,origin,origin+"/") for path in ("/auth/qr/create","/auth/qr/status","/auth/firebase/session")} <= set(observed), "First-party POST header policy regression"
                     page.wait_for_url(origin+"/")
                     assert profile["name"] in page.request.get(origin+"/account.js").text()
                     expect(page.locator(".sidebar-account-row .user-meta strong")).to_have_text(profile["name"],timeout=6000)

@@ -20,7 +20,7 @@ window.calls = [];
 window.fetch = (url, options) => {
  if (new URL(url, location).pathname !== '/v1/research') return nativeFetch(url, options);
  const call = {url, body:JSON.parse(options.body), signal:options.signal,
-               method:options.method, credentials:options.credentials, redirect:options.redirect};
+               method:options.method, credentials:options.credentials, redirect:options.redirect, mode:options.mode, referrer:options.referrer, policy:options.referrerPolicy};
  calls.push(call);
  return new Promise((resolve,reject) => {
    call.fail = () => reject(new TypeError('sensitive diagnostic'));
@@ -52,6 +52,10 @@ def exercise(page):
     row={"title":"<b>Reference</b>","url":"https://example.org/source","id":1,"snippet":"A short source excerpt."}
     brief={"sources":[row],"partial":"quota","interpretation":"unverified","findings":[
         {"id":1,"quote":"short source","interpretation":"Restricted to this evidence."}],"passes":1}
+    # Python bounds by Unicode code points, not UTF-16 units. This valid result
+    # used to be discarded as "Research unavailable" even with HTTP 200.
+    row["snippet"] += "🔥" + "x" * (499 - len(row["snippet"]))
+    assert len(row["snippet"]) == 500
     answer(brief)
     expect(status).to_contain_text("Partial brief");expect(out.locator("a")).to_have_text(row["title"])
     expect(out.locator("a")).to_have_attribute("rel","noopener noreferrer")
@@ -63,7 +67,7 @@ def exercise(page):
     run.click(); assert not page.evaluate("calls[2].body.synthesize")
     stop.click();expect(status).to_contain_text("Stopped waiting")
     run.click();answer(brief,index=2);expect(status).to_contain_text("Collecting")
-    answer({},429,headers={"Retry-After":"2"});expect(status).to_contain_text("quota")
+    answer({},429,headers={"Retry-After":"2","X-Oxygen-Reason":"local_quota"});expect(status).to_contain_text("Oxygen guest quota")
     run.click();assert count()==4
     page.clock.fast_forward(2100);assert count()==4
     consent.check();run.click()
@@ -73,7 +77,7 @@ def exercise(page):
     open_brief();answer(brief);expect(q).to_have_value("");assert not out.inner_text()
     q.fill("slow question");run.click();page.clock.fast_forward(85100);expect(status).to_contain_text("timed out")
     assert page.evaluate("calls.at(-1).signal.aborted");assert count()==7
-    assert page.evaluate("calls.every(c=>c.method==='POST'&&c.credentials==='omit'&&c.redirect==='error')")
+    assert page.evaluate("calls.every(c=>c.method==='POST'&&c.credentials==='omit'&&c.redirect==='error'&&c.policy==='same-origin'&&c.referrer==='/'&&c.mode==='same-origin')")
 
 
 def run():
