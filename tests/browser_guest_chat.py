@@ -1,0 +1,150 @@
+"""Guest Chat lifecycle on built assets, with deterministic synthetic HTTP replies.
+Run: OXYGEN_TEST_CHROMIUM=/path/to/chromium python tests/browser_guest_chat.py
+"""
+import mimetypes
+import os
+from pathlib import Path
+import shutil
+import subprocess
+from tempfile import TemporaryDirectory
+from urllib.parse import urlsplit
+
+from playwright.sync_api import expect, sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+# Intentionally ignore abort, including when fetching the response body would be late.
+# This tests whether *application* state, not only the network layer, gates stale writes.
+STUB = """
+const nativeFetch = window.fetch.bind(window);
+window.calls = [];
+window.fetch = (url, options) => {
+ if (new URL(url, location).pathname !== '/v1/text') return nativeFetch(url, options);
+ const call = {url, body:JSON.parse(options.body), signal:options.signal,
+               method:options.method, credentials:options.credentials, redirect:options.redirect};
+ calls.push(call);
+ return new Promise((resolve,reject) => {
+   call.fail = () => reject(new TypeError('sensitive diagnostic'));
+   call.answer = (status, json, headers) => resolve(new Response(JSON.stringify(json),{status,headers}));
+ });
+};
+"""
+
+
+def exercise(page):
+    field, stop, retry = (page.locator("#"+name) for name in ("prompt", "stop", "retry-sample"))
+    last = page.locator(".assistant .message-text").last
+    def send(text):
+        field.fill(text)
+        field.press("Enter")
+    def count():
+        return page.evaluate("calls.length")
+    def answer(status, data, headers=None, index=-1):
+        page.evaluate("([i,s,d,h]) => calls.at(i).answer(s,d,h)", [index, status, data, headers or {}])
+    def new_chat():
+        # Use the visible button, including opening the compact rail or touch drawer.
+        if not page.locator("#new-chat").is_visible() or page.locator("#sidebar").evaluate("s=>s.inert"):
+            for btn in ("#open-sidebar", "#rail-open"):
+                if page.locator(btn).is_visible():
+                    page.locator(btn).click()
+                    break
+        page.locator("#new-chat").click()
+
+    for i in range(4):
+        send(f"Question {i}")
+        assert count()==i+1
+        expect(stop).to_be_visible()
+        ctx = page.evaluate("calls.at(-1).body.context")
+        assert ctx == [row for j in range(max(0,i-2),i) for row in (
+            {"role":"user","content":f"Question {j}"}, {"role":"assistant","content":f"Answer {j}"})]
+        answer(200, {"reply":f"Answer {i}"})
+        expect(last).to_have_text(f"Answer {i}")
+    send("திரும்ப முயற்சி")
+    stop.click()
+    assert page.evaluate("calls.at(-1).signal.aborted") and count()==5
+    expect(retry).to_be_enabled()
+    retry.click()
+    assert count()==6
+    assert page.evaluate("JSON.stringify(calls[4].body) === JSON.stringify(calls[5].body)")
+    answer(200, {"reply":"STALE"}, index=4)
+    expect(stop).to_be_visible()
+    expect(last).to_contain_text("Waiting")
+    answer(503, {"error":"sensitive diagnostic"})
+    expect(last).to_contain_text("temporarily unavailable")
+    retry.click()
+    page.evaluate("calls.at(-1).fail()")
+    expect(last).to_contain_text("connection")
+    retry.click()
+    page.clock.fast_forward(43100)
+    expect(last).to_contain_text("timed out")
+    assert page.evaluate("calls.at(-1).signal.aborted")
+    retry.click()
+    answer(429, {"error":"sensitive diagnostic"}, {"Retry-After":"3"})
+    expect(retry).to_be_disabled()
+    n = count()
+    send("keep my draft")
+    expect(field).to_have_value("keep my draft")
+    assert count()==n
+    page.clock.fast_forward(3100)
+    expect(retry).to_be_enabled()
+    assert count()==n  # No automatic resends on expiry.
+    retry.click()
+    answer(429, {}, {"Retry-After":"-9000"})
+    expect(retry).to_be_disabled()
+    new_chat()
+    send("first after cooldown")
+    expect(field).to_have_value("first after cooldown")
+    assert count()==n+1
+    page.clock.fast_forward(61000)
+    assert count()==n+1
+    field.press("Enter")
+    expect(stop).to_be_visible()
+    assert page.evaluate("calls.at(-1).body.context")==[]
+    new_chat()
+    answer(200, {"reply":"STALE"})
+    expect(page.locator(".assistant")).to_have_count(0)
+    send("fresh")
+    answer(200, {"reply":"Recovered"})
+    expect(last).to_have_text("Recovered")
+    assert page.evaluate("calls.every(c=>c.url==='/v1/text' && c.method==='POST' && c.credentials==='omit' && c.redirect==='error')")
+    assert "sensitive diagnostic" not in page.locator("body").inner_text()
+
+
+def run():
+    with TemporaryDirectory() as tmp, sync_playwright() as pw:
+        work=Path(tmp)
+        for folder in ("public-preview","before-login","oxygen-private-preview/ui","scripts"):
+            shutil.copytree(ROOT/folder,work/folder)
+        subprocess.run(["node",str(work/"scripts/build_unified_guest.mjs"),str(work)],check=True,
+                       env={**os.environ,"OXYGEN_PUBLIC_GUEST_FILES":"bounded"})
+        dist=work/"public-preview-dist/oxygen-app"
+        browser=pw.chromium.launch(executable_path=os.getenv("OXYGEN_TEST_CHROMIUM"),
+                                   args=["--disable-dev-shm-usage"])
+        for width,height,touch in ((1366,850,False),(390,844,True)):
+            ctx=browser.new_context(viewport={"width":width,"height":height},has_touch=touch,
+                                    is_mobile=touch,reduced_motion="reduce",service_workers="block")
+            denied=[]
+            def route(r):
+                u=urlsplit(r.request.url)
+                f=(dist/u.path.lstrip("/")).resolve()
+                if u.netloc=="oxygen.test" and f.is_relative_to(dist) and f.is_file():
+                    r.fulfill(path=str(f),content_type=mimetypes.guess_type(f)[0] or "application/octet-stream")
+                else:
+                    denied.append(r.request.url)
+                    r.abort()
+            ctx.route("**/*",route)
+            ctx.add_init_script(STUB)
+            page=ctx.new_page()
+            errors=[]
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.clock.install()
+            page.goto("https://oxygen.test/index.html")
+            exercise(page)
+            assert not errors,errors
+            assert not denied,denied
+            ctx.close()
+            print(f"PASS {width}x{height}: context, stop/retry/stale, failures, cooldown, new chat")
+        browser.close()
+
+
+if __name__=="__main__":
+    run()

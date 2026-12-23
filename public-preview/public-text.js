@@ -1,9 +1,13 @@
 "use strict";
-function publicPreviewLimitHint(response) {
+function publicRetrySeconds(response) {
  const header=response.headers.get("Retry-After");
- if(!header||!/^\d{1,5}$/.test(header))return "Try again later.";
+ if(!header||!/^\d{1,5}$/.test(header))return null;
  const seconds=Number(header);
- if(seconds<1||seconds>86400)return "Try again later.";
+ return seconds>=1&&seconds<=86400?seconds:null;
+}
+function publicPreviewLimitHint(response) {
+ const seconds=publicRetrySeconds(response);
+ if(seconds===null)return "Try again later.";
  const amount=(n,unit)=>n+" "+unit+(n===1?"":"s");
  const hours=Math.floor(seconds/3600), minutes=Math.floor(seconds%3600/60), rest=seconds%60;
  const parts=[hours&&amount(hours,"hour"),minutes&&amount(minutes,"minute"),rest&&amount(rest,"second")].filter(Boolean);
@@ -49,27 +53,75 @@ function publicPreviewLimitHint(response) {
   stopButton.setAttribute("aria-label",uiText(label));
   stopButton.title=uiText(label);
  }
- displaySample=async t=>{
+ // Cooldown applies to text requests in this tab, not drafts or other tools.
+ const retryButton=$("retry-sample"), send=sendMessage;
+ let limitedUntil=0, cooldownTimer=0;
+ const remaining=()=>Math.max(0, Math.ceil((limitedUntil-performance.now())/1000));
+ function offerRetry(t) {
+  retryTurn=t;retryButton.hidden=false;
+  retryButton.disabled=!t.search && remaining()>0;
+ }
+ function clearRetryControl() {
+  clearTimeout(cooldownTimer);retryButton.disabled=false;
+ }
+ function enableRetryWhenReady() {
+  clearRetryControl();
+  const seconds=remaining();
+  if(seconds && retryTurn && !retryTurn.search) {
+   retryButton.disabled=true;
+   cooldownTimer=setTimeout(enableRetryWhenReady,seconds*1000);
+  }
+ }
+ sendMessage=message=>{
+  if(search)clearRetryControl();
+  if(!search && !photo && remaining()){
+   say("Public Chat is temporarily limited. Try again in "+remaining()+" seconds.");
+   return; // Keep the unsent draft and the previous retry target.
+  }
+  return send(message);
+ };
+ displaySample=async turn=>{
+  // Each attempt needs its own identity; a retry can reuse the same DOM article
+  // before the previous fetch settles. The old attempt cannot finish the new one.
+  const t={...turn};
   if(t.search){if(!request)stopLabel("Stop sample reply");return fallback(t);}
   if(request||!t.message||!t.article.isConnected)return;
-  stopLabel("Stop reply");
+  if(remaining()){offerRetry(t);enableRetryWhenReady();return;}
+  clearRetryControl();stopLabel("Stop reply");
   t.ctrl=new AbortController();request=t;retryTurn=null;$("retry-sample").hidden=true;controls();
   const heading=t.article.querySelector("b"), mark=heading.querySelector("img");
   heading.replaceChildren();if(mark)heading.append(mark);heading.append("Oxygen");
-  status(t,"Waiting for a reply…");t.timer=setTimeout(()=>t.ctrl.abort(),43000);
+  status(t,"Waiting for a reply…");
+  t.timer=setTimeout(()=>{
+   if(!finish(t))return;
+   t.ctrl.abort();status(t,"The reply timed out. You can retry.");offerRetry(t);
+  },43000);
   try {
    const message=clip(t.message,500), context=historyTurns.slice(-4);
    const count=(s)=>new TextEncoder().encode(s).length;
    while(context.length && count(message)+context.reduce((total,row)=>total+count(row.content),0)>5000) context.splice(0,2);
    const res=await fetch(url,{method:"POST",mode:"cors",credentials:"omit",redirect:"error",
      headers:{"Content-Type":"application/json"},body:JSON.stringify({message,context}),signal:t.ctrl.signal});
+   if(request!==t)return;
    if(res.status===429){
-    if(finish(t))status(t,"Public Chat is temporarily limited. "+publicPreviewLimitHint(res));
+    finish(t);
+    const seconds=publicRetrySeconds(res)??60;
+    limitedUntil=performance.now()+seconds*1000;
+    status(t,"Public Chat is temporarily limited. "+publicPreviewLimitHint(res));
+    offerRetry(t);enableRetryWhenReady();
     return;
    }
-   if(!res.ok)throw Error();
+   if(!res.ok){
+    finish(t);
+    if(res.status===400||res.status===413){
+     status(t,"Chat could not accept this message. Edit or shorten it before sending again.");
+    }else{
+     status(t,"Chat is temporarily unavailable. You can retry later.");offerRetry(t);
+    }
+    return;
+   }
    const data=await res.json();
-   if(typeof data.reply!=="string"||!data.reply.trim()||data.reply.length>6000)throw Error();
+   if(!data||typeof data.reply!=="string"||!data.reply.trim()||data.reply.length>6000)throw new SyntaxError();
    const moveFocus=mayFocusReply(t,heading);
    if(!finish(t))return;
    t.article.querySelector(".message-text").textContent=data.reply;
@@ -79,15 +131,18 @@ function publicPreviewLimitHint(response) {
    if(moveFocus && document.activeElement===prompt)heading.focus({preventScroll:true});
   } catch(e) {
    if(!finish(t))return;
-   status(t,t.ctrl.signal.aborted?"The reply timed out. You can retry.":"No reply yet. Chat may be temporarily unavailable.");
-   retryTurn=t;$("retry-sample").hidden=false;
+   status(t,e instanceof SyntaxError?"Chat returned an unreadable reply. You can retry.":"Could not reach Chat. Check your connection and retry.");
+   offerRetry(t);
   }
  };
  stopButton.onclick=event=>{
   const t=request;if(!t||!t.ctrl)return;t.ctrl.abort();
   const pointerStop=event.detail>0 && matchMedia("(pointer:coarse)").matches;
-  if(finish(t,pointerStop)){status(t,"Stopped waiting for the reply.");say("Stopped waiting. Already sent text cannot be recalled.");}
+  if(finish(t,pointerStop)){
+   status(t,"Stopped waiting. Retry to send the request again.");offerRetry(t);
+   say("Stopped waiting. Already sent text cannot be recalled.");
+  }
  };
- clearGuestChat=()=>{request?.ctrl?.abort();clear();};
+ clearGuestChat=()=>{request?.ctrl?.abort();clearRetryControl();clear();};
  window.addEventListener("pagehide",()=>request?.ctrl?.abort());
 })();

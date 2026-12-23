@@ -172,7 +172,22 @@ def configured_entry(root, accounts, env=None):
     files_built=b'data-guest-files="bounded"' in guest.assets["index.html"][1]
     if files_enabled != files_built:
         raise RuntimeError("Guest file feature build and runtime configuration must match.")
-    guest_api = GuestAPI(origin, provider=GroqAdapter(key),
+    from guest_images import configured_images
+    images = configured_images(env)
+    if (images is not None) != (b'data-guest-images="cloudflare-free"' in guest.assets["index.html"][1]):
+        raise RuntimeError("Guest image build and runtime configuration must match.")
+    from guest_search import configured_search
+    search = configured_search(env)
+    if (search is not None) != (b'data-guest-search="tavily-basic"' in guest.assets["index.html"][1]):
+        raise RuntimeError("Guest search build and runtime configuration must match.")
+    from guest_research import modes as research_modes
+    research, synthesis = research_modes(env, search is not None)
+    built = guest.assets["index.html"][1]
+    if (research != (b'data-guest-research="brief"' in built)
+            or synthesis != (b'data-guest-synthesis="groq-snippets"' in built)):
+        raise RuntimeError("Guest research build and runtime configuration must match.")
+    guest_api = GuestAPI(origin, provider=GroqAdapter(key), images=images, search=search,
+        research=research, synthesis=synthesis,
         mic=(MIN_BODY, MAX_BODY, MAX_DRAFT_BODY, lambda body, interim: transcribe(body,key,draft=interim)),
         draft_enabled=True, files_enabled=files_enabled, trusted_https_proxy=env.get("RENDER")=="true")
 

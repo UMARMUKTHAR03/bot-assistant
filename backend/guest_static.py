@@ -31,15 +31,14 @@ class GuestStatic:
         """Only the opt-in auth runtime rewrites existing signup CTAs in memory.
         The static build and default guest bytes remain untouched.
         """
-        replacements={
-            "index.html":(b'href="#signup"',b'href="/auth/firebase/login#signup"'),
-            "scripts/navigation.js":(b'signup:["Sign up for free","#signup"]',b'signup:["Sign up for free","/auth/firebase/login#signup"]'),
-            "scripts/dialogs.js":(b'buttonLink("Sign up for free","#signup" + query)',b'buttonLink("Sign up for free","/auth/firebase/login#signup")'),
-        }
-        for name,(old,new) in replacements.items():
-            mime,payload=self.assets[name]
-            if old not in payload:raise ValueError("Guest signup CTA changed; review routing.")
-            self.assets[name]=(mime,payload.replace(old,new))
+        name = "index.html"
+        mime, payload = self.assets[name]
+        old_mode, new_mode = b'data-guest-auth="login"', b'data-guest-auth="signup"'
+        old_cta = b'hidden data-signup-gate href="/auth/firebase/login"'
+        if payload.count(old_mode) != 1 or old_cta not in payload:
+            raise ValueError("Guest signup CTA changed; review routing.")
+        self.assets[name] = (mime, payload.replace(old_mode, new_mode).replace(
+            old_cta, b'href="/auth/firebase/login#signup"'))
 
     def handle(self, handler):
         path = handler.path.partition("?")[0]

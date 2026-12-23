@@ -1,7 +1,16 @@
 "use strict";
+// The standalone visual demo has its own routes. The unified application
+// uses fixed same-origin destinations, never a catalog-supplied return URL.
+function guestAuthTarget(hash) {
+  const mode=document.body.dataset.guestAuth;
+  if (!mode || !/^#(?:login|signup)(?:\?|$)/.test(hash)) return null;
+  return "/auth/firebase/login" + (mode==="signup" && /^#signup(?:\?|$)/.test(hash) ? "#signup" : "");
+}
 function buttonLink(text, href, primary=false) {
   const a = document.createElement("a");
-  a.href = href; a.textContent = uiText(text); a.className = primary ? "pill primary" : "pill";
+  a.href = guestAuthTarget(href) || href;
+  if (document.body.dataset.guestAuth==="login" && /^#signup(?:\?|$)/.test(href)) a.hidden=true;
+  a.textContent = uiText(text); a.className = primary ? "pill primary" : "pill";
   return a;
 }
 const dialogData = {
@@ -42,7 +51,7 @@ function presentDialog({glyph, title, text, requiresAccount = true, photoUrl = n
     if (view) params.set("view",view);
     if (plugin) params.set("plugin",plugin);
     const query = params.size ? "?" + params : "";
-    const login = buttonLink(plugin ? "Log in to set up" : "Log in","#login" + query,true);
+    const login = buttonLink(plugin && !document.body.dataset.guestAuth ? "Log in to set up" : "Log in","#login" + query,true);
     const signup = buttonLink("Sign up for free","#signup" + query);
     if (beforeAuth) for (const link of [login,signup]) link.addEventListener("click",beforeAuth);
     actions.append(login,signup);

@@ -1,0 +1,309 @@
+{
+  "scope": "Retained review decisions; not a permission grant. Do not bundle these marks. No private candidate manifest is published in the app.",
+  "holds": [
+    {
+      "id": "plugin_asdk_app_6a4fb1116fe4819198f372bd1dc45baf",
+      "name": "ActiveCampaign",
+      "status": "rights_restricted",
+      "rightsUrl": "https://www.activecampaign.com/legal/terms-of-service",
+      "reason": "No public open redistribution grant; brand assets managed via partner/affiliate programs.",
+      "checkedDate": "2026-12-22"
+    },
+    {
+      "id": "plugin_asdk_app_69312da8e4dc81919370cb86fd172b6c",
+      "name": "Adobe",
+      "status": "rights_restricted",
+      "rightsUrl": "https://www.adobe.com/legal/permissions/trademarks.html",
+      "reason": "Third parties limited to text references; logo/product icons require formal license.",
+      "checkedDate": "2026-12-22"
+    },
+    {
+      "id": "plugin_asdk_app_699d522f170c81919c824678c7c03732",
+      "name": "Adobe Express",
+      "status": "rights_restricted",
+      "rightsUrl": "https://www.adobe.com/legal/permissions/trademarks.html",
+      "reason": "Same Adobe trademark policy; logo/product icons require formal license.",
+      "checkedDate": "2026-12-22"
+    },
+    {
+      "id": "plugin_asdk_app_6966958473488191b775fdb667c52eab",
+      "name": "Ahrefs",
+      "status": "rights_restricted",
+      "rightsUrl": "https://ahrefs.com/terms",
+      "reason": "Brand assets governed by Terms/partner agreements; no general directory redistribution grant found.",
+      "checkedDate": "2026-12-22"
+    },
+    {
+      "id": "plugin_asdk_app_69bd664f2a908191a3a0a47eca8559d1",
+      "name": "Apollo.io",
+      "status": "rights_restricted",
+      "rightsUrl": "https://www.apollo.io/terms",
+      "reason": "No public open redistribution grant found for non-integrated directory logo use.",
+      "checkedDate": "2026-12-22"
+    },
+    {
+      "id": "plugin_asdk_app_6938a94a61d881918ef32cb999ff937c",
+      "name": "Apple Music",
+      "status": "rights_restricted",
+      "rightsUrl": "https://www.apple.com/legal/intellectual-property/trademarks/",
+      "reason": "Apple trademark rules and developer marketing guidelines restrict logo/badge use.",
+      "checkedDate": "2026-12-22"
+    },
+    {
+      "id": "plugin_asdk_app_6965faefe2b081919a998e14aa25f738",
+      "name": "Binance",
+      "status": "rights_restricted",
+      "rightsUrl": "https://www.binance.com/en/terms",
+      "reason": "Brand usage requires direct authorization under Terms/communications guidelines.",
+      "checkedDate": "2026-12-22"
+    },
+    {
+      "id": "plugin_asdk_app_6a9fda75d4188191a6e27100ffefd446",
+      "name": "Bitdefender",
+      "status": "rights_restricted",
+      "rightsUrl": "https://www.bitdefender.com/site/view/legal-terms-and-conditions.html",
+      "reason": "Brand Basics and partner agreements govern logo use.",
+      "checkedDate": "2026-12-22"
+    },
+    {
+      "id": "plugin_asdk_app_69272cb413a081919685ec3c88d1744e",
+      "name": "Booking.com",
+      "status": "rights_restricted",
+      "rightsUrl": "https://www.booking.com/content/terms.html",
+      "reason": "General Delivery Terms prohibit unauthorized third-party brand/logo use without consent.",
+      "checkedDate": "2026-12-22"
+    },
+    {
+      "id": "plugin_connector_68df33b1a2d081918778431a9cfca8ba",
+      "name": "Canva",
+      "status": "rights_restricted",
+      "rightsUrl": "https://www.canva.dev/docs/apps/brand-guidelines/",
+      "reason": "Downloadable logo use tied to active Canva integrations.",
+      "checkedDate": "2026-12-22"
+    },
+    {
+      "id": "plugin_asdk_app_6a9ae42bf8148191b31cd429bd5937d5",
+      "name": "Clio",
+      "status": "rights_restricted",
+      "rightsUrl": "https://www.clio.com/tos/",
+      "reason": "No public open redistribution grant found for non-integrated directory logo use.",
+      "checkedDate": "2026-12-22"
+    },
+    {
+      "id": "plugin_asdk_app_69f0dc45f6048191876c14c1016fe778",
+      "name": "Descript",
+      "status": "rights_restricted",
+      "rightsUrl": "https://www.descript.com/terms",
+      "reason": "Terms of Service govern asset use; no open redistribution grant found.",
+      "checkedDate": "2026-12-22"
+    },
+    {
+      "id": "plugin_asdk_app_69fcc3b7582c81918df4ffae40cb7204",
+      "name": "Docusign",
+      "status": "rights_restricted",
+      "rightsUrl": "https://www.docusign.com/company/intellectual-property",
+      "reason": "Corporate logo/Nexus mark governed by IP/brand guidelines.",
+      "checkedDate": "2026-12-22"
+    },
+    {
+      "id": "plugin_asdk_app_69b31dc2110c8191b8b47dc98fe5a052",
+      "name": "Dropbox",
+      "status": "rights_restricted",
+      "rightsUrl": "https://www.dropbox.com/branding",
+      "reason": "Third-party logo usage restricted to authorized integrations/partners.",
+      "checkedDate": "2026-12-22"
+    },
+    {
+      "id": "plugin_asdk_app_6941e1d349208191b984b93cb344be5b",
+      "name": "Gusto",
+      "status": "rights_restricted",
+      "rightsUrl": "https://gusto.com/about/brand",
+      "reason": "Protected brand assets; no open unintegrated directory redistribution grant found.",
+      "checkedDate": "2026-12-22"
+    },
+    {
+      "id": "plugin_asdk_app_697acb8e53d88191bf7a79e62012ae14",
+      "name": "HubSpot",
+      "status": "rights_restricted",
+      "rightsUrl": "https://legal.hubspot.com/tm-usage-guidelines",
+      "reason": "Logo usage restricted to authorized partners/integrations.",
+      "checkedDate": "2026-12-22"
+    },
+    {
+      "id": "plugin_asdk_app_694421e60cc88191a1e5bb4aa79950e4",
+      "name": "Klaviyo",
+      "status": "rights_restricted",
+      "rightsUrl": "https://www.klaviyo.com/legal/terms-of-service",
+      "reason": "Brand assets reserved for authorized partners/integrations.",
+      "checkedDate": "2026-12-22"
+    },
+    {
+      "id": "plugin_asdk_app_6943d1778c8c81918f4c9ddf4849ca41",
+      "name": "Malwarebytes",
+      "status": "rights_restricted",
+      "rightsUrl": "https://www.malwarebytes.com/legal/terms-of-service",
+      "reason": "Website Terms restrict unauthorized logo embedding.",
+      "checkedDate": "2026-12-22"
+    },
+    {
+      "id": "plugin_connector_690aabb71bf481918b8d5b614ed3fd4c",
+      "name": "monday.com",
+      "status": "rights_restricted",
+      "rightsUrl": "https://monday.com/blog/press/",
+      "reason": "Press kit assets; third-party integration rules prohibit implying ownership/creation.",
+      "checkedDate": "2026-12-22"
+    },
+    {
+      "id": "plugin_asdk_app_69d954576c8081919b329f17e38e67a6",
+      "name": "NetSuite",
+      "status": "rights_restricted",
+      "rightsUrl": "https://www.oracle.com/corporate/standards/",
+      "reason": "Oracle/NetSuite partner marks restricted to active partner members.",
+      "checkedDate": "2026-12-22"
+    },
+    {
+      "id": "plugin_asdk_app_69c18c28f1188191bf5b8445c4ab0a2e",
+      "name": "Notion",
+      "status": "rights_restricted",
+      "rightsUrl": "https://www.notion.com/brand",
+      "reason": "Strict trademark policy; creator badge only (made-for-notion-badge.zip), no general unintegrated directory redistribution license.",
+      "checkedDate": "2026-12-22"
+    },
+    {
+      "id": "plugin_connector_1p_6bcb5879c73c819196abc70016166099",
+      "name": "Outlook Email",
+      "status": "rights_restricted",
+      "rightsUrl": "https://www.microsoft.com/en-us/legal/intellectualproperty/trademarks",
+      "reason": "Microsoft requires formal license/partner program for product icons/logos.",
+      "checkedDate": "2026-12-22"
+    },
+    {
+      "id": "plugin_asdk_app_6a0783e216e48191957d34a5381e3b06",
+      "name": "Outreach",
+      "status": "rights_restricted",
+      "rightsUrl": "https://www.outreach.io/legal/terms-of-use",
+      "reason": "No public open redistribution grant found for non-integrated directory logo use.",
+      "checkedDate": "2026-12-22"
+    },
+    {
+      "id": "plugin_asdk_app_6a9b5923744081919700d462374ad1b6",
+      "name": "PayPal",
+      "status": "rights_restricted",
+      "rightsUrl": "https://www.paypal.com/us/webapps/mpp/logo-center",
+      "reason": "Registered trademarks; API-provided buttons/merchant guidelines only.",
+      "checkedDate": "2026-12-22"
+    },
+    {
+      "id": "plugin_asdk_app_6934801c799081918131791660f02890",
+      "name": "Replit",
+      "status": "rights_restricted",
+      "rightsUrl": "https://replit.com/site/terms",
+      "reason": "Enterprise/standard terms govern IP; no open unintegrated directory grant verified.",
+      "checkedDate": "2026-12-22"
+    },
+    {
+      "id": "plugin_connector_691fa57b709c8191b61c48b1f78dce21",
+      "name": "Semrush",
+      "status": "rights_restricted",
+      "rightsUrl": "https://www.semrush.com/company/legal/trademark-guidelines/",
+      "reason": "Semrush Brand Usage Policy restricts registered marks and logos.",
+      "checkedDate": "2026-12-22"
+    },
+    {
+      "id": "plugin_asdk_app_69e65c430b3081919aa4d962ab5d1698",
+      "name": "Shopify",
+      "status": "rights_restricted",
+      "rightsUrl": "https://www.shopify.com/legal/trademarks",
+      "reason": "Partner badges and logo tied to active authorized program status.",
+      "checkedDate": "2026-12-22"
+    },
+    {
+      "id": "plugin_asdk_app_694546cd042881919bb746a8dc300f38",
+      "name": "Skyscanner",
+      "status": "rights_restricted",
+      "rightsUrl": "https://www.partners.skyscanner.net/",
+      "reason": "Media/editorial assets tied to partner guidelines.",
+      "checkedDate": "2026-12-22"
+    },
+    {
+      "id": "plugin_asdk_app_69a1d78e929881919bba0dbda1f6436d",
+      "name": "Slack",
+      "status": "rights_restricted",
+      "rightsUrl": "https://slack.com/media-kit",
+      "reason": "Brand guidelines restrict octothorpe logo to approved contexts/integrations.",
+      "checkedDate": "2026-12-22"
+    },
+    {
+      "id": "plugin_asdk_app_68de829bf7648191acd70a907364c67c",
+      "name": "Spotify",
+      "status": "rights_restricted",
+      "rightsUrl": "https://developer.spotify.com/documentation/design",
+      "reason": "Developer branding requires active Spotify integration/attribution.",
+      "checkedDate": "2026-12-22"
+    },
+    {
+      "id": "plugin_connector_690ab09fa43c8191bca40280e4563238",
+      "name": "Stripe",
+      "status": "rights_restricted",
+      "rightsUrl": "https://stripe.com/legal/marks",
+      "reason": "Stripe Marks Usage Agreement restricts marks to active Stripe payment integrations.",
+      "checkedDate": "2026-12-22"
+    },
+    {
+      "id": "plugin_asdk_app_69050bf6de9c8191b3968f2cc08d33d6",
+      "name": "Tripadvisor",
+      "status": "rights_restricted",
+      "rightsUrl": "https://tripadvisor.mediaroom.com/",
+      "reason": "Partner branding guidelines restrict logo and bubble-rating mark use.",
+      "checkedDate": "2026-12-22"
+    },
+    {
+      "id": "plugin_asdk_app_6947eaa4edd081919561e4ee3a2e5dcc",
+      "name": "Wix",
+      "status": "rights_restricted",
+      "rightsUrl": "https://www.wix.com/about/design-assets",
+      "reason": "Core logotype/color rules strictly controlled; no open unintegrated directory redistribution grant found.",
+      "checkedDate": "2026-12-22"
+    },
+    {
+      "id": "plugin_asdk_app_6a2b62fd753c8191bcff02ac79b54c6b",
+      "name": "WordPress",
+      "status": "rights_unclear",
+      "rightsUrl": "https://wordpressfoundation.org/trademark-policy/",
+      "reason": "WordPress Foundation trademark policy allows descriptive reference; check non-integrated directory icon use before bundling.",
+      "checkedDate": "2026-12-22"
+    },
+    {
+      "id": "plugin_asdk_app_6a7ee05cee1881918dbfaba26fb555e1",
+      "name": "Xero",
+      "status": "rights_restricted",
+      "rightsUrl": "https://developer.xero.com/",
+      "reason": "Core Xero logo restricted to certified partners; developers directed to official Connect buttons.",
+      "checkedDate": "2026-12-22"
+    },
+    {
+      "id": "plugin_asdk_app_69373a13116c819189d046aea1278836",
+      "name": "Zoom",
+      "status": "rights_restricted",
+      "rightsUrl": "https://zoom.us/mediakit",
+      "reason": "Co-marketing/logo use tied to formal partnership or integration.",
+      "checkedDate": "2026-12-22"
+    },
+    {
+      "id": "plugin_asdk_app_6a1406641678819185c31e8ebd379a62",
+      "name": "Zoom Revenue Accelerator",
+      "status": "rights_restricted",
+      "rightsUrl": "https://zoom.us/mediakit",
+      "reason": "Covered by Zoom trademark/media-kit partnership terms.",
+      "checkedDate": "2026-12-22"
+    },
+    {
+      "id": "Plugin_a572ec6bf27481919ce6fa6e5651eb7b",
+      "name": "Zotero",
+      "status": "rights_unclear",
+      "rightsUrl": "https://www.zotero.org/support/dev/zotero_brand",
+      "reason": "Official brand docs exist for Zotero/AGPL ecosystem; verify non-integrated directory listing use before bundling.",
+      "checkedDate": "2026-12-22"
+    }
+  ]
+}

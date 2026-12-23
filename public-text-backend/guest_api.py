@@ -1,17 +1,22 @@
 """Same-origin guest dispatch. No account/session object is supplied to the guest handler."""
+import json
+import re
 from threading import BoundedSemaphore
 from time import monotonic
 from types import SimpleNamespace
 from urllib.parse import urlsplit
 
 # Import from the exact copied public-text-backend source, not from main or a private launcher.
-from server import Handler, Limits, ROUTE, MIC, DRAFT, bucket
+from server import Handler, Limits, ROUTE, MIC, DRAFT, bucket, unique_pairs
 from guest_features import GuestFeatureError, MAX_FILE_BYTES
 from guest_files import parse_guest_file
 
 PREVIEW = "/v1/mic/preview"
 FILES = "/v1/files"
-ROUTES = frozenset((ROUTE, MIC, DRAFT, PREVIEW, FILES))
+IMAGES = "/v1/images"
+SEARCH = "/v1/search"
+RESEARCH = "/v1/research"
+ROUTES = frozenset((ROUTE, MIC, DRAFT, PREVIEW, FILES, IMAGES, SEARCH, RESEARCH))
 
 class _BoundGuestHandler(Handler):
     """Re-use POST implementation and bounds, overriding only origin and CORS."""
@@ -24,7 +29,7 @@ class _BoundGuestHandler(Handler):
 
 class GuestAPI:
     def __init__(self, origin, *, provider=None, mic=None, draft_enabled=False,
-                 files_enabled=False, trusted_https_proxy=False, local_test=False):
+                 files_enabled=False, images=None, search=None, research=False, synthesis=False, trusted_https_proxy=False, local_test=False):
         url = urlsplit(origin)
         if (not url.hostname or url.username is not None or url.password is not None
                 or origin != f"{url.scheme}://{url.netloc}"
@@ -35,12 +40,17 @@ class GuestAPI:
         self.host, self.origin = url.netloc, origin
         self.trusted_https_proxy = trusted_https_proxy
         self.scheme = url.scheme
+        self.images = images
+        self.research, self.synthesis = research, synthesis
+        self.search = search
         self.files_enabled = bool(files_enabled)
         self.workers = BoundedSemaphore(12)
         self.state = SimpleNamespace(
             provider=provider, quota=Limits(), mic=mic, draft_enabled=draft_enabled,
             mic_quota=Limits(day=16,minute=4,hour=6,parallel=1),
             draft_quota=Limits(day=24,minute=6,hour=8,parallel=1),
+            search_quota=Limits(day=16,minute=3,hour=4,parallel=1),
+            images_quota=Limits(day=8, minute=2, hour=3, parallel=1),
             files_quota=Limits(day=30,minute=6,hour=10,parallel=2),
         )
 
@@ -68,11 +78,81 @@ class GuestAPI:
             guest.request.settimeout(5)
             if main.path == FILES:
                 self._handle_files(guest)
+            elif main.path == RESEARCH:
+                if not self.research or self.search is None:
+                    guest.send(503, {"error":"Research brief is off."})
+                else:
+                    from guest_research import validate_run, evidence_brief
+                    peer = bucket(guest.client_address[0])
+                    quota = self.state.search_quota
+                    def validate(data):
+                        q, flag = validate_run(data)
+                        if flag and not self.synthesis:
+                            raise GuestFeatureError("Optional interpretation is off.")
+                        return q, flag
+                    self._handle_json(guest, validate, lambda pair: evidence_brief(*pair,
+                        search=self.search, charge_next=lambda:quota.charge(peer),
+                        provider=self.state.provider if self.synthesis else None,
+                        chat_quota=self.state.quota, peer=peer), quota, 2048, "research")
+            elif main.path == SEARCH:
+                if self.search is None:
+                    guest.send(503, {"error":"Guest search is off."})
+                else:
+                    from guest_search import search_query
+                    self._handle_json(guest, search_query, lambda q:self.search.search({"query":q}),
+                                      self.state.search_quota, 2048, "search")
+            elif main.path == IMAGES:
+                self._handle_images(guest)
             else:
                 guest.do_POST()
         finally:
             self.workers.release()
         return True
+
+    def _handle_images(self, guest):
+        if self.images is None:
+            return guest.send(503, {"error":"Guest image generation is off."})
+        from guest_images import image_prompt
+        return self._handle_json(guest, image_prompt, lambda p:self.images.generate_image({"prompt":p}),
+                                 self.state.images_quota, 8192, "image")
+
+    def _handle_json(self, guest, validate, generate, quota, max_bytes, kind):
+        if guest.headers.get_all("Content-Type") != ["application/json"] or guest.headers.get_all("Content-Encoding"):
+            return guest.send(415, {"error":"JSON required."})
+        lengths = guest.headers.get_all("Content-Length", [])
+        if guest.headers.get_all("Transfer-Encoding") or len(lengths) != 1 or not re.fullmatch("[1-9][0-9]{0,7}", lengths[0]):
+            return guest.send(400, {"error":"Invalid request."})
+        length = int(lengths[0])
+        if length > max_bytes:
+            return guest.send(413, {"error":"Request too large."})
+        try:
+            deadline = monotonic() + 5
+            body = bytearray()
+            while len(body) < length:
+                remaining = deadline - monotonic()
+                if remaining <= 0:
+                    raise TimeoutError
+                guest.request.settimeout(remaining)
+                chunk = guest.rfile.read1(length-len(body))
+                if not chunk:
+                    raise ValueError
+                body.extend(chunk)
+            value = validate(json.loads(body.decode("utf-8"), object_pairs_hook=unique_pairs))
+        except (ValueError, TypeError, OSError, RecursionError):
+            return guest.send(400, {"error":"Invalid request or unsupported options."})
+        if not quota.active.acquire(False):
+            return guest.limited(30)
+        try:
+            wait = quota.charge(bucket(guest.client_address[0]))
+            if wait:
+                return guest.limited(wait)
+            guest.send(200, generate(value))
+        except GuestFeatureError as exc:
+            if exc.status == 429:
+                return guest.limited(60)
+            guest.send(exc.status, {"error":f"Guest {kind} unavailable."})
+        finally:
+            quota.active.release()
 
     def _handle_files(self, guest):
         import re

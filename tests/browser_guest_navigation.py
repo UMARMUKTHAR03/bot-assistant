@@ -1,0 +1,193 @@
+"""Offline navigation with the actual built GuestStatic bytes; auth is a sentinel page."""
+from pathlib import Path
+import mimetypes
+import os
+import shutil
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+from urllib.parse import urlsplit
+
+from playwright.sync_api import expect, sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from backend.guest_static import GuestStatic
+
+HOST = "https://oxygen.test"
+APP = HOST + "/oxygen-app/"
+LOGIN = HOST + "/auth/firebase/login"
+FLAGS = {"OXYGEN_GUEST_SEARCH": "tavily-basic", "OXYGEN_GUEST_RESEARCH": "brief",
+         "OXYGEN_GUEST_RESEARCH_SYNTHESIS": "groq-snippets", "OXYGEN_GUEST_IMAGES": "cloudflare-free",
+         "OXYGEN_PUBLIC_GUEST_FILES": "bounded"}
+
+
+def fixture(guest, browser, touch, enabled):
+    context = browser.new_context(viewport={"width": 390 if touch else 1366, "height": 844 if touch else 850},
+                                  is_mobile=touch, has_touch=touch, reduced_motion="reduce", service_workers="block")
+    unexpected, auth, errors = [], [], []
+
+    def respond(route):
+        req = route.request
+        url = urlsplit(req.url)
+        if url.netloc == "oxygen.test" and req.method == "GET":
+            if url.path == "/auth/firebase/login" and not url.query and req.is_navigation_request():
+                auth.append(url.path)
+                return route.fulfill(content_type="text/html", body="<h1>Local login route fixture</h1>")
+            if url.path.startswith("/oxygen-app/") and not url.query:
+                key = url.path.removeprefix("/oxygen-app/") or "index.html"
+                if key in guest.assets:
+                    mime, payload = guest.assets[key]
+                    return route.fulfill(content_type=mime, body=payload)
+        unexpected.append((req.method, req.url))
+        route.abort()
+
+    context.route("**/*", respond)
+    p = context.new_page()
+    p.set_default_timeout(5000)
+    p.on("pageerror", lambda exc: errors.append(str(exc)))
+
+    def gate(link, signup=False):
+        target = LOGIN + ("#signup" if signup else "")
+        expect(link).to_have_js_property("href", target)
+        count = len(auth)
+        expect(link).to_be_visible()
+        link.focus()
+        link.press("Enter")
+        expect(p).to_have_url(target)
+        assert len(auth) == count + 1
+        expect(p.get_by_role("heading", name="Local login route fixture")).to_be_visible()
+
+    def nav(panel):
+        anchor = p.locator(f'#sidebar a[data-panel="{panel}"].nav-item')
+        if not anchor.is_visible() or p.locator("#sidebar").evaluate("el=>el.inert"):
+            p.locator("#open-sidebar" if touch else "#rail-open").click()
+        anchor.click()
+        expect(p.locator("#panel-title")).to_be_focused()
+        expect(anchor).to_have_attribute("aria-current", "page")
+        if touch:
+            expect(p.locator("#sidebar")).to_have_js_property("inert", True)
+
+    p.goto(APP)
+    nav("plans")
+    expect(p.locator("#panel")).to_contain_text("does not sell subscriptions or take payments")
+    expect(p.locator("#panel")).not_to_contain_text("sign-in and tools are off")
+    expect(p.locator('#panel input, #panel form')).to_have_count(0)
+    gate(p.locator("#panel").get_by_role("link", name="Log in", exact=True))
+    p.go_back()
+    nav("help")
+    inp = p.locator("#guest-help-search")
+    inp.fill("unmatched-query")
+    expect(p.locator("#panel [role=status]")).to_contain_text("No matching")
+    inp.press("Escape")
+    expect(inp).to_be_focused()
+    expect(inp).to_have_value("")
+    inp.fill("Web search")
+    expect(p.locator("#guest-help-results section:visible")).to_have_count(1)
+    expect(p.locator("#guest-help-results section:visible")).to_contain_text("Tavily" if enabled else "is off")
+    assert not auth[1:] and not unexpected
+    nav("settings")
+    p.locator("#guest-theme").select_option("dark")
+    p.locator("#guest-interface-language").select_option("ta")
+    expect(p.locator("html")).to_have_attribute("lang", "ta")
+    expect(p.locator("#guest-interface-language")).to_be_focused()
+    p.reload()
+    expect(p.locator("html")).to_have_attribute("data-theme", "dark")
+    expect(p.locator("html")).to_have_attribute("lang", "ta")
+    p.locator("#guest-interface-reset").click()
+    expect(p.locator("html")).to_have_attribute("lang", "en")
+    p.locator("#guest-settings-privacy").press("Enter")
+    expect(p.locator("#panel-title")).to_be_focused()
+    expect(p.locator("#panel")).to_contain_text("not verified full pages" if enabled else "Research briefs are off")
+    p.go_back()
+    expect(p.locator("#guest-settings-privacy")).to_be_focused()
+    gate(p.locator("#panel").get_by_role("link", name="Log in", exact=True))
+    p.goto(APP)
+    nav("plugins")
+    row = p.locator(".reference-entry-connect").first
+    expect(row).not_to_have_attribute("aria-haspopup", "dialog")
+    gate(row)
+    p.go_back()
+    p.locator("a.directory-card").first.click()
+    gate(p.locator("#plugin-detail-connect"))
+    p.goto(APP + "#?panel=plugins&category=connectors")
+    p.locator("button.directory-card").first.click()
+    expect(p.locator("#info")).to_be_visible()
+    new = p.locator("#dialog-actions a").last
+    if enabled:
+        gate(new, signup=True)
+    else:
+        expect(new).to_be_hidden()
+        gate(p.locator("#dialog-actions a").first)
+    p.goto(APP + "#login?view=plugins&return=https%3A%2F%2Funtrusted.invalid")
+    expect(p).to_have_url(LOGIN)
+    p.goto(APP + "#signup")
+    expect(p).to_have_url(LOGIN + ("#signup" if enabled else ""))
+    p.goto(APP)
+    choice = p.locator("#demo-account-actions a").last
+    if enabled:
+        expect(choice).to_have_js_property("href", LOGIN+"#signup")
+    else:
+        expect(choice).to_be_hidden()
+    if touch:
+        p.locator("#open-sidebar").click()
+        gate(p.locator("#iphone-sidebar-search"))
+    assert not unexpected, unexpected
+    assert not errors, errors
+    context.close()
+
+
+def standalone(browser, dist):
+    # Keep the intentionally static, no-account preview usable independently
+    # of the unified service. All URLs below are intercepted locally.
+    ctx = browser.new_context(service_workers="block")
+    bad = []
+    def respond(route):
+        u = urlsplit(route.request.url)
+        leaf = u.path.removeprefix("/oxygen-app/") or "index.html"
+        file = (dist/leaf).resolve()
+        if u.netloc == "oxygen.test" and u.path.startswith("/oxygen-app/") and file.is_relative_to(dist) and file.is_file():
+            return route.fulfill(path=str(file), content_type=mimetypes.guess_type(file)[0] or "application/octet-stream")
+        bad.append(route.request.url)
+        route.abort()
+    ctx.route("**/*", respond)
+    p = ctx.new_page()
+    p.goto(APP+"#?panel=settings")
+    link = p.locator("#panel").get_by_role("link", name="Log in", exact=True)
+    expect(link).to_have_attribute("href", "#login")
+    link.click()
+    expect(p.locator("#demo-auth")).to_be_visible()
+    expect(p).to_have_url(APP+"#login")
+    assert not bad, bad
+    ctx.close()
+    print("PASS standalone design preview: local demo login, no unified auth navigation")
+
+
+def run():
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=os.getenv("OXYGEN_TEST_CHROMIUM"))
+        for enabled in (False, True):
+            with TemporaryDirectory() as tmp:
+                work = Path(tmp)
+                for folder in ("public-preview", "before-login", "oxygen-private-preview/ui", "scripts"):
+                    shutil.copytree(ROOT/folder, work/folder)
+                env = {k: v for k, v in os.environ.items() if k not in FLAGS}
+                if not enabled:
+                    subprocess.run(["node", str(work/"public-preview/build.mjs")], check=True,
+                                   env={k: v for k,v in env.items() if not k.startswith("OXYGEN_PUBLIC_")})
+                    separate = work/"standalone-dist"
+                    (work/"public-preview-dist").rename(separate)
+                    standalone(browser, separate/"oxygen-app")
+                subprocess.run(["node", str(work/"scripts/build_unified_guest.mjs"), str(work)],
+                               check=True, env={**env, **(FLAGS if enabled else {})})
+                guest = GuestStatic(work/"public-preview-dist")
+                if enabled:
+                    guest.enable_signup()
+                for touch in (False, True):
+                    fixture(guest, browser, touch, enabled)
+                    print(f"PASS navigation: {'phone' if touch else 'desktop'}; optional features/signup {'on' if enabled else 'off'}")
+        browser.close()
+
+
+if __name__ == "__main__":
+    run()

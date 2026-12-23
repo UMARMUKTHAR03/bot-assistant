@@ -82,6 +82,8 @@ document.addEventListener("click", event => {
 });
 let guestAuthOrigin = null;
 function openGuestAuth(hash,origin) {
+  const target=guestAuthTarget(hash);
+  if (target) { location.assign(target); return; }
   if (!isAuthHash(location.hash)) guestAuthOrigin = origin;
   if (isAuthHash(location.hash)) {
     history.replaceState(history.state,"",hash);
@@ -122,6 +124,8 @@ function paintPreviewRoute(focus=true) {
   if ($("reply-share").open) $("reply-share").close();
   setMenu(false);
   if (auth) {
+    const target=guestAuthTarget(location.hash);
+    if (target) { location.replace(target); return; }
     const phoneSheet = window.matchMedia("(max-width:480px) and (orientation:portrait)").matches;
     if (mobile.matches && !(phoneSheet && guestAuthOrigin?.closest("#sidebar"))) setSidebar(false,false);
     if (!demoAuth.open) demoAuth.showModal();

@@ -36,7 +36,8 @@ function referenceTool(id) {
   return referenceById.get(id);
 }
 function referenceDisplayName(item) {
-  return item.name + (oxygenPluginLogos.get(item.id)?.trademarkSuffix || "");
+  const asset=oxygenPluginLogos.get(item.id);
+  return asset?.listingLabel || (item.name + (asset?.trademarkSuffix || ""));
 }
 function catalogAttribution(panel, records) {
   const notices = new Set(records.map(item => oxygenPluginLogos.get(item.id)?.attribution).filter(Boolean));
@@ -71,6 +72,24 @@ function referenceMark(item) {
   img.src=asset.path;
   return mark;
 }
+// Publisher marks are local images on explicit outbound links, never tool or login buttons.
+// Only the five reviewed, immutable destinations can receive a click, without a referrer.
+const publisherDestinations = new Set(["https://www.mongodb.com/atlas","https://www.framer.com/",
+  "https://www.pinecone.io/","https://clickup.com/","https://trello.com/"]);
+function publisherWebsite(item) {
+  const site=oxygenPluginLogos.get(item.id)?.publisherSite;
+  return publisherDestinations.has(site) ? site : null;
+}
+function publisherLogoLink(item,mark) {
+  const link=document.createElement("a");
+  link.className="publisher-website";
+  link.href=publisherWebsite(item);
+  link.target="_blank";link.rel="noopener noreferrer";link.referrerPolicy="no-referrer";
+  link.setAttribute("aria-label","Visit the publisher website for "+referenceDisplayName(item)+" (opens in a new tab)");
+  link.title=link.getAttribute("aria-label");
+  link.append(mark);
+  return link;
+}
 function presentReferenceTool(item) {
   const panel = $("panel");
   const oxygen = referenceTools.get(item.oxygen);
@@ -100,7 +119,9 @@ function presentReferenceTool(item) {
     return link;
   };
   const nav = document.createElement("header"); nav.className = "plugin-detail-navigation";
-  nav.append(back,makeAuthLink("Log in","plugin-detail-login"));
+  const publisherOnly=Boolean(publisherWebsite(item));
+  nav.append(back);
+  if (!publisherOnly) nav.append(makeAuthLink("Log in","plugin-detail-login"));
   const article = document.createElement("article");
   article.className = "plugin-detail-article";
   const mark = referenceMark(item); mark.classList.add("plugin-detail-mark");
@@ -109,19 +130,28 @@ function presentReferenceTool(item) {
   const availability = textNode("p", oxygen ? "Listed in the reference. Oxygen has a separate limited tool." :
     "Listed in the reference. Not integrated with Oxygen.");
   const copy = document.createElement("div"); copy.append(title,availability);
-  const connect = makeAuthLink("Preview login","plugin-detail-connect",true);
-  connect.classList.add("plugin-detail-connect");
-  connect.setAttribute("aria-haspopup","dialog");
-  connect.title="Open the Oxygen login demo. It does not connect a provider account.";
-  header.append(copy,connect);
+  header.append(copy);
+  if (!publisherOnly) {
+    const connect = makeAuthLink(document.body.dataset.guestAuth ? "Log in to Oxygen" : "Preview login","plugin-detail-connect",true);
+    connect.classList.add("plugin-detail-connect");
+    if (!document.body.dataset.guestAuth) connect.setAttribute("aria-haspopup","dialog");
+    connect.title=document.body.dataset.guestAuth ? "Sign in to Oxygen. This does not connect a provider account." : "Open the Oxygen login demo. It does not connect a provider account.";
+    header.append(connect);
+  }
   const details = document.createElement("section"); details.className = "plugin-detail-support";
-  if (item.referenceSummary) details.append(textNode("h2","What the reference lists"), textNode("p",item.referenceSummary));
-  details.append(textNode("h2","Oxygen support"),textNode("p",oxygen ?
-    oxygen.summary + " This preview does not connect either service." :
-    (item.referenceDesktopOnly ? "The reference marked this item desktop only. " : "") +
-    "You can open the Oxygen login gate. This review does not connect this service, even after signing in."));
-  if (oxygen) details.append(buttonLink("View Oxygen tool","#?panel=plugins&category=all&tool="+encodeURIComponent(oxygen.id),true));
-  article.append(mark,header,details);
+  if (publisherOnly) {
+    details.append(textNode("h2","Publisher listing"),textNode("p","Independent directory entry. Not an Oxygen integration or partnership. The publisher website opens in a new tab; no account is connected."));
+  } else {
+    if (item.referenceSummary) details.append(textNode("h2","What the reference lists"), textNode("p",item.referenceSummary));
+    details.append(textNode("h2","Oxygen support"),textNode("p",oxygen ?
+      oxygen.summary + " This preview does not connect either service." :
+      (item.referenceDesktopOnly ? "The reference marked this item desktop only. " : "") +
+      "You can open the Oxygen login gate. This review does not connect this service, even after signing in."));
+    if (oxygen) details.append(buttonLink("View Oxygen tool","#?panel=plugins&category=all&tool="+encodeURIComponent(oxygen.id),true));
+  }
+  const detailMark=publisherOnly ? publisherLogoLink(item,mark) : mark;
+  if (publisherOnly) detailMark.append(textNode("span","Publisher website ↗"));
+  article.append(detailMark,header,details);
   catalogAttribution(article,[item]);
   panel.classList.add("plugin-detail-page");
   panel.replaceChildren(nav,article);
@@ -226,21 +256,30 @@ function referenceDirectory(panel) {
         item.referenceDesktopOnly ? "Desktop only in reference · Not integrated" : "Not integrated with Oxygen";
       copy.append(textNode("strong",referenceDisplayName(item)),textNode("small",state));
       const arrow=document.createElement("span"); arrow.setAttribute("aria-hidden","true"); arrow.innerHTML=icon("forward");
-      card.append(mark,copy,arrow); entry.append(card);
+      const publisherOnly=Boolean(publisherWebsite(item));
+      if (publisherOnly) {
+        entry.classList.add("publisher-listing");
+        entry.append(publisherLogoLink(item,mark));
+        card.append(copy,arrow);
+        copy.querySelector("small").textContent="Publisher listing · Not an Oxygen integration";
+      } else {
+        card.append(mark,copy,arrow);
+      }
+      entry.append(card);
       card.onclick=event=>{
         if (!inPage(event)) return;
         event.preventDefault();
         history.pushState({oxygenPreviewTool:item.id},"",detailHash);
         paintPreviewRoute();
       };
-      { // All before-login Connect links are gates only; no provider is contacted.
+      if (!publisherOnly) { // Only show the Oxygen login gate outside publisher-only listings.
         const authHref="#login?view=plugins&return="+encodeURIComponent(detailHash);
-        const connect=buttonLink("Preview login",authHref);
+        const connect=buttonLink(document.body.dataset.guestAuth ? "Log in to Oxygen" : "Preview login",authHref);
         connect.id="reference-connect-"+card.dataset.slot;
         connect.classList.add("reference-entry-connect");
-        connect.setAttribute("aria-label","Preview Oxygen login for "+item.name);
-        connect.setAttribute("aria-haspopup","dialog");
-        connect.title="Open the Oxygen login demo. No external account is connected.";
+        connect.setAttribute("aria-label",(document.body.dataset.guestAuth ? "Log in to Oxygen for " : "Preview Oxygen login for ")+item.name);
+        if (!document.body.dataset.guestAuth) connect.setAttribute("aria-haspopup","dialog");
+        connect.title=document.body.dataset.guestAuth ? "Sign in to Oxygen. This does not connect a provider account." : "Open the Oxygen login demo. No external account is connected.";
         entry.append(connect);
       }
       grid.append(entry);

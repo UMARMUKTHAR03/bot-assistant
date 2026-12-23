@@ -35,7 +35,7 @@ function applyOxygenLocale() {
       }
     }
   }
-  $("prompt").placeholder=uiText(search?"Search preview (not connected)":"Ask anything");
+  $("prompt").placeholder=uiText(search?guestSearchPlaceholder():"Ask anything");
   const demoAddress=$("demo-address");
   if(demoAddress) demoAddress.placeholder=uiText("Email address (demo only)");
 }
@@ -142,7 +142,7 @@ function guestSettings(panel) {
   data.className = "settings-note"; action.className = "pill"; action.type = "button";
   status.setAttribute("role","status");
   action.onclick = () => { clearGuestChat(); status.textContent = uiText("Guest chat cleared. No real account history exists here."); };
-  data.append(textNode("h3",uiText("Guest chat")),textNode("p",uiText("Clear sample messages from this tab. The preview never writes them to an account.")),action,status);
+  data.append(textNode("h3",uiText("Guest chat")),textNode("p",uiText(document.body.dataset.guestAuth ? "Clear messages from this tab without changing your saved preferences or account." : "Clear sample messages from this tab. The preview never writes them to an account.")),action,status);
   const about = document.createElement("div");
   about.className = "settings-note";
   const publicText = !!$("composer")?.classList.contains("public-guest-composer");
@@ -172,6 +172,6 @@ function guestSettings(panel) {
   panel.append(general,controls);
   const account = document.createElement("section");
   account.className = "settings-note";
-  account.append(textNode("h2",uiText("Account settings")),textNode("p",uiText("The login preview is a demo. No account settings are connected.")),buttonLink("Log in","#login"));
+  account.append(textNode("h2",uiText("Account settings")),textNode("p",uiText(document.body.dataset.guestAuth ? "Sign in to manage your Oxygen account. Guest preferences stay in this browser." : "The login preview is a demo. No account settings are connected.")),buttonLink("Log in","#login"));
   panel.append(account);
 }

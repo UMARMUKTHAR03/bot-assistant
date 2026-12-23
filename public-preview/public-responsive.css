@@ -141,3 +141,18 @@ html.oxygen-soft-keyboard #chat #composer #prompt {
   cursor:not-allowed;
 }
 #chat #entry #composer.public-guest-composer #voice:disabled::before {content:none}
+
+/* Keep the Oxygen name in the header beside the wide desktop icon rail. Its
+   own mark already serves as the rail opener. Tablets retain their layout. */
+@media (min-width:1025px) and (pointer:fine) {
+  body.sidebar-closed #demo-layout .top-start .compact-brand {display:inline-flex}
+  body.sidebar-closed #demo-layout .top-start .compact-brand img {display:none}
+  #chat:not(.has-messages) #entry #composer.public-guest-composer:not(.search-preview,.public-mic-busy):has(#attachment[hidden]) {
+    align-items:center;
+  }
+}
+
+#guest-brief-dialog { box-sizing:border-box; width:min(38rem,calc(100vw - 2rem)); max-height:85vh; overflow:auto; }
+#guest-brief-form { display:grid; gap:.65rem; }
+#guest-brief-query { width:100%; box-sizing:border-box; font:inherit; }
+#guest-research-results { overflow-wrap:anywhere; }

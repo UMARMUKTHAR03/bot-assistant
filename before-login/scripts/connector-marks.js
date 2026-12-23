@@ -13,7 +13,7 @@ window.oxygenPluginDirectory = Object.freeze([
     {id:"outlook", name:"Outlook Email", group:"Connectors", icon:"inbox", kind:"Read-only token",
         summary:"List recent Outlook subject lines.", detail:"The signed-in connector reads subject lines with Mail.ReadBasic. It does not open message bodies or send email."},
     {id:"web_search", name:"Web Search", group:"Workspace tools", icon:"globe", kind:"Built in",
-        summary:"Find dated articles and reference sources.", detail:"Guest search uses public BBC news and cricket feeds. In the signed-in workspace, built-in research also uses Wikipedia. Additional search providers require host configuration."},
+        summary:"Find dated articles and reference sources.", detail:"Guest web search requires a host-configured search provider. In the signed-in workspace, built-in research also uses Wikipedia. Additional search providers require host configuration."},
     {id:"browser", name:"Assistant browser", group:"Workspace tools", icon:"panel", kind:"Workspace tool",
         summary:"Open the workspace’s Chromium browser.", detail:"The signed-in browser depends on the host’s Chromium installation. Opening these details does not start a browser session."},
     {id:"scheduler", name:"Reminders & Background Tasks", group:"Workspace tools", icon:"clock", kind:"Workspace tool",

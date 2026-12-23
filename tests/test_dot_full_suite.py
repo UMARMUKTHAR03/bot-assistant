@@ -10,6 +10,9 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
 from uuid import uuid4
+from unittest.mock import patch
+
+import httpx
 
 from PIL import Image
 
@@ -115,7 +118,13 @@ class DotFullBackendTests(unittest.TestCase):
         self.assertEqual(body["config"]["gemini_api_key_preview"], "••••9876")
 
         router = HybridRouterAdapter("qwen3:1.7b", self.chat.state.get_config)
-        self.assertEqual(router.status()["provider"], "gemini")
+        # Exercise the router without sending the synthetic credential to a live provider.
+        with patch("backend.model.httpx.get", return_value=httpx.Response(
+            200, json={"name":"models/gemini-2.5-flash"})) as metadata:
+            result = router.status()
+        self.assertEqual(result["provider"], "gemini")
+        self.assertTrue(result["ready"])
+        metadata.assert_called_once()
 
         # Scheduler due task posts proactive message to 'dot' thread
         with closing(sqlite3.connect(self.db)) as conn, conn:

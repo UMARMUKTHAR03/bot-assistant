@@ -42,7 +42,10 @@ function guestHelp(panel, baseCards) {
   if ($("public-mic") || $("mic-inline")) topics.push([
     "Mic and dictation","If dictation is available, it turns a recording into editable text. Review it before sending a Chat message."
   ]);
-  topics.push(["Web search","Web search is not available in this preview. Choosing it in the composer does not look anything up."]);
+  if (!document.body.dataset.guestAuth) topics.push(["Web search",document.body.dataset.guestSearch==="tavily-basic"?"Choose Web search, then send only your query to Tavily. Review the linked source before relying on its excerpt.":"Web search is not available in this preview. Choosing it in the composer does not look anything up."]);
+  if (document.body.dataset.guestAuth) {
+    topics.push(...unifiedGuestTools(),["Account settings","Sign in to your Oxygen account. Browsing the plugin directory does not connect a service.","login"]);
+  }
   const normalize = (value) => value.normalize("NFKC").toLocaleLowerCase();
   const items = topics.map((topic) => {
     const box = panelCard(topic,true);
@@ -69,6 +72,35 @@ function guestHelp(panel, baseCards) {
   });
   panel.append(lookup,note,status,results); filter();
 }
+// The unified shell is built with optional features; its local Help must not
+// advertise live providers merely because the corresponding controls exist.
+function unifiedGuestTools() {
+  const flags=document.body.dataset;
+  return [
+    ["Web search",flags.guestSearch==="tavily-basic" ? "Choose Web search and press Send to send only your query to Tavily. Results are excerpts, not verified facts." : "Web search is off. No web lookup runs."],
+    ["Images",flags.guestImages==="cloudflare-free" ? "Generate sends the description to Cloudflare Workers AI. Your chat history and photos are not included." : "Image generation is off. No image request is sent."],
+    ["Files",flags.guestFiles==="bounded" ? "Choosing a supported file previews it here. Upload and parse sends it to Oxygen only when you select that action." : "File selection is local. Upload and parse is off."],
+    ["Deep research",flags.guestResearch==="brief" ? ("Run sends the question to Tavily for up to two searches. The brief contains excerpts, not verified full pages. "+(flags.guestSynthesis==="groq-snippets" ? "A separate opt-in shares the question and excerpts with Groq for a summary." : "Model summaries are off.")) : "Research briefs are off. No sources are requested."],
+  ];
+}
+function unifiedGuestPanel(key) {
+  if (!document.body.dataset.guestAuth) return null;
+  if (key==="plans") return {title:"Plans and pricing",intro:"Guest access is free. Oxygen does not sell subscriptions or take payments here.",cards:[
+    ["Guest access","Use guest chat without an account. Provider limits apply; availability is not guaranteed.","home"],
+    ["What is included","Chat and dictation use Groq. See Help for the optional tools enabled in this build.","previewHelp"],
+    ["Account settings","Sign in to open your Oxygen workspace. Signing in does not buy a plan or connect a plugin.","login"]
+  ]};
+  if (key==="research") return {title:"Deep research",intro:unifiedGuestTools().at(-1)[1],cards:[
+    ["Oxygen Help","See how the guest tools work before sharing a question.","previewHelp"]
+  ]};
+  if (key==="privacy" || key==="data-use") return {title:panels[key].title,intro:"These details apply to the signed-out Oxygen page.",cards:[
+    ["Guest messages","Typing stays in the tab. Send shares the message and up to two recent completed chat turns with Groq. Clearing guest chat cannot recall information already sent."],
+    ["Mic and dictation","Starting dictation needs microphone access. Stop to transcribe sends audio to Groq; enabling live draft sends short clips while recording. Review the text before sending a chat message."],
+    ["Settings","Appearance and interface language can be saved in this browser. They are not account settings."],
+    ...unifiedGuestTools()
+  ]};
+  return null;
+}
 function showPanel(key, focus=true) {
   const category = key === "plugins" ? currentPluginCategory() : "";
   const reference = category.startsWith("ref:");
@@ -76,7 +108,7 @@ function showPanel(key, focus=true) {
   const panel = reference ? {
     title:topic?.name || "Plugins",
     intro:"A partial record of what the signed-out reference showed. Listing a tool here does not make it available in Oxygen."
-  } : category ? pluginCategories[category] : Object.hasOwn(panels,key) ? panels[key] : null;
+  } : category ? pluginCategories[category] : Object.hasOwn(panels,key) ? (unifiedGuestPanel(key) || panels[key]) : null;
   cancelDictation();
   $("stage").scrollTop = 0;
   $("panel").classList.remove("plugin-detail-page");

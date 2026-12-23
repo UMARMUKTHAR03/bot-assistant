@@ -12,15 +12,20 @@ function controls() {
   $("stop").hidden = !request;
   resizePrompt();
 }
+function guestSearchPlaceholder() {
+  return document.body.dataset.guestSearch==="tavily-basic" ? "Search the web with Tavily" : "Search preview (not connected)";
+}
 function setSearch(on, moveFocus = true) {
   search = on;
   $("composer").classList.toggle("search-preview", on);
   $("search-chip").hidden = !on;
   $("search-mode").setAttribute("aria-checked",String(on));
-  prompt.placeholder = uiText(on ? "Search preview (not connected)" : "Ask anything");
+  prompt.placeholder = uiText(on ? guestSearchPlaceholder() : "Ask anything");
   setMenu(false);
   controls();
-  if (!request) say(on ? "Web search is not connected. No lookup will be made." : "");
+  if (!request) say(on ? (document.body.dataset.guestSearch==="tavily-basic"
+    ? uiText("Send shares only this query with Tavily. No chat history or files are sent.")
+    : "Web search is not connected. No lookup will be made.") : "");
   if (moveFocus) prompt.focus({preventScroll:true});
 }
 $("search-mode").onclick = () => setSearch(!search);

@@ -5,6 +5,7 @@ class OxygenWhisperPCM extends AudioWorkletProcessor {
   constructor() {
     super();
     this.closed = false;
+    this.bytesProduced = 0;
     this.ratio = sampleRate / 16000;
     this.left = this.ratio;
     this.sum = 0;
@@ -12,16 +13,23 @@ class OxygenWhisperPCM extends AudioWorkletProcessor {
     this.view = new DataView(this.buffer);
     this.used = 0;
     this.port.onmessage = ({data}) => {
-      if (data !== 'flush' || this.closed) return;
+      if (this.closed) return;
+      if (data?.type === 'draft-boundary' && Number.isSafeInteger(data.epoch)) {
+        // This ordered marker includes the partial buffer not yet delivered to the UI.
+        // Exclude the next output sample too if its averaging interval already began.
+        const offset = this.bytesProduced + (this.left < this.ratio - 1e-8 ? 2 : 0);
+        this.port.postMessage({type:'draft-boundary', epoch:data.epoch, offset});
+        return;
+      }
+      if (data !== 'flush') return;
       this.closed = true;
-      // Complete the last protocol frame with silence; at most 319.94 ms.
-      if (this.left < this.ratio - 1e-8) this.put(this.sum / this.ratio);
+      // Send only whole captured PCM samples. No zero padding counts as recorded time.
       if (this.used) this.emit();
       this.port.postMessage('flushed');
     };
   }
   emit() {
-    const ready = this.buffer;
+    const ready = this.used === this.buffer.byteLength ? this.buffer : this.buffer.slice(0, this.used);
     this.buffer = new ArrayBuffer(10240);
     this.view = new DataView(this.buffer);
     this.used = 0;
@@ -31,6 +39,7 @@ class OxygenWhisperPCM extends AudioWorkletProcessor {
     const v = Math.max(-1, Math.min(1, x));
     this.view.setInt16(this.used, Math.round(v * (v < 0 ? 32768 : 32767)), true);
     this.used += 2;
+    this.bytesProduced += 2;
     if (this.used === 10240) this.emit();
   }
   process(inputs) {
@@ -57,4 +66,4 @@ class OxygenWhisperPCM extends AudioWorkletProcessor {
     return true;
   }
 }
-registerProcessor('oxygen-whisper-pcm', OxygenWhisperPCM);
+registerProcessor('oxygen-whisper-pcm-v2', OxygenWhisperPCM);

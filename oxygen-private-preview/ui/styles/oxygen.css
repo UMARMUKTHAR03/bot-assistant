@@ -520,8 +520,8 @@ body:not(:has(#composer.public-guest-composer)):has(#demo-account-actions > a[hr
 }
 #iphone-sidebar-search{display:none}
 @media(max-width:480px) and (orientation:portrait){
- body:has(#demo-account-actions > a[href="#login"]) #iphone-sidebar-search{display:inline-flex;margin-inline-start:auto;border:1px solid var(--line);background:var(--bg)}
- body:has(#demo-account-actions > a[href="#login"]) #sidebar .sidebar-head{gap:6px}
+ body:has(#demo-account-actions > a:is([href="#login"],[href="/auth/firebase/login"])) #iphone-sidebar-search{display:inline-flex;margin-inline-start:auto;border:1px solid var(--line);background:var(--bg)}
+ body:has(#demo-account-actions > a:is([href="#login"],[href="/auth/firebase/login"])) #sidebar .sidebar-head{gap:6px}
  body:has(#demo-account-actions > a:is([href="#login"],[href="/auth/firebase/login"])) #sidebar #close-sidebar{flex:none}
 }
 
@@ -640,3 +640,13 @@ body:not(:has(#composer.public-guest-composer)):has(#demo-account-actions > a[hr
   box-sizing:border-box;width:50px;height:50px;
 }
 .plugin-page .provider-mark-official[data-provider="plugin_asdk_app_6ab4ed5292d48191bc192893c8c83045"] > img {width:16px;height:16px}
+
+/* No re-coloring or connector CTAs for brand-controlled publisher listings. */
+.publisher-website {display:inline-flex;align-items:center;gap:8px;min-height:44px;min-width:44px;justify-content:center}
+.publisher-listing .publisher-website {flex:0 0 44px}
+.plugin-page .publisher-listing .directory-card {grid-template-columns:minmax(0,1fr) 24px}
+.plugin-detail-article > .publisher-website {align-self:flex-start;justify-content:flex-start}
+.publisher-website .provider-mark {overflow:hidden;box-sizing:border-box}
+.publisher-website .provider-mark > img {object-fit:contain;width:100%;height:100%;padding:4px;box-sizing:border-box}
+.publisher-website .provider-mark[data-provider="plugin_asdk_app_6ac3c5787b388191a9fad3e356d1bd3f"] {background:#171717;border-color:#171717}
+.publisher-website .provider-mark[data-provider="plugin_asdk_app_6ac3c5787b388191a9fad3e356d1bd3f"] > img {padding:0}

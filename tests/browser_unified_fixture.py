@@ -20,6 +20,7 @@ from backend.guest_static import GuestStatic
 from backend.model import MockAdapter
 from backend.transcribe import TestTranscriptionAdapter, TranscriptionJobs
 from backend.unified_entry import UnifiedEntry
+from backend.unified_runtime import auth_art_pages
 
 
 def encoded(value):
@@ -61,6 +62,7 @@ def run():
                  "/auth/firebase/config":("application/json",json.dumps({"enabled":True,"expectedOrigin":origin,
                      "publicConfig":{"projectId":project,"authDomain":project+".firebaseapp.com",
                          "apiKey":"AIza"+"x"*35,"appId":"1:1234567890:web:abcdef123456"}}).encode())}
+        pages.update(auth_art_pages(ui))
         server.oxygen_unified = UnifiedEntry(guest=GuestStatic(dist),exchange=exchange,origin=origin,pages=pages)
         Thread(target=server.serve_forever,daemon=True).start()
         try:
@@ -96,7 +98,7 @@ def run():
                     page.get_by_label("Email address").fill(profile["email"])
                     page.get_by_label("Password").fill("test-only-fixture-password")
                     with page.expect_response(lambda r:r.url==origin+"/auth/firebase/session",timeout=8000) as info:
-                        page.get_by_role("button",name="Continue").click()
+                        page.get_by_role("button",name="Continue",exact=True).click()
                     assert info.value.status==200
                     page.wait_for_url(origin+"/")
                     assert profile["name"] in page.request.get(origin+"/account.js").text()

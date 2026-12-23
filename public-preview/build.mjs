@@ -1,5 +1,6 @@
 /** Render build: package only the HTML-shell and its reviewed browser assets. Never serve the repo. */
 import {copyFileSync,lstatSync,mkdirSync,readFileSync,writeFileSync} from "node:fs";
+import {createHash} from "node:crypto";
 import {dirname,join,resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 const root=fileURLToPath(new URL("../",import.meta.url));
@@ -17,12 +18,27 @@ if(chatOrigin && chatOrigin!=="https://oxygen-public-text-api.onrender.com") thr
 const base="before-login/", overlay="oxygen-private-preview/ui/";
 const assets=[
   "assets/oxygen-mark.svg","assets/github-mark.svg","assets/google-drive.png",
-  ...["cal-com","figma","hugging-face","linear","neon","netlify","posthog","redis","supabase","vercel"].map(x=>"assets/plugin-logos/"+x+".svg"),
+  ...["cal-com","figma","hugging-face","linear","neon","netlify","posthog","redis","clickup","framer","supabase","vercel"].map(x=>"assets/plugin-logos/"+x+".svg"),
   "assets/plugin-logos/firecrawl.png","assets/plugin-logos/metabase.png","assets/plugin-logos/prisma.png",
+  "assets/plugin-logos/mongodb-atlas.png","assets/plugin-logos/pinecone.png","assets/plugin-logos/trello.png",
   "data/ui-text.js","data/plugin-catalog.js","data/plugin-logo-registry.js",
   ...["connector-marks","core","sidebar","dialogs","composer","settings","images","plugins",
     "navigation","demo-auth","reply-actions"].map(x=>"scripts/"+x+".js")
 ];
+// Keep logo delivery small and deterministic. Never crawl a directory or download at build time.
+const marks=assets.filter(x=>x.startsWith("assets/plugin-logos/"));
+const rows=[...readFileSync(join(root,base,"data/plugin-logo-registry.js"),"utf8")
+  .matchAll(/^  Object\.freeze\((\{"id":.+\})\),$/gm)].map(m=>JSON.parse(m[1]));
+const reviewed=new Map(rows.map(row=>[row.path,row.sha256]));
+if(marks.length+2>64 || new Set(marks).size!==marks.length || marks.length!==reviewed.size ||
+    rows.length!==reviewed.size || new Set(rows.map(x=>x.id)).size!==rows.length) throw Error("Review logo registry size and IDs");
+let markBytes=0;
+for(const name of marks) {
+  const path=join(root,base,name), st=lstatSync(path);
+  if(!st.isFile() || st.size>256*1024 || (markBytes+=st.size)>4*1024*1024 ||
+      createHash("sha256").update(readFileSync(path)).digest("hex")!==reviewed.get("./"+name))
+    throw Error("Review bundled logo file: "+name);
+}
 mkdirSync(dir); // refuse existing output rather than co-mingling previous files
 function copy(src,target) {
   if (!lstatSync(join(root,src)).isFile()) throw Error("Not a regular static input: "+src);

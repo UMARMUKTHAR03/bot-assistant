@@ -34,7 +34,7 @@ function openSidebarResearch(trigger) {
   trigger.setAttribute("aria-expanded","true");
   $("sidebar-research-popover").hidden=false;
   placeSidebarResearch();
-  if (mobile.matches) $("sidebar-research-popover").querySelector("a").focus({preventScroll:true});
+  if (mobile.matches) $("sidebar-research-popover").querySelector("button:not([hidden]),a[href]").focus({preventScroll:true});
   else trigger.focus({preventScroll:true});
 }
 document.addEventListener("click",event=>{
@@ -51,14 +51,14 @@ document.addEventListener("keydown",event=>{
   const trigger=researchTrigger();
   if (mobile.matches || !trigger || event.target!==trigger || event.shiftKey ||
       event.ctrlKey || event.metaKey || event.altKey || !["Tab","ArrowDown"].includes(event.key)) return;
-  const link=$("sidebar-research-popover").querySelector("a[href]");
+  const link=$("sidebar-research-popover").querySelector("button:not([hidden]),a[href]");
   if (!link) return;
   event.preventDefault();
   link.focus({preventScroll:true});
 });
 $("sidebar-research-popover").addEventListener("keydown",event=>{
   if (event.key!=="Tab") return;
-  const links=[...$("sidebar-research-popover").querySelectorAll("a[href]")];
+  const links=[...$("sidebar-research-popover").querySelectorAll("button:not([hidden]):not([disabled]),a[href]")];
   const edge=event.shiftKey?links[0]:links.at(-1);
   if (document.activeElement!==edge) return;
   const trigger=researchTrigger();
@@ -113,13 +113,37 @@ document.addEventListener("focusin", event => {
 document.addEventListener("pointerdown", event => {
   if (event.target instanceof Node && !sidebarOwnsFocus(event.target)) sidebarHadFocus = false;
 }, true);
-setSidebar(!mobile.matches,false);
-mobile.addEventListener("change", () => {
+// Start wide signed-out desktops on the icon rail. Tablets keep the expanded
+// sidebar, phones use their drawer, and neither overrides an explicit choice.
+const publicHome = $("composer").classList.contains("public-guest-composer");
+const wideDesktop = matchMedia("(min-width:1025px) and (pointer:fine)");
+const sidebarKey = "oxygen-guest-desktop-sidebar";
+let chosenDesktopOpen = null;
+if (publicHome) {
+  try {
+    const saved = localStorage.getItem(sidebarKey);
+    if (saved === "open" || saved === "closed") chosenDesktopOpen = saved === "open";
+  } catch {}
+}
+const preferredDesktopOpen = () => chosenDesktopOpen ?? !(publicHome && wideDesktop.matches);
+function sidebarToggle(open) {
+  if (!mobile.matches) {
+    chosenDesktopOpen = open;
+    if (publicHome) {
+      try { localStorage.setItem(sidebarKey,open ? "open" : "closed"); } catch {}
+    }
+  }
+  setSidebar(open);
+}
+setSidebar(!mobile.matches && preferredDesktopOpen(),false);
+function refreshSidebarLayout() {
   document.body.classList.remove("mobile-open");
   const focused = document.activeElement;
   // The media query can hide the old trigger before this callback, resetting focus to body.
   const moveFocus = sidebarOwnsFocus(focused) || (focused === document.body && sidebarHadFocus);
-  setSidebar(mobile.matches ? false : desktopOpen,moveFocus);
-});
-$("open-sidebar").onclick = $("rail-open").onclick = () => setSidebar(true);
-$("close-sidebar").onclick = $("dismiss-sidebar").onclick = () => setSidebar(false);
+  setSidebar(!mobile.matches && preferredDesktopOpen(),moveFocus);
+}
+mobile.addEventListener("change",refreshSidebarLayout);
+wideDesktop.addEventListener("change",refreshSidebarLayout);
+$("open-sidebar").onclick = $("rail-open").onclick = () => sidebarToggle(true);
+$("close-sidebar").onclick = $("dismiss-sidebar").onclick = () => sidebarToggle(false);

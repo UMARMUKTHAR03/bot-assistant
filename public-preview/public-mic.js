@@ -115,7 +115,7 @@
     cache:"no-store",referrerPolicy:"no-referrer",
     headers:{"Content-Type":"application/octet-stream"},body:bytes,signal});
   async function draft(s) {
-    if(session!==s||s.phase!=="recording"||!s.live||s.draftCtrl||s.drafts>=draftLimit)return;
+    if(session!==s||s.phase!=="recording"||!s.live||s.cursor===null||s.draftCtrl||s.drafts>=draftLimit)return;
     // Show the first words sooner, without sending anything captured before opt-in.
     // Subsequent requests still use the longer chunks and original request cap.
     const size=s.drafts===0?firstDraftBytes:nextDraftBytes;
@@ -243,12 +243,21 @@
       if(session!==s)return;
       await s.ctx.audioWorklet.addModule(worklet.href);
       if(session!==s)return;
-      const node=s.node=new AudioWorkletNode(s.ctx,"oxygen-whisper-pcm",{numberOfInputs:1,numberOfOutputs:1});
+      const node=s.node=new AudioWorkletNode(s.ctx,"oxygen-whisper-pcm-v2",{numberOfInputs:1,numberOfOutputs:1});
       node.onprocessorerror=()=>{if(session===s){revertInterim(s);end(s,"Microphone stopped unexpectedly. "+(s.sentAudio?"Audio already sent cannot be recalled.":"No audio was sent."));}};
       node.port.onmessage=({data})=>{
         if(session!==s||!["recording","stopping"].includes(s.phase))return;
         if(data==="flushed"){finishCapture(s);return;}
-        if(!(data instanceof ArrayBuffer)||data.byteLength!==10240)return;
+        if(data?.type==="draft-boundary"){
+          // Messages arrive in worklet order. Only a matching, current opt-in
+          // authorizes draft bytes, including when toggled off and on rapidly.
+          if(s.phase==="recording" && s.live && s.cursor===null && data.epoch===s.epoch &&
+             Number.isSafeInteger(data.offset) && data.offset%2===0 &&
+             data.offset>=s.size && data.offset<=s.size+10240) s.cursor=data.offset;
+          return;
+        }
+        if(!(data instanceof ArrayBuffer)||data.byteLength===0||data.byteLength>10240||data.byteLength%2 ||
+           (s.phase==="recording" && data.byteLength!==10240))return;
         const count=Math.min(pcmMax-s.size,data.byteLength);
         if(count>0){
           s.parts.push(new Uint8Array(data,0,count));s.size+=count;
@@ -284,7 +293,7 @@
       render("idle","Secure microphone recording is unavailable. You can still type.");return;
     }
     const s=session={phase:"starting",ctrl:new AbortController(),base:field.value,applied:field.value,edited:false,writing:false,parts:[],size:0,
-      live:false,drafts:0,cursor:0,interim:"",sentAudio:false,draftCtrl:null};
+      live:false,epoch:0,drafts:0,cursor:null,interim:"",sentAudio:false,draftCtrl:null};
     void capture(s);
   },true);
   cancel.onclick=()=>{
@@ -297,7 +306,9 @@
     const s=session;
     if(mode!=="draft"||s?.phase!=="recording"||s.drafts>=draftLimit)return;
     s.live=!s.live;
-    if(s.live)s.cursor=s.size;
+    s.cursor=null;
+    ++s.epoch;
+    if(s.live)s.node.port.postMessage({type:"draft-boundary",epoch:s.epoch});
     else {s.draftCtrl?.abort();s.draftCtrl=null;}
     render("recording",s.live
       ?"Live draft is on. Keep speaking while Oxygen collects the first clip to send to Groq."

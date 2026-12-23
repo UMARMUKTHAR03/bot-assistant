@@ -20,10 +20,30 @@ replaceOnce("index.html","connect-src https://oxygen-public-text-api.onrender.co
 replaceOnce("scripts/public-text.js",'"https://oxygen-public-text-api.onrender.com/v1/text"','"/v1/text"');
 replaceOnce("scripts/public-mic.js",'"https://oxygen-public-text-api.onrender.com/v1/mic"','"/v1/mic"');
 replaceOnce("scripts/public-mic.js",'"https://oxygen-before-login-public.onrender.com"','location.origin');
+const imagesMode=process.env.OXYGEN_GUEST_IMAGES || "";
+if (imagesMode && imagesMode !== "cloudflare-free") throw Error("Unknown guest image mode.");
+if (imagesMode) replaceOnce("index.html",'<body class="sidebar-closed"', '<body class="sidebar-closed" data-guest-images="cloudflare-free"');
+const searchMode=process.env.OXYGEN_GUEST_SEARCH || "";
+if (searchMode && searchMode !== "tavily-basic") throw Error("Unknown guest search mode.");
+if (searchMode) replaceOnce("index.html",'<body class="sidebar-closed"', '<body class="sidebar-closed" data-guest-search="tavily-basic"');
+const researchMode=process.env.OXYGEN_GUEST_RESEARCH || "", synthesis=process.env.OXYGEN_GUEST_RESEARCH_SYNTHESIS || "";
+if ((researchMode && (researchMode!=="brief" || !searchMode)) || (synthesis && (synthesis!=="groq-snippets" || !researchMode))) throw Error("Unknown guest research configuration.");
+if (researchMode) replaceOnce("index.html",'<body class="sidebar-closed"', '<body class="sidebar-closed" data-guest-research="brief"');
+if (synthesis) replaceOnce("index.html",'<body class="sidebar-closed"', '<body class="sidebar-closed" data-guest-synthesis="groq-snippets"');
 const entryPage=join(guest,"index.html");
 const markup=readFileSync(entryPage,"utf8");
 if (!markup.includes('href="#login"')) throw Error("Missing released login links");
-writeFileSync(entryPage,markup.replaceAll('href="#login"','href="/auth/firebase/login"'));
+// Resolve literal gates in the HTML too: users can activate links before JS runs
+// or open them in another tab. Only the opt-in signup runtime unhides signup.
+writeFileSync(entryPage,markup
+  .replace('<body class="sidebar-closed"', '<body class="sidebar-closed" data-guest-auth="login"')
+  .replaceAll('href="#login"','href="/auth/firebase/login"')
+  .replace('href="#login?view=chat-search" aria-haspopup="dialog"','href="/auth/firebase/login"')
+  .replaceAll('href="#signup"','hidden data-signup-gate href="/auth/firebase/login"')
+  .replaceAll("Try the demo sign-in flow. This preview does not browse, compare sources or save research reports.","Guest research briefs are off in this build. Signing in does not run research.")
+  .replaceAll("Try a sample workspace without creating an account.","Sign in to open your Oxygen workspace.")
+  .replace("Public Oxygen Chat and dictation preview. Accounts and search are off.","Public Oxygen guest chat, dictation and account sign-in.")
+  .replace("Limited public Chat and dictation. Voice calls, web search and accounts are off.","Limited guest chat and dictation. See Help for optional tools."));
 
 const files=[];
 function walk(relative=""){
