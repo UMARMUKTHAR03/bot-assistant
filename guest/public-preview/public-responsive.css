@@ -552,3 +552,12 @@ body[data-guest-auth] #sidebar .sidebar-account .pill {margin-block-start:4px}
   body[data-guest-auth] #rail-shortcuts .nav-item,
   body[data-guest-auth] #sidebar nav[aria-label="Oxygen"] .nav-item {min-block-size:44px}
 }
+
+/* Compact account chooser, distinct from the actual credential page. */
+#info.guest-auth-chooser {width:min(380px,calc(100% - 28px));padding:26px;text-align:center}
+#info.guest-auth-chooser .dialog-icon {margin:0 auto 12px;background:transparent}
+#info.guest-auth-chooser h2 {margin:0;font-size:22px;line-height:1.25}
+#info.guest-auth-chooser p {margin:10px 0 20px;line-height:1.45}
+#info.guest-auth-chooser .dialog-actions {display:grid;grid-template-columns:1fr;gap:8px;justify-items:stretch}
+#info.guest-auth-chooser .dialog-actions a {width:100%;justify-content:center;min-height:44px}
+#info.guest-auth-chooser .dialog-actions a[hidden] {display:none}

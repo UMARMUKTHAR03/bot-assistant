@@ -198,6 +198,35 @@ def fixture(guest, browser, touch, enabled):
     if touch:
         p.locator("#open-sidebar").click()
         gate(p.locator("#iphone-sidebar-search"))
+    # Main account CTAs first show a compact credential-free same-page chooser.
+    # Its explicit final links retain the original fixed auth destinations.
+    for side in (False, True):
+        for signup in ([False, True] if enabled else [False]):
+            p.goto(APP)
+            if side and (not p.locator("#demo-sidebar-account a.pill:visible").count() or p.locator("#sidebar").evaluate("el=>el.inert")):
+                p.locator("#open-sidebar" if touch else "#rail-open").click()
+            triggers = p.locator("#demo-sidebar-account a.pill:visible" if side else "#demo-account-actions a:visible")
+            trigger = triggers.last if signup else triggers.first
+            count = len(auth)
+            expect(trigger).to_have_attribute("aria-haspopup", "dialog")
+            trigger.focus(); trigger.press("Enter")
+            dialog = p.locator("#info.guest-auth-chooser")
+            expect(dialog).to_be_visible()
+            expect(dialog).to_contain_text("Oxygen is an independent service.")
+            expect(p).to_have_url(APP)
+            assert len(auth)==count and dialog.locator("input,textarea").count()==0
+            assert dialog.bounding_box()["width"]<=380 and dialog.bounding_box()["x"]>=0
+            links=dialog.locator("#dialog-actions a:visible")
+            expect(links).to_have_count(2 if enabled else 1)
+            p.keyboard.press("Escape")
+            expect(dialog).to_be_hidden(); expect(trigger).to_be_focused()
+            trigger.click(); expect(dialog).to_be_visible()
+            p.locator("#info .dialog-close button").click()
+            expect(dialog).to_be_hidden(); expect(trigger).to_be_focused()
+            trigger.click(); expect(dialog).to_be_visible()
+            gate(links.last if signup else links.first,signup=signup)
+            assert len(auth)==count+1
+            intent(None)
     assert not unexpected, unexpected
     assert not errors, errors
     context.close()

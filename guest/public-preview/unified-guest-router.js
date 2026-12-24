@@ -41,6 +41,32 @@ navigate=function(key,category="") {
   setMenu(false);
   originalGuestNavigate(key,category);
 };
+// Only account CTAs open the compact chooser. Feature gates and connector
+// links keep their existing fixed auth routes and intent behavior. The chooser
+// never receives credentials; its links lead to Oxygen's actual auth page.
+let authChooserTrigger = null;
+for (const link of document.querySelectorAll("#demo-account-actions a[href], #demo-sidebar-account a.pill[href]")) {
+  link.setAttribute("aria-haspopup","dialog");
+  link.setAttribute("aria-controls","info");
+  link.addEventListener("click",event=>{
+    if (!inPage(event) || event.defaultPrevented || link.hidden || !document.body.dataset.guestAuth) return;
+    event.preventDefault();
+    authChooserTrigger=link;
+    const mark=document.createElement("img");
+    mark.src="./assets/oxygen-mark.svg"; mark.alt=""; mark.width=24; mark.height=24;
+    modal.classList.add("guest-auth-chooser");
+    modal.setAttribute("aria-describedby","dialog-description");
+    presentDialog({title:document.body.dataset.guestAuth==="signup" ? "Log in or sign up" : "Log in to Oxygen",
+      text:"Continue to your Oxygen account. Oxygen is an independent service.",mark});
+  });
+}
+modal.addEventListener("close",()=>{
+  if(!authChooserTrigger) return;
+  const previous=authChooserTrigger; authChooserTrigger=null;
+  modal.classList.remove("guest-auth-chooser");
+  modal.removeAttribute("aria-describedby");
+  if(previous.isConnected && previous.getClientRects().length) previous.focus({preventScroll:true});
+});
 window.addEventListener("hashchange",()=>paintPreviewRoute());
 applyOxygenLocale();
 paintPreviewRoute(false);
