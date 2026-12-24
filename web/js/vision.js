@@ -159,7 +159,7 @@
     function showMenu() {
         if (!activeCall || activeCall.minimized) return;
         // The separate Dot menu must not obscure Mute, End or the consent preview.
-        callOptionsToggle.setAttribute("aria-expanded", "false");
+        setCallOptionsExpanded(false);
         const session = activeCall;
         const choice = ++choiceEpoch;
         let attempt = 0;

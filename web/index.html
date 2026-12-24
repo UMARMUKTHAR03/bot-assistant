@@ -38,7 +38,7 @@
     <script src="/reply-tools.js" defer></script>
 
 </head>
-<body>
+<body class="chat-thread-mode">
     <svg class="ui-defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
         <!-- Main 8 Dot-style mascots -->
 
@@ -209,11 +209,11 @@
                 <input id="sidebar-search-input" type="search" placeholder="Search recent chats…" aria-label="Search recent chats">
             </div>
             <nav class="sidebar-nav" aria-label="ChatTPG navigation">
-                <button id="new-chat-btn" class="sidebar-item" type="button">
+                <button id="new-chat-btn" class="sidebar-item is-active" type="button">
                     <svg class="ui-icon" aria-hidden="true"><use href="#icon-newchat"/></svg>
                     <span>New chat</span>
                 </button>
-                <button id="dot-mode-btn" class="sidebar-item is-active" type="button">
+                <button id="dot-mode-btn" class="sidebar-item" type="button">
                     <svg class="ui-icon sidebar-dot-icon" aria-hidden="true"><use href="#icon-dod-launcher"/></svg>
                     <span data-assistant-name>TOD</span>
                     <span id="sidebar-call-dot" class="sidebar-call-dot" hidden role="status" aria-live="polite" title="Call in progress"><svg class="ui-icon" aria-hidden="true"><use href="#icon-phone"/></svg><span class="sidebar-call-label sr-only">In call</span></span>
@@ -357,11 +357,11 @@
                         </div>
                         <div class="header-actions">
                             <details id="assistant-menu" class="theme-menu">
-                                <summary aria-label="More assistant actions" title="More"><svg class="ui-icon" aria-hidden="true"><use href="#icon-settings"/></svg></summary>
-                                <div class="theme-options" role="group" aria-label="Assistant actions">
+                                <summary aria-label="More assistant actions" aria-controls="assistant-action-options" title="More"><svg class="ui-icon" aria-hidden="true"><use href="#icon-settings"/></svg></summary>
+                                <div id="assistant-action-options" class="theme-options" role="group" aria-label="Assistant actions">
                                     <button id="pause-action" type="button" data-assistant-action="pause"><svg class="ui-icon" aria-hidden="true"><use href="#icon-pause-assistant"/></svg><span>Pause</span></button>
-                                    <button type="button" class="assistant-menu-disclosure" aria-expanded="false" aria-controls="assistant-menu-advanced"><svg class="ui-icon" aria-hidden="true"><use href="#icon-gear"/></svg><span>Advanced</span><svg class="ui-icon menu-chevron" aria-hidden="true"><use href="#icon-chevron-right"/></svg></button>
-                                    <div class="assistant-menu-subgroup" id="assistant-menu-advanced" hidden>
+                                    <button id="assistant-advanced-toggle" type="button" class="assistant-menu-disclosure" aria-expanded="false" aria-controls="assistant-menu-advanced"><svg class="ui-icon" aria-hidden="true"><use href="#icon-gear"/></svg><span>Advanced</span><svg class="ui-icon menu-chevron" aria-hidden="true"><use href="#icon-chevron-right"/></svg></button>
+                                    <div class="assistant-menu-subgroup" id="assistant-menu-advanced" role="group" aria-labelledby="assistant-advanced-toggle" hidden>
                                         <button type="button" data-assistant-action="reboot"><svg class="ui-icon" aria-hidden="true"><use href="#icon-reboot-assistant"/></svg><span>Reboot assistant</span></button>
                                         <button class="danger-text" type="button" data-assistant-action="delete"><svg class="ui-icon" aria-hidden="true"><use href="#icon-trash"/></svg><span>Delete assistant data</span></button>
                                     </div>

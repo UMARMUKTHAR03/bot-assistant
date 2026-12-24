@@ -521,8 +521,8 @@
   #assistant-menu .theme-options[data-submenu-side=right] #assistant-menu-advanced {position:absolute;bottom:0;width:min(15rem,calc(100vw - 1rem));margin:0;padding:.3rem;border:1px solid var(--border);border-radius:.8rem;background:var(--surface);box-shadow:0 10px 24px #0003}
   #assistant-menu .theme-options[data-submenu-side=left] #assistant-menu-advanced {right:calc(100% + .3rem)}
   #assistant-menu .theme-options[data-submenu-side=right] #assistant-menu-advanced {left:calc(100% + .3rem)}
-  #assistant-menu .theme-options[data-submenu-side=left] .assistant-menu-disclosure[aria-expanded=true] .menu-chevron {transform:rotate(180deg)}
-  #assistant-menu .theme-options[data-submenu-side=right] .assistant-menu-disclosure[aria-expanded=true] .menu-chevron {transform:none}
+  #assistant-menu .theme-options[data-submenu-side=left] .assistant-menu-disclosure .menu-chevron {transform:rotate(180deg)}
+  #assistant-menu .theme-options[data-submenu-side=right] .assistant-menu-disclosure .menu-chevron {transform:none}
 }
 @media(max-width:42rem) {
   body:not(.chat-thread-mode) #assistant-menu .theme-options {max-width:calc(100vw - 1rem);overflow:auto}

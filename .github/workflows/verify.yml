@@ -19,6 +19,8 @@ jobs:
       - run: node --test tests/test_email_action_return.mjs tests/test_google_redirect_guard.mjs tests/test_drive_picker.mjs
       - name: Check expired workspace session and replacement-cookie isolation
         run: python -m tests.browser_workspace_session
+      - name: Preserve explicit navigation during signed-in boot
+        run: python -m tests.browser_workspace_boot_navigation
       - name: Check native-inspired web navigation, profile and voice modes
         run: |
           python -m tests.browser_native_navigation
@@ -37,6 +39,7 @@ jobs:
           python -m tests.browser_dod_persistent_call
           python -m tests.browser_tod_background_call
           python -m tests.browser_tod_visual_reference
+          python -m tests.browser_tod_more_a11y
           python -m tests.browser_browser_skydive_surface
       - run: for script in web/js/*.js; do node --check "$script"; done
       - name: Check compact sign-in, signup, QR and provider gates

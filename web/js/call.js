@@ -63,7 +63,16 @@ captionToggle.onclick = () => {
 const callOptions=document.createElement("div");callOptions.className="call-options";
 const callOptionsToggle=document.createElement("button");callOptionsToggle.id="call-options-toggle";callOptionsToggle.type="button";callOptionsToggle.textContent="Call options";callOptionsToggle.setAttribute("aria-label","Call options");
 callOptionsToggle.setAttribute("aria-expanded","false");
-callOptionsToggle.onclick=()=>callOptionsToggle.setAttribute("aria-expanded",String(callOptionsToggle.getAttribute("aria-expanded")!=="true"));
+callOptionsToggle.onclick = () => {
+    const open = callOptionsToggle.getAttribute("aria-expanded") !== "true";
+    if (open) {
+        // Explicit call controls take precedence over any hover disclosure
+        // in the same More panel. Both subgroups cannot be open together.
+        stopAssistantHoverClose();
+        resetAssistantDisclosures(callActionsMenu);
+    }
+    setCallOptionsExpanded(open);
+};
 callOptions.append(callOptionsToggle,captionToggle);
 const callIdentity = callPanel.querySelector(".call-identity");
 const callContent = callPanel.querySelector(".call-panel-content");
@@ -74,14 +83,24 @@ callAudio.setAttribute("aria-label", "Audio output");
 const secondaryMenu = document.createElement("div");
 secondaryMenu.id = "dot-call-secondary-menu";
 secondaryMenu.className = "dot-call-secondary-menu";
-secondaryMenu.setAttribute("aria-label", "Additional call controls");
+secondaryMenu.setAttribute("role", "group");
+secondaryMenu.setAttribute("aria-labelledby",callOptionsToggle.id);
+secondaryMenu.hidden = true;
 const secondary = document.createElement("div");
 secondary.className = "dot-call-secondary";
 secondary.hidden = true;
 const callActionsMenu = document.querySelector("#assistant-menu");
 callActionsMenu.querySelector(".theme-options").prepend(secondary);
+function setCallOptionsExpanded(expanded) {
+    // Keep DOM visibility and the button's accessibility state in lockstep.
+    // Outside the owning TOD view the controls are not available.
+    const open = Boolean(expanded && callActionsMenu.open && !secondary.hidden &&
+        secondaryMenu.isConnected && activeCall?.mode === "dot" && callViewVisible(activeCall));
+    callOptionsToggle.setAttribute("aria-expanded",String(open));
+    secondaryMenu.hidden = !open;
+}
 callActionsMenu.addEventListener("toggle", () => {
-    if (!callActionsMenu.open) callOptionsToggle.setAttribute("aria-expanded","false");
+    if (!callActionsMenu.open) setCallOptionsExpanded(false);
 });
 secondaryMenu.addEventListener("click", event => {
     const button = event.target.closest("button");
@@ -90,7 +109,7 @@ secondaryMenu.addEventListener("click", event => {
     // consent dialogs retain their original event handlers and ownership.
     const focusWasInMenu = secondary.contains(document.activeElement);
     callActionsMenu.open = false;
-    callOptionsToggle.setAttribute("aria-expanded","false");
+    setCallOptionsExpanded(false);
     // A menu action opening a dialog/card may already move focus. If it
     // did not, return keyboard users to the persistent More control.
     if (focusWasInMenu && (secondary.contains(document.activeElement) || document.activeElement === document.body)) {
@@ -108,6 +127,7 @@ function syncCallControls(dotMode) {
         if (liveTranscriptButton.parentElement !== secondaryMenu) secondaryMenu.append(...[video,captionToggle,liveTranscriptButton,callMinimize,callAudio].filter(Boolean));
         callOptionsToggle.setAttribute("aria-controls",secondaryMenu.id);
     } else {
+        setCallOptionsExpanded(false);
         if (callOptions.parentElement !== callIdentity) callIdentity.append(callOptions,liveTranscriptButton);
         if (secondaryMenu.parentElement === callOptions) {
             const video = document.querySelector("#call-video");
@@ -122,7 +142,7 @@ function syncCallControls(dotMode) {
 secondary.addEventListener("keydown", e => {
     if (e.key === "Escape" && callOptionsToggle.getAttribute("aria-expanded")==="true") {
         e.preventDefault();e.stopPropagation();
-        callOptionsToggle.setAttribute("aria-expanded","false");
+        setCallOptionsExpanded(false);
         callOptionsToggle.focus();
     }
 });
@@ -301,7 +321,7 @@ function syncCallSurface() {
     captionToggle.disabled = minimized;
     callMinimize.disabled = minimized;
     callOptions.hidden=!visibleCall;callOptionsToggle.hidden=voiceMode;
-    if(!visibleCall||minimized)callOptionsToggle.setAttribute("aria-expanded","false");
+    if(!visibleCall||minimized)setCallOptionsExpanded(false);
     callPanel.dataset.mode = activeCall?.mode || "dot";
     callBar.dataset.mode = activeCall?.mode || "dot";
     for (const node of document.querySelectorAll(".standard-voice-name,.voice-orb")) node.hidden = !voiceMode;
@@ -1416,7 +1436,7 @@ function closeCallViewPanels() {
     downloadTranscript.hidden = true;
     if (compactProfile.open) compactProfile.close();
     document.body.classList.remove("rail-expanded");
-    callOptionsToggle.setAttribute("aria-expanded","false");
+    setCallOptionsExpanded(false);
     document.querySelector("#assistant-menu").open = false;
 }
 function suspendTODCall(call) {

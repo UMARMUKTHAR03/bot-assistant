@@ -371,6 +371,7 @@
 #assistant-menu #call-options-toggle:hover {background:var(--subtle)}
 #assistant-menu #call-options-toggle::after {content:"";width:.4rem;height:.4rem;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin-inline-start:auto;}
 #assistant-menu #call-options-toggle[aria-expanded=true]::after {transform:rotate(225deg)}
+.dot-call-secondary-menu[hidden] {display:none!important}
 .dot-call-secondary-menu {display:none;position:static;padding:.15rem .2rem .2rem .5rem;min-width:0;border-inline-start:1px solid var(--border);}
 .dot-call-secondary .call-options:has(#call-options-toggle[aria-expanded=true]) .dot-call-secondary-menu {display:grid;gap:.1rem}
 body.call-active .dot-call-secondary-menu > button {display:flex!important;align-items:center;justify-content:flex-start;gap:.45rem;min-height:44px;min-width:44px;width:100%;height:auto;position:static!important;inset:auto!important;padding:.3rem .5rem;border:0;background:transparent;color:var(--ink);border-radius:.4rem;text-align:start}
@@ -457,7 +458,7 @@ body:not(.chat-thread-mode) .header-actions :is(#call-open,#profile-open,#assist
 @media(max-width:42rem) {
   body.dot-call-active:not(.chat-thread-mode) .chat-header #call-open {display:grid!important}
   body.dot-call-active:not(.chat-thread-mode) .center-identity-wrap {visibility:hidden}
-  body.dot-call-active #assistant-menu .theme-options {
+  body:not(.chat-thread-mode) #assistant-menu .theme-options {
     position:fixed;inset:3.3rem .5rem auto auto;max-width:calc(100vw - 1rem);
     max-height:calc(100dvh - 4rem);
   }

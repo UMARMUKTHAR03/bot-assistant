@@ -414,27 +414,35 @@ function openAssistantEditor(action) {
 function resetAssistantDisclosures(container) {
     for (const button of container.querySelectorAll(".assistant-menu-disclosure")) {
         button.setAttribute("aria-expanded", "false");
+        delete button.dataset.openBy;
         const group = document.getElementById(button.getAttribute("aria-controls"));
         if (group) group.hidden = true;
     }
 }
 function positionAssistantAdvanced() {
-    const submenu = document.querySelector("#assistant-menu-advanced");
-    if (submenu.hidden) return;
+    if (!assistantMenu.open) return;
     const panel = assistantMenu.querySelector(".theme-options");
     const rect = panel.getBoundingClientRect();
     const width = Math.min(240, innerWidth - 16);
     panel.dataset.submenuSide = innerWidth <= 672 ? "inline" : rect.left >= width + 12 ? "left" : innerWidth - rect.right >= width + 12 ? "right" : "inline";
 }
 window.addEventListener("resize", positionAssistantAdvanced);
-function toggleAssistantDisclosure(button, container) {
-    const expanded = button.getAttribute("aria-expanded") === "true";
+function showAssistantDisclosure(button, container, source) {
     resetAssistantDisclosures(container);
-    if (!expanded) {
-        button.setAttribute("aria-expanded", "true");
-        document.getElementById(button.getAttribute("aria-controls")).hidden = false;
-        if (container === assistantMenu) positionAssistantAdvanced();
-    }
+    if (container === assistantMenu) setCallOptionsExpanded(false);
+    button.setAttribute("aria-expanded", "true");
+    button.dataset.openBy = source;
+    document.getElementById(button.getAttribute("aria-controls")).hidden = false;
+    if (container === assistantMenu) positionAssistantAdvanced();
+}
+function toggleAssistantDisclosure(button, container, pointerActivation = false) {
+    stopAssistantHoverClose();
+    if (button.getAttribute("aria-expanded") === "true") {
+        if (pointerActivation && button.dataset.openBy === "hover") {
+            // First explicit click pins the preview; second click dismisses.
+            button.dataset.openBy = "explicit";
+        } else resetAssistantDisclosures(container);
+    } else showAssistantDisclosure(button,container,"explicit");
 }
 // On fine-pointer desktop, disclose Advanced on hover, with enough time
 // to cross the small gap into the side panel. Touch and keyboard activation
@@ -447,7 +455,10 @@ function stopAssistantHoverClose() {
 }
 function openAssistantHover(button, container) {
     stopAssistantHoverClose();
-    if (button.getAttribute("aria-expanded") !== "true") toggleAssistantDisclosure(button, container);
+    // A deliberate Call options disclosure must not be dismissed by the
+    // pointer merely passing over Advanced.
+    if (container === assistantMenu && callOptionsToggle.getAttribute("aria-expanded") === "true") return;
+    if (button.getAttribute("aria-expanded") !== "true") showAssistantDisclosure(button,container,"hover");
 }
 function wireAssistantDisclosureHover(container) {
     for (const button of container.querySelectorAll(".assistant-menu-disclosure")) {
@@ -457,8 +468,11 @@ function wireAssistantDisclosureHover(container) {
             if (button.contains(event.relatedTarget) || group.contains(event.relatedTarget)) return;
             stopAssistantHoverClose();
             assistantHoverClose = setTimeout(() => {
-                if (container.isConnected && !button.matches(":hover") && !group.matches(":hover") &&
-                    !group.contains(document.activeElement)) resetAssistantDisclosures(container);
+                if (container.isConnected && button.dataset.openBy === "hover" &&
+                    !button.matches(":hover") && !group.matches(":hover") &&
+                    !button.contains(document.activeElement) && !group.contains(document.activeElement)) {
+                    resetAssistantDisclosures(container);
+                }
             }, 250);
         };
         button.addEventListener("pointerenter", event => {
@@ -474,17 +488,35 @@ function closeAssistantMenu(restoreFocus = false) {
     stopAssistantHoverClose();
     assistantMenu.open = false;
     resetAssistantDisclosures(assistantMenu);
+    setCallOptionsExpanded(false);
     if (restoreFocus) assistantMenu.querySelector("summary").focus();
 }
 assistantMenu.addEventListener("toggle", () => {
-    if (!assistantMenu.open) resetAssistantDisclosures(assistantMenu);
+    if (!assistantMenu.open) {
+        stopAssistantHoverClose();
+        resetAssistantDisclosures(assistantMenu);
+        setCallOptionsExpanded(false);
+    } else positionAssistantAdvanced();
+});
+// A disclosure is part of the normal page tab order, not a modal focus trap.
+// When focus moves outside, dismiss it without stealing the new focus target.
+assistantMenu.addEventListener("focusout", event => {
+    if (assistantMenu.open && event.relatedTarget && !assistantMenu.contains(event.relatedTarget)) {
+        closeAssistantMenu();
+    }
+});
+assistantMenu.addEventListener("focusin", event => {
+    const preview = assistantMenu.querySelector('.assistant-menu-disclosure[data-open-by="hover"]');
+    if (!preview) return;
+    const group = document.getElementById(preview.getAttribute("aria-controls"));
+    if (!preview.contains(event.target) && !group.contains(event.target) &&
+        !preview.matches(":hover") && !group.matches(":hover")) resetAssistantDisclosures(assistantMenu);
 });
 assistantMenu.addEventListener("click", (event) => {
     const disclosure = event.target.closest(".assistant-menu-disclosure");
     if (disclosure) {
-        if (assistantFineHover.matches && event.detail > 0 &&
-            disclosure.matches(":hover")) openAssistantHover(disclosure, assistantMenu);
-        else toggleAssistantDisclosure(disclosure, assistantMenu);
+        toggleAssistantDisclosure(disclosure, assistantMenu,
+            assistantFineHover.matches && event.detail > 0 && disclosure.matches(":hover"));
         return;
     }
     const action = event.target.closest("[data-assistant-action]")?.dataset.assistantAction;
@@ -497,7 +529,10 @@ assistantMenu.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && assistantMenu.open) {
         event.preventDefault();
         const disclosure = assistantMenu.querySelector(".assistant-menu-disclosure[aria-expanded=true]");
-        if (disclosure) {
+        if (assistantMenu.contains(callOptionsToggle) && callOptionsToggle.getAttribute("aria-expanded")==="true") {
+            setCallOptionsExpanded(false);
+            callOptionsToggle.focus();
+        } else if (disclosure) {
             resetAssistantDisclosures(assistantMenu);
             disclosure.focus();
         } else closeAssistantMenu(true);
@@ -959,6 +994,7 @@ async function openSpaceView() {
 }
 
 function closeSpaceView() {
+    ++workspaceViewEpoch;
     if (!activeCall && (profileOpen || browserOpen || transcriptOpen)) {
         profileOpen = browserOpen = transcriptOpen = false;
         syncCallSurface();
@@ -2462,6 +2498,16 @@ function workspaceReferenceNotice(asset) {
     return asset.attribution === true ?
         "Vercel, the Vercel design, Next.js and related marks, designs and logos are trademarks or registered trademarks of Vercel, Inc. or its affiliates in the US and other countries." : asset.attribution;
 }
+// The recorded directory is informational. Only a reviewed exact-ID
+// crosswalk may link to a separately enabled workspace connector.
+function workspaceReferenceConnector(item) {
+    const row=Object.values(directoryGroups).flat().find(row=>row[4]===item.id && Object.hasOwn(connectorSpecs,row[0]));
+    if(!row)return null;
+    const name=row[0];
+    const hosted=name==="Google Drive" && hostedDriveConfigured();
+    const local=manualConnectorsAllowed();
+    return {name,hosted,local,canOpen:hosted||local};
+}
 function showWorkspaceReferenceDetail(item) {
     const dlg=prefDialog(workspaceReferenceName(item));
     const asset=workspaceReferenceAsset(item.id);
@@ -2470,16 +2516,28 @@ function showWorkspaceReferenceDetail(item) {
     const heading=prefNode("div",null,"directory-detail-art");
     heading.append(site?workspaceReferencePublisherLink(item,mark):mark);
     if (site) heading.append(prefNode("span","Publisher website ↗"));
-    dlg.append(heading,prefNode("p","Service unavailable. Independent listing, not a ChatTPG integration."));
+    const connector=workspaceReferenceConnector(item);
+    dlg.append(heading,prefNode("p",connector?.canOpen?
+        "Independent reference listing. This listing does not connect your account.":
+        "Service unavailable. Independent listing, not a ChatTPG integration."));
     if (site) {
         dlg.append(prefNode("p","Visit the publisher website. No account can be connected here."));
     } else {
         if (!asset) dlg.append(prefNode("p","ChatTPG category illustration."));
         if (item.referenceSummary) dlg.append(prefNode("p",item.referenceSummary));
         if(item.referenceDesktopOnly) dlg.append(prefNode("p","The saved reference marked this listing desktop only."));
-        const local=Object.values(directoryGroups).flat().find(row=>row[4]===item.id && connectorSpecs[row[0]]);
-        if (local) dlg.append(prefNode("p","ChatTPG has a separate local-only connector for this service. This listing does not grant access."),
-            prefButton("View ChatTPG connector",()=>{dlg.close();openConnector(local[0]);}));
+    }
+    if(connector){
+        if(connector.hosted){
+            dlg.append(prefNode("p","ChatTPG has a separate hosted Google Drive connector. Check its availability and connection status for your current login before proceeding."));
+        }else if(connector.local){
+            dlg.append(prefNode("p","ChatTPG has a separate local-only connector for this service in this installation. This listing does not grant access."));
+        }else if(connector.name==="Google Drive"){
+            dlg.append(prefNode("p","The hosted Google Drive connector is not enabled for this login. A separate local installation can list file names."));
+        }else{
+            dlg.append(prefNode("p","ChatTPG's separate connector for this service is available only in a local installation."));
+        }
+        if(connector.canOpen)dlg.append(prefButton("View ChatTPG connector",()=>{dlg.close();openConnector(connector.name);}));
     }
     const notice=workspaceReferenceNotice(asset);
     if(notice) dlg.append(prefNode("p",notice,"profile-meta"));
@@ -2828,7 +2886,8 @@ function renderPluginsDirectory() {
                 wrapper.dataset.referenceId=item.id;
                 const asset=marks.get(item.id);
                 const label=prefNode("span",workspaceReferenceName(item));
-                label.append(prefNode("small","Service unavailable · Reference listing"));
+                label.append(prefNode("small",workspaceReferenceConnector(item)?.canOpen?
+                    "Reference listing · Separate connector":"Service unavailable · Reference listing"));
                 const button=prefButton("",()=>showWorkspaceReferenceDetail(item),"directory-reference-button");
                 button.setAttribute("aria-label","About reference plugin "+item.name);
                 const icon=workspacePluginMark(item.id,categories.get(item.id),true);

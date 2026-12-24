@@ -51,6 +51,9 @@ let editingKey = null;
 let lastTextTiming = null;
 let activeThreadId = "__draft__";
 let threadEpoch = 0;
+// Full-page navigation is independent of the selected conversation. A view
+// chosen while the initial requests load must win over startup preferences.
+let workspaceViewEpoch = 0;
 let threadListData = [];
 let activeSpeechAudio = null;
 
@@ -2704,7 +2707,8 @@ async function loadConversations() {
     }
 }
 
-async function switchThread(threadId) {
+async function switchThread(threadId, {preserveView = false} = {}) {
+    if (workspaceSessionBlocked) return;
     const epoch = ++threadEpoch;
     interruptTextSends(true);
     if (!activeCall) stopReading();
@@ -2716,9 +2720,10 @@ async function switchThread(threadId) {
     window.changeDraft?.(threadId);
     window.draftProject = "";
     window.draftProjectId = null;
-    if (typeof closeSpaceView === "function") {
+    if (!preserveView && typeof closeSpaceView === "function") {
         closeSpaceView();
     }
+    const viewEpoch = workspaceViewEpoch;
     if (activeThreadId !== threadId) {
         window.tempPersonalized = threadId === "__temp__" && window.prefs?.temporaryPersonalized === true;
     }
@@ -2751,15 +2756,17 @@ async function switchThread(threadId) {
     if (typeof syncCallSurface === "function") {
         syncCallSurface();
     }
-    closeMobileSidebar();
+    if (!preserveView) closeMobileSidebar();
     callCardNodes.clear();
     savedCallCards = [];
     if (isDraft || isTemp) {
         showHistory([]);
         syncLockState();
         renderFilteredConversations();
-        if (!matchMedia("(max-width:42rem)").matches) input?.focus();
-        else input?.blur();
+        if (!preserveView) {
+            if (!matchMedia("(max-width:42rem)").matches) input?.focus();
+            else input?.blur();
+        }
         return;
     }
     showHistory([]);
@@ -2770,10 +2777,12 @@ async function switchThread(threadId) {
         showHistory(data.messages || []);
         scheduleRecapPoll();
     } catch {
-        showTurnStatus("Could not switch conversation.", true);
+        if (epoch === threadEpoch && !workspaceSessionBlocked) showTurnStatus("Could not switch conversation.", true);
     }
+    if (epoch !== threadEpoch || workspaceSessionBlocked) return;
     await loadConversations();
-    if (!matchMedia("(max-width:42rem)").matches) input?.focus();
+    if (!preserveView && epoch === threadEpoch && viewEpoch === workspaceViewEpoch &&
+        !workspaceSessionBlocked && !matchMedia("(max-width:42rem)").matches) input?.focus();
 }
 
 function closeMobileSidebar() {
@@ -3035,15 +3044,28 @@ async function start() {
     const statusRequest = request("/api/status");
     const [status] = await Promise.allSettled([statusRequest, loadConversations()]);
     await window.prefsReady;
+    if (workspaceSessionBlocked) return;
     if (status.status === "fulfilled") window.setPersonalProvider?.(status.value.personal);
     const requested = new URLSearchParams(location.search).get("thread");
     const target = new URLSearchParams(location.search).get("view") === "new" ? "__draft__"
         : requested === "dot" ? "dot" : threadListData.find(c => c.id === requested)?.id;
     if (!threadEpoch) {
-        await switchThread(target || (window.prefs?.workspace === "Dot" ? "dot" : "__draft__"));
-        if (!target && window.prefs?.workspace === "Work") document.querySelector('[data-work-mode="work"]').click();
-        if (!target && window.prefs?.workspace === "Space") sidebarSpaceBtn.click();
+        if (workspaceViewEpoch) {
+            // Initialize the underlying draft, not the view the user already
+            // selected. No hiding panels, closing the drawer or stealing focus.
+            await switchThread("__draft__", {preserveView:true});
+        } else {
+            const previousView = workspaceViewEpoch;
+            await switchThread(target || (window.prefs?.workspace === "Dot" ? "dot" : "__draft__"));
+            // One epoch for this startup thread switch; a later view/thread
+            // change wins, including while the linked conversation is loading.
+            if (threadEpoch === 1 && workspaceViewEpoch === previousView + 1 && !workspaceSessionBlocked && !target) {
+                if (window.prefs?.workspace === "Work") document.querySelector('[data-work-mode="work"]').click();
+                if (window.prefs?.workspace === "Space") sidebarSpaceBtn.click();
+            }
+        }
     }
+    if (workspaceSessionBlocked) return;
     if (status.status === "fulfilled") {
         modelStatus.textContent = status.value.message;
         if (status.value.download) {
