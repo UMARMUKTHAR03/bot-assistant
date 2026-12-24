@@ -53,7 +53,7 @@ def journeys(p, width, height, touch):
             expect(card.locator('img')).to_have_js_property('complete',True)
             assert card.locator('img').evaluate('i=>i.naturalWidth===64')
             expect(card.locator('img')).to_have_attribute('src','/plugin-category/communication.png')
-            card.click(); dlg=p.locator('dialog[open]'); expect(dlg).to_contain_text('local Oxygen installation'); expect(dlg).to_contain_text('has no authorized connector')
+            card.click(); dlg=p.locator('dialog[open]'); expect(dlg).to_contain_text('Local read-only connectors are available in a local installation'); expect(dlg).to_contain_text('Not connected. Service unavailable: hosted authorization for this service has not been configured.')
             expect(dlg.locator('input[type=password]')).to_have_count(0); dlg.get_by_role('button',name='Close',exact=True).click()
             p.locator('#plugins-view select[aria-label="Filter directory"]').select_option('available')
             expect(card).to_have_count(0)
