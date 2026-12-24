@@ -24,8 +24,8 @@ body:not(.chat-thread-mode) .chat-header {
 body:not(.chat-thread-mode) .conversation {padding-top:6.65rem}
 body:not(.chat-thread-mode) .header-actions {gap:.38rem}
 body:not(.chat-thread-mode) .header-actions :is(#call-open,#profile-open,summary) {
-    background:color-mix(in srgb,var(--chat-backdrop) 88%, transparent);border-radius:50%;width:2.3rem;height:2.3rem;
-    box-shadow:0 2px 12px #0001,0 0 0 1px color-mix(in srgb,var(--ink) 8%, transparent);
+    background:transparent;border:0;border-radius:50%;width:2.3rem;height:2.3rem;
+    box-shadow:none;
 }
 body:not(.chat-thread-mode) .header-actions :is(#call-open,#profile-open,summary):hover {background:var(--subtle)}
 @keyframes blink-eyes {0%,90%,96%,100% {transform:scaleY(1)} 93% {transform:scaleY(.15)}}

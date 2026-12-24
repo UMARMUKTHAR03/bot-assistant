@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 from threading import Thread
 from playwright.sync_api import expect, sync_playwright
 
-from tests.browser_assistant_controls import Quiet, MEDIA, CONTROLS, ready
+from tests.browser_assistant_controls import call_options, Quiet, MEDIA, CONTROLS, ready
 from app import Chat, ThreadingHTTPServer
 from backend.accounts import Accounts
 from backend.model import MockAdapter
@@ -92,16 +92,19 @@ def run():
                 assert loc("#call-panel .call-controls button:visible").count()==2
                 assert loc("#call-panel #call-options-toggle").count()==0
                 expect(loc("#call-caption")).to_have_text("")
-                loc("#call-options-toggle").click();expect(loc("#call-video")).to_be_visible()
-                loc("#call-options-toggle").click();expect(loc("#call-video")).to_be_hidden()
+                call_options(page);expect(loc("#call-video")).to_be_visible()
+                call_options(page);expect(loc("#call-video")).to_be_hidden();act(loc("#assistant-menu summary"))
                 panel=loc("#call-panel")
                 expect(panel).to_be_visible();expect(panel).to_have_attribute("data-mode","dot");inside(panel.bounding_box())
                 expect(loc("#call-mute")).to_have_attribute("aria-pressed","false")
                 proof("active-dot")
                 if not mobile:
+                    before=panel.bounding_box()
                     act(loc("#profile-open"));expect(loc("#call-docked-profile")).to_be_visible()
                     dock=loc("#call-docked-profile").bounding_box();card=panel.bounding_box()
-                    assert card["x"]+card["width"]<=dock["x"]+.5,(card,dock)
+                    assert abs(card["x"]-before["x"])<1 and abs(card["y"]-before["y"])<1,(before,card,dock)
+                    expect(loc("#profile-identity")).to_be_hidden()
+                    expect(loc("#call-docked-profile .summary-dock-identity")).to_be_visible()
                     proof("docked-profile")
                     title=loc("#call-title");title.focus();before=panel.bounding_box()
                     page.keyboard.press("ArrowLeft");after=panel.bounding_box();assert after["x"]<before["x"],(after,before)
@@ -110,7 +113,7 @@ def run():
                     page.mouse.move(grip["x"]+8,grip["y"]+8);page.mouse.down();page.mouse.move(width-1,height-1,steps=8);page.mouse.up()
                     inside(panel.bounding_box())
                     proof("drag-bounds")
-                act(loc("#call-options-toggle"));act(loc("#call-minimize"));expect(panel).to_be_hidden();expect(loc("#call-bar")).to_be_visible()
+                call_options(page,act);act(loc("#call-minimize"));expect(panel).to_be_hidden();expect(loc("#call-bar")).to_be_visible()
                 inside(loc("#call-bar").bounding_box())
                 expect(loc("#call-video")).to_be_disabled()
                 expect(loc("#call-cc")).to_be_disabled()
@@ -120,7 +123,7 @@ def run():
                 expect(loc("#bar-mute")).to_have_attribute("aria-pressed","false")
                 act(loc("#bar-mute"));expect(loc("#bar-mute")).to_have_attribute("aria-pressed","true")
                 ready(page,"activeCall.muted && !activeCall.device")
-                ready(page,"document.querySelector('#bar-timer').textContent!=='0:00' && document.querySelector('#bar-timer').textContent===document.querySelector('#call-timer').textContent")
+                ready(page,r"/^\d{2,}:\d{2}$/.test(document.querySelector('#bar-timer').textContent) && document.querySelector('#bar-timer').textContent!=='00:00' && document.querySelector('#bar-timer').textContent===document.querySelector('#call-timer').textContent")
                 proof("minimized-muted")
                 # Restore keeps exact same session and mute state; an explicit
                 # tap on the bar can immediately end the real session.
@@ -130,7 +133,7 @@ def run():
                 expect(loc("#call-cc")).to_be_enabled()
                 expect(loc("#call-mute")).to_have_attribute("aria-pressed","true")
                 assert page.evaluate("activeCall.id")==session
-                act(loc("#call-options-toggle"));act(loc("#call-minimize"))
+                call_options(page,act);act(loc("#call-minimize"))
                 act(loc("#bar-end"));ready(page,"activeCall===null")
                 expect(loc("#call-bar")).to_be_hidden()
                 expect(loc(".call-ended").last).to_be_visible(timeout=10000)

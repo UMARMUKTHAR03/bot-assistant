@@ -164,7 +164,7 @@ function resizeComposer() {
 
 function syncThinking() {
     const thinking = pendingReply && !assistantPaused &&
-        pendingReply.generation === assistantGeneration && pendingReply.shouldSend();
+        pendingReply.generation === assistantGeneration && pendingReply.shouldSend() && pendingReply.visible();
     for (const indicator of document.querySelectorAll(".assistant-thinking")) {
         indicator.hidden = !thinking;
     }
@@ -230,6 +230,12 @@ async function workspaceFetch(path, options={}) {
     if (method!=="GET" && method!=="HEAD") Object.assign(opts,{mode:"same-origin",credentials:"same-origin",redirect:"error",
         referrerPolicy:"same-origin",referrer:location.origin+"/"});
     const response = await fetch(path,opts);
+    if (path === "/auth/logout" && method === "POST" && response.ok) {
+        // Retire media before navigation and notify other same-origin tabs;
+        // send no credentials, account IDs or call contents over storage.
+        try { endCall(false,false); } catch {}
+        signalWorkspaceSessionChange("logout");
+    }
     if (response.status === 401 && response.headers.has("X-Oxygen-Sign-In")) {
         requireWorkspaceSignIn(response.headers.get("X-Oxygen-Sign-In"));
     }
@@ -239,14 +245,32 @@ async function workspaceFetch(path, options={}) {
 
 // Catch a stale document even when the user has left it on an idle screen.
 // Do not treat ordinary offline/unavailable/provider responses as logout.
+function signalWorkspaceSessionChange(reason = "check") {
+    try { localStorage.setItem("chattpg-workspace-changed", reason + ":" + crypto.randomUUID()); } catch {}
+}
 if (workspaceSessionContext) {
-    let checkingWorkspaceSession = false;
-    const checkWorkspaceSession = async () => {
-        if (workspaceSessionBlocked || document.hidden || checkingWorkspaceSession) return;
+    let checkingWorkspaceSession = false, repeatSessionCheck = false;
+    const checkWorkspaceSession = async (force = false) => {
+        if (workspaceSessionBlocked || (force !== true && document.hidden && !window.todBackgroundAudioActive?.())) return;
+        if (checkingWorkspaceSession) {
+            if (force === true) repeatSessionCheck = true;
+            return;
+        }
         checkingWorkspaceSession = true;
         try { await workspaceFetch("/api/session", {cache:"no-store"}); }
-        catch {} finally { checkingWorkspaceSession = false; }
+        catch {} finally {
+            checkingWorkspaceSession = false;
+            if (repeatSessionCheck) { repeatSessionCheck = false; void checkWorkspaceSession(true); }
+        }
     };
+    window.addEventListener("storage", e => {
+        if (e.key !== "chattpg-workspace-changed") return;
+        // On a completed logout, stop local media immediately, even if a
+        // previous session probe is in flight. Only the server may lock auth.
+        if (e.newValue?.startsWith("logout:") && typeof endCall === "function") endCall(false,false);
+        void checkWorkspaceSession(true);
+    });
+    signalWorkspaceSessionChange(); // A new signed-in document may have replaced this tab's account.
     window.addEventListener("pageshow", checkWorkspaceSession);
     window.addEventListener("focus", checkWorkspaceSession);
     document.addEventListener("visibilitychange", checkWorkspaceSession);
@@ -267,13 +291,13 @@ async function request(path, options) {
     return data;
 }
 
-function queueReply(send, shouldSend = () => true) {
+function queueReply(send, shouldSend = () => true, visible = () => true) {
     const generation = assistantGeneration;
     const turn = chatTail.then(async () => {
         if (!shouldSend() || assistantPaused || generation !== assistantGeneration) {
             return;
         }
-        pendingReply = {generation, shouldSend};
+        pendingReply = {generation, shouldSend, visible};
         syncThinking();
         try {
             return await send(generation);
@@ -964,7 +988,7 @@ function sendVoiceReply(message, voice, signal, current, onProgress) {
         const response = await workspaceFetch("/api/chat", {
             method: "POST",
             headers: { ...window.providerHeaders(), "Content-Type": "application/json" },
-            body: JSON.stringify({ message, voice, frame:window.callFrame?.(), threadId: activeCall?.threadId || activeThreadId }),
+            body: JSON.stringify({ message, voice, frame:callViewVisible(activeCall) && !document.hidden ? window.callFrame?.() : undefined, threadId: activeCall.threadId }),
             signal,
         });
         if (!response.ok) {
@@ -1005,7 +1029,7 @@ function sendVoiceReply(message, voice, signal, current, onProgress) {
         }
         void refreshProfile();
         return reply;
-    }, current);
+    }, current, () => callViewVisible(activeCall) && activeCall?.id === voice.session);
 }
 
 let readController;

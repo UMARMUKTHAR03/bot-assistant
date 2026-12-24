@@ -61,10 +61,19 @@ function paintAuthChoices(focus=false){
 }
 // Fixed, local artwork; use the existing reviewed Google mark only on the
 // configured Google action. Other marks describe the method, not a vendor.
+const googleArtPath="/auth/firebase/art/google-g.png";
+function paintGoogleMark(badge){
+  // Link availability comes from the server, not from completion of an image
+  // request. Until the official same-origin PNG is decoded, keep a neutral
+  // sign-in arrow visible (also useful when the request is slow or fails).
+  badge.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h13m-5-5 5 5-5 5m5-15h3v20h-3"/></svg>';
+  const image=new Image(20,20);image.alt="";image.src=googleArtPath;
+  image.decode().then(()=>badge.replaceChildren(image)).catch(()=>{});
+}
 function methodContent(item, method, label, available=false, checking=false){
   const badge=document.createElement("span");badge.className="auth-method-icon";badge.setAttribute("aria-hidden","true");
   if(method==="google"&&available){
-    const image=document.createElement("img");image.src="/auth/firebase/art/google-g.png";image.alt="";image.width=20;image.height=20;badge.append(image);
+    paintGoogleMark(badge);
   }else{
     const glyph={google:'<circle cx="12" cy="12" r="9"/><path d="M8 12h8m-4-4v8"/>',qr:icons.qr,
       apple:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4m-4 4v2"/>',

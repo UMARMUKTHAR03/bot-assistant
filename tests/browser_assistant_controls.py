@@ -50,6 +50,15 @@ def ready(p, expr):
         p.wait_for_timeout(50)
     raise AssertionError("Fixture did not reach: "+expr)
 
+def call_options(page, act=None):
+    """Toggle call controls through the actual More > Call options hierarchy."""
+    act=act or (lambda control:control.click())
+    more=page.locator("#assistant-menu")
+    if not more.evaluate("(el)=>el.open"):
+        act(more.locator("summary"))
+    act(more.locator("#call-options-toggle"))
+
+
 def exercise(p,origin,ctx):
     ready(p,"window.account && !document.querySelector('#message').disabled && typeof window.openSkydive==='function'")
     p.evaluate("() => {"+CONTROLS+"}")
@@ -153,7 +162,7 @@ def exercise(p,origin,ctx):
     assert p.evaluate("document.querySelector('#call-panel').style.left !== '' && activeCall.phase==='Listening'")
     dock.get_by_role('tab',name='Customize').click()
     expect(dock.locator('#profile-tab-customize')).to_be_visible()
-    dock.get_by_role('button',name='Close assistant profile').press('Escape')
+    dock.get_by_role('tab',name='Customize').press('Escape')
     expect(dock).to_be_hidden()
     expect(loc('#profile-open')).to_be_focused()
     expect(loc('#call-panel')).to_be_visible()
@@ -161,11 +170,11 @@ def exercise(p,origin,ctx):
     assert p.evaluate('fx.micStarts===1 && fx.micStops===1')
     loc('#call-mute').click();ready(p,'fx.micStarts===2')
     # First chooser is cancelled. Its late grant may not close new chooser or stop new share.
-    expect(loc('#call-video')).to_be_hidden();loc('#call-options-toggle').click()
+    expect(loc('#call-video')).to_be_hidden();call_options(p)
     loc('#call-video').click();dialog=loc('#visual-choice')
     dialog.get_by_role('button',name='Share screen').click();expect(dialog).to_be_visible()
     dialog.get_by_role('button',name='Close',exact=True).click();expect(dialog).to_have_count(0)
-    loc('#call-options-toggle').click();loc('#call-video').click();loc('#visual-choice').get_by_role('button',name='Share screen').click()
+    call_options(p);loc('#call-video').click();loc('#visual-choice').get_by_role('button',name='Share screen').click()
     p.evaluate('fx.grants[1]()');expect(loc('#call-video')).to_have_attribute('aria-pressed','true')
     p.evaluate('fx.grants[0]()');ready(p,'fx.streams.length===3 && fx.streams[2].stops===1')
     expect(loc('#call-video')).to_have_attribute('aria-pressed','true')

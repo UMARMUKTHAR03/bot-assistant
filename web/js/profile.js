@@ -76,7 +76,7 @@ function applyProfile(data, recordCall = true) {
         stopReading();
         interruptTextSends(!recordCall);
     }
-    document.title = "ChatTPG · " + data.name;
+    syncCallTitle();
     chatSurface.setAttribute("aria-label", data.name + " chat");
     document.querySelectorAll("[data-mobile-profile-open]").forEach((button) => {
         button.setAttribute("aria-label", `Open ${data.name}’s profile`);
@@ -2488,24 +2488,35 @@ function showWorkspaceReferenceDetail(item) {
 const manualConnectorsAllowed = () => !!document.querySelector('#settings-form[data-local-personal-keys="true"]');
 // Connection readiness is not the same as an active authenticated connection.
 // Keep only the current document's owner-scoped boolean and byte cap, never a token.
-let hostedDriveState = null, hostedDrivePending = false, hostedDriveCheck = 0;
+let hostedDriveState = null, hostedDrivePending = null, hostedDriveRevision = 0;
 const hostedDriveConfigured = () => !manualConnectorsAllowed() && window.account?.driveOAuth === true;
 const driveLimitLabel = bytes => bytes/1024/1024 + " MiB";
-async function refreshHostedDriveState() {
-    const check=++hostedDriveCheck;
+function refreshHostedDriveState({afterMutation=false}={}) {
+    // Catalog and detail can start in either order when Apps reopens. Share
+    // just the in-flight GET, never a completed result, between current readers.
+    if(afterMutation){++hostedDriveRevision;hostedDrivePending=null;}
+    if(workspaceSessionBlocked || !hostedDriveConfigured() || !workspaceSessionContext) {
+        ++hostedDriveRevision;hostedDriveState=hostedDrivePending=null;
+        return Promise.resolve(null);
+    }
+    if(hostedDrivePending)return hostedDrivePending;
+    const revision=hostedDriveRevision;
     hostedDriveState=null;
-    hostedDrivePending=hostedDriveConfigured();
-    if(!hostedDrivePending || workspaceSessionBlocked)return null;
-    try {
-        const response=await workspaceFetch("/provider-auth/drive/state",{cache:"no-store"});
-        if(!response.ok)throw Error();
-        const state=await response.json();
-        if(typeof state.connected!=="boolean"||!Number.isSafeInteger(state.maxBytes)||state.maxBytes<1||state.maxBytes>20*1024*1024)throw Error();
-        if(check!==hostedDriveCheck||workspaceSessionBlocked)return null;
-        hostedDriveState={connected:state.connected,maxBytes:state.maxBytes};
-        return hostedDriveState;
-    } catch {return null;}
-    finally {if(check===hostedDriveCheck)hostedDrivePending=false;}
+    hostedDrivePending=(async()=>{
+        try {
+            const response=await workspaceFetch("/provider-auth/drive/state",{
+                mode:"same-origin",credentials:"same-origin",redirect:"error",cache:"no-store"
+            });
+            if(!response.ok)return null;
+            const state=await response.json();
+            if(typeof state.connected!=="boolean"||!Number.isSafeInteger(state.maxBytes)||state.maxBytes<1||state.maxBytes>20*1024*1024)return null;
+            if(revision!==hostedDriveRevision||workspaceSessionBlocked||!hostedDriveConfigured())return null;
+            hostedDriveState={connected:state.connected,maxBytes:state.maxBytes};
+            return hostedDriveState;
+        } catch {return null;}
+        finally {if(revision===hostedDriveRevision)hostedDrivePending=null;}
+    })();
+    return hostedDrivePending;
 }
 async function openConnector(name) {
     const dlg = prefDialog(name);
@@ -2522,44 +2533,56 @@ async function openConnector(name) {
         return;
     }
     if (name==="Google Drive" && hostedDriveConfigured()) {
-        const status=prefNode("p","Checking this login’s Google Drive connection…");
-        status.setAttribute("role","status");dlg.append(status);
-        const state=await refreshHostedDriveState();
-        if(workspaceSessionBlocked||!dlg.open)return;
-        if(!pluginsViewEl.hidden)renderPluginsDirectory();
-        if(!state){
-            status.textContent="Connection status could not be verified. Reopen this card to retry; no file or account access was granted.";
-            return;
+        const status=prefNode("p"),actions=prefNode("div",null,"hosted-drive-actions");
+        status.setAttribute("role","status");dlg.append(status,actions);
+        async function checkStatus(afterMutation=false) {
+            status.textContent="Checking this login’s Google Drive connection…";
+            actions.replaceChildren();
+            const state=await refreshHostedDriveState({afterMutation});
+            if(workspaceSessionBlocked)return;
+            if(!pluginsViewEl.hidden)renderPluginsDirectory();
+            if(!dlg.open)return;
+            if(!state){
+                status.textContent="Connection status could not be verified. No file or account access was granted.";
+                actions.append(prefButton("Retry status",()=>void checkStatus()));
+                return;
+            }
+            status.textContent=state.connected?"Connected for this login. Choose a file or disconnect.":"Not connected. Google handles authorization; choose and confirm one file privately.";
+            actions.append(prefNode("p","Current upload limit: "+driveLimitLabel(state.maxBytes)+" per file."),
+                prefNode("p","Your existing workspace storage quota also applies. Google Docs, Sheets and Slides are exported to Office formats."));
+            if(state.connected){
+                const choose=prefButton("Choose a file",()=>location.assign("/provider-auth/drive/picker"));
+                const disconnect=prefButton("Disconnect",async()=>{
+                    choose.disabled=true;disconnect.disabled=true;
+                    try{
+                        const response=await workspaceFetch("/provider-auth/drive/disconnect",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
+                        if(!response.ok || (await response.json()).disconnected!==true)throw Error();
+                        await checkStatus(true);
+                    }catch{
+                        if(workspaceSessionBlocked)return;
+                        hostedDriveState=null;
+                        if(!pluginsViewEl.hidden)renderPluginsDirectory();
+                        status.textContent="Disconnect could not be confirmed. Check the current connection before trying again.";
+                        actions.replaceChildren(prefButton("Retry status",()=>void checkStatus(true)));
+                    }
+                });
+                actions.append(choose,disconnect);
+            }else{
+                const connect=prefButton("Connect with Google",async()=>{
+                    connect.disabled=true;
+                    try {
+                        const response=await workspaceFetch("/provider-auth/drive/start",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
+                        if(!response.ok)throw Error();
+                        const {url}=await response.json();
+                        if(new URL(url).origin!=="https://accounts.google.com")throw Error();
+                        if(dlg.open&&!workspaceSessionBlocked)location.assign(url);
+                    } catch {status.textContent="Connection could not start. Check the current connection before trying again.";
+                        actions.replaceChildren(prefButton("Retry status",()=>void checkStatus(true)));}
+                });
+                actions.append(connect);
+            }
         }
-        status.textContent=state.connected?"Connected for this login. Choose a file or disconnect.":"Not connected. Google handles authorization; choose and confirm one file privately.";
-        dlg.append(prefNode("p","Current upload limit: "+driveLimitLabel(state.maxBytes)+" per file."),
-            prefNode("p","Your existing workspace storage quota also applies. Google Docs, Sheets and Slides are exported to Office formats."));
-        if(state.connected){
-            const choose=prefButton("Choose a file",()=>location.assign("/provider-auth/drive/picker"));
-            const disconnect=prefButton("Disconnect",async()=>{
-                choose.disabled=true;disconnect.disabled=true;
-                try{
-                    const response=await workspaceFetch("/provider-auth/drive/disconnect",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
-                    if(!response.ok || !(await response.json()).disconnected)throw Error();
-                    await refreshHostedDriveState();
-                    if(!pluginsViewEl.hidden)renderPluginsDirectory();
-                    if(dlg.open){dlg.close();openConnector(name);}
-                }catch{status.textContent="Disconnect could not be confirmed. Reopen this card to check the connection.";disconnect.disabled=false;}
-            });
-            dlg.append(choose,disconnect);
-        }else{
-            const connect=prefButton("Connect with Google",async()=>{
-                connect.disabled=true;
-                try {
-                    const response=await workspaceFetch("/provider-auth/drive/start",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
-                    if(!response.ok)throw Error();
-                    const {url}=await response.json();
-                    if(new URL(url).origin!=="https://accounts.google.com")throw Error();
-                    location.assign(url);
-                } catch {status.textContent="Connection could not start. Reopen this card to retry.";connect.disabled=false;}
-            });
-            dlg.append(connect);
-        }
+        await checkStatus();
         return;
     }
     if (!manualConnectorsAllowed()) {

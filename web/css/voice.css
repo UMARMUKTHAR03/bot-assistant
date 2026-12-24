@@ -364,11 +364,14 @@
 
 /* Dot's floating call card is independent of its secondary controls. The
    separate chat-header menu exposes transcript/share/audio/minimize on demand. */
-.dot-call-secondary {position:relative;flex:none}
-.dot-call-secondary[hidden] {display:none!important}
-.dot-call-secondary .call-options {position:relative;display:block}
-.dot-call-secondary #call-options-toggle {min-height:36px;white-space:nowrap}
- .dot-call-secondary-menu {display:none;position:absolute;top:calc(100% + .25rem);right:0;z-index:40;min-width:10.5rem;padding:.25rem;background:var(--chat-backdrop);border:1px solid var(--border);border-radius:.7rem;box-shadow:0 8px 22px #0003}
+#assistant-menu .dot-call-secondary {min-width:0;position:relative;display:block;flex:none;}
+#assistant-menu .dot-call-secondary[hidden] {display:none!important}
+#assistant-menu .dot-call-secondary .call-options {display:block;min-width:0}
+#assistant-menu #call-options-toggle {display:flex;width:100%;min-height:36px;white-space:normal;background:transparent}
+#assistant-menu #call-options-toggle:hover {background:var(--subtle)}
+#assistant-menu #call-options-toggle::after {content:"";width:.4rem;height:.4rem;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin-inline-start:auto;}
+#assistant-menu #call-options-toggle[aria-expanded=true]::after {transform:rotate(225deg)}
+.dot-call-secondary-menu {display:none;position:static;padding:.15rem .2rem .2rem .5rem;min-width:0;border-inline-start:1px solid var(--border);}
 .dot-call-secondary .call-options:has(#call-options-toggle[aria-expanded=true]) .dot-call-secondary-menu {display:grid;gap:.1rem}
 body.call-active .dot-call-secondary-menu > button {display:flex!important;align-items:center;justify-content:flex-start;gap:.45rem;min-height:44px;min-width:44px;width:100%;height:auto;position:static!important;inset:auto!important;padding:.3rem .5rem;border:0;background:transparent;color:var(--ink);border-radius:.4rem;text-align:start}
 .dot-call-secondary-menu > button:not(#call-cc)::after {content:attr(aria-label);font-size:.78rem;white-space:nowrap}
@@ -397,15 +400,70 @@ body.dot-call-active #call-panel[data-mode=dot] .call-controls #call-mute {backg
   body.dot-call-active #call-panel[data-mode=dot] .call-controls button {order:unset!important;display:flex;align-items:center;gap:.25rem;height:44px;min-width:44px;border-radius:2rem;padding:.25rem .55rem;font-size:.8rem}
   body.dot-call-active #call-panel[data-mode=dot] .call-control-icon {width:1.6rem;height:1.6rem;background:transparent!important}
   body.dot-call-active #call-panel[data-mode=dot] #call-status {color:var(--muted)}
-  body.dot-call-active .dot-call-secondary #call-options-toggle {min-height:36px;font-size:.73rem;padding:.25rem .45rem}
 }
 
-body.dot-call-active .chat-header:has(#call-options-toggle[aria-expanded=true]) {z-index:30}
+body.dot-call-active .chat-header:has(#assistant-menu[open]) {z-index:30}
 
-/* Keep the menu below the compact card on narrow screens and scroll its own contents if needed. */
-@media(max-width:42rem){.dot-call-secondary-menu{top:calc(100% + 8.75rem);max-height:calc(100dvh - 12.5rem);overflow:auto}}
 
 /* The interrupt action is available when there is real interruptible work,
    but TOD does not expose a permanent startup/control label. */
 body.call-active .dot-call-secondary-menu > button[hidden] {display:none!important}
 body.call-active .dot-call-secondary-menu #call-interrupt::after {content:none}
+
+
+/* TOD recording review: compact, viewport-anchored card and one Summary
+   identity. Preserve independent branding, accessible labels and errors. */
+body.dot-call-active #call-panel[data-mode=dot] .call-controls :is(.mute-btn-text,.end-btn-text) {
+  display:none!important;
+}
+body.dot-call-active #call-panel[data-mode=dot] .call-controls :is(#call-mute,#call-end) {
+  display:flex;justify-content:center;min-height:44px;height:44px;border-radius:2rem;
+}
+body.dot-call-active #call-panel[data-mode=dot] .call-control-icon {
+  background:transparent!important;width:1.5rem;height:1.5rem;display:grid;place-items:center;
+}
+body.dot-call-active #call-panel[data-mode=dot] .call-control-icon .ui-icon {width:1.25rem;height:1.25rem}
+body.dot-call-active #call-panel[data-mode=dot] #call-timer {
+  font-size:.875rem;font-variant-numeric:tabular-nums;color:var(--muted);
+}
+body.active-call-profile-open .center-identity-wrap {display:none}
+#call-docked-profile .call-docked-profile-body {padding-top:3.75rem}
+#call-docked-profile .summary-dock-identity {padding-bottom:.5rem}
+#dot-mode-btn #sidebar-call-dot .ui-icon {color:light-dark(#117744,#52d98a)!important;width:1rem;height:1rem}
+#dot-mode-btn #sidebar-call-dot .sidebar-call-label {position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden;white-space:nowrap}
+body:not(.chat-thread-mode) .header-actions :is(#call-open,#profile-open,#assistant-menu summary) {
+  background:transparent;border:0;box-shadow:none;
+}
+body:not(.chat-thread-mode) .header-actions :is(#call-open[aria-pressed=true],#profile-open[aria-expanded=true],#assistant-menu[open] summary),
+body:not(.chat-thread-mode) .header-actions :is(#call-open,#profile-open,#assistant-menu summary):is(:hover,:focus-visible) {
+  background:var(--subtle);color:var(--ink);
+}
+@media(min-width:42.01rem) {
+  body.dot-call-active #side-rail #call-panel[data-mode=dot] {
+    width:clamp(17.5rem,22vw,21.25rem);max-width:calc(100vw - 2rem);z-index:19;
+  }
+  body.dot-call-active.active-call-profile-open #side-rail #call-panel[data-mode=dot]:not([style*="left:"]) {right:1rem}
+  body.dot-call-active #call-panel[data-mode=dot] .call-panel-content {padding:.85rem;gap:.85rem}
+  body.dot-call-active #call-panel[data-mode=dot] .call-identity {min-height:2.5rem;gap:.65rem}
+  body.dot-call-active #call-panel[data-mode=dot] .call-identity .cloud-avatar {width:2rem;height:2rem}
+  body.dot-call-active #call-panel[data-mode=dot] #call-title {font-size:.95rem}
+  body.dot-call-active #call-panel[data-mode=dot] .call-controls {gap:.6rem}
+}
+@media(max-width:42rem) {
+  #assistant-menu #call-options-toggle {min-height:44px}
+  body.dot-call-active #assistant-menu .theme-options {max-height:calc(100dvh - 4rem);overflow:auto}
+}
+#assistant-menu .dot-call-secondary-menu [data-audio] .call-control-icon {flex:0 0 auto!important}
+@media(max-width:42rem) {
+  body.dot-call-active:not(.chat-thread-mode) .chat-header #call-open {display:grid!important}
+  body.dot-call-active:not(.chat-thread-mode) .center-identity-wrap {visibility:hidden}
+  body.dot-call-active #assistant-menu .theme-options {
+    position:fixed;inset:3.3rem .5rem auto auto;max-width:calc(100vw - 1rem);
+    max-height:calc(100dvh - 4rem);
+  }
+  body.dot-call-active.call-minimized #assistant-menu .theme-options {top:calc(3.3rem + var(--call-bar-height,3.25rem));max-height:calc(100dvh - 8rem)}
+  body.dot-call-active #call-panel[data-mode=dot] .call-controls {
+    display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.5rem;
+  }
+  body.dot-call-active #call-panel[data-mode=dot] .call-controls :is(#call-mute,#call-end) {width:100%}
+}

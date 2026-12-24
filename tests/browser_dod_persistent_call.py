@@ -10,7 +10,7 @@ from threading import Thread
 from uuid import uuid4
 from playwright.sync_api import expect, sync_playwright
 
-from tests.browser_assistant_controls import Quiet, MEDIA, ready
+from tests.browser_assistant_controls import call_options, Quiet, MEDIA, ready
 from app import Chat, ThreadingHTTPServer
 from backend.accounts import Accounts
 from backend.model import MockAdapter
@@ -103,7 +103,7 @@ def run():
                 if not mobile:
                     act(loc("#sidebar-close-btn"))
                     expect(loc("#sidebar-call-dot")).to_be_visible()
-                    expect(loc("#sidebar-call-dot .sidebar-call-label")).not_to_be_visible()
+                    assert loc("#sidebar-call-dot .sidebar-call-label").evaluate("(el)=>el.getBoundingClientRect().width<=1 && el.getBoundingClientRect().height<=1")
                     act(loc("#sidebar-close-btn"))
                 # Same session but no invisible recording/playback, call HUD, badge,
                 # callbacks or draft leakage when another workspace view is opened.
@@ -127,7 +127,7 @@ def run():
                 # Leave with a transcript already visible; return must restore call,
                 # never expose the old transcript in a different workspace surface.
                 page.evaluate("recordSpeech(activeCall,'assistant','private TOD fixture transcript')")
-                act(loc("#call-options-toggle"));act(loc("#live-transcript"))
+                call_options(page,act);act(loc("#live-transcript"))
                 expect(loc("#transcript-pane")).to_be_visible()
                 expect(loc("#transcript-pane")).to_contain_text("private TOD fixture transcript")
                 if mobile:

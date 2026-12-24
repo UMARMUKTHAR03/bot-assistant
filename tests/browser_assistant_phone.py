@@ -6,7 +6,7 @@ import secrets
 from tempfile import TemporaryDirectory
 from threading import Thread
 from playwright.sync_api import expect,sync_playwright
-from tests.browser_assistant_controls import Quiet,MEDIA,CONTROLS,ready
+from tests.browser_assistant_controls import call_options, Quiet,MEDIA,CONTROLS,ready
 from app import Chat,ThreadingHTTPServer
 from backend.accounts import Accounts
 from backend.model import MockAdapter
@@ -38,7 +38,7 @@ def run():
             sky.get_by_role('button',name='Minimize Skydive').tap()
             p.evaluate('fx.grants[0]()');ready(p,"fx.streams.length===1 && fx.streams[0].stops===1")
             sky.get_by_role('button',name='Close Skydive').tap();expect(sky).to_be_hidden()
-            nav.get_by_role('button',name='Dot',exact=True).tap()
+            nav.get_by_role('button',name='TOD',exact=True).tap()
             expect(p.locator('#dot-new-chat')).to_be_visible()
             expect(p.locator('#profile-open')).to_be_visible()
             p.locator('#profile-open').tap()
@@ -62,7 +62,7 @@ def run():
             start=p.locator('#phone-voice') if p.locator('#phone-voice').is_visible() else p.locator('#call-open')
             start.tap();ready(p,"activeCall?.phase==='Listening'")
             p.locator('#call-mute').tap();expect(p.locator('#call-mute')).to_have_attribute('aria-pressed','true')
-            p.locator('#call-options-toggle').tap();p.locator('#call-minimize').tap();expect(p.locator('#call-bar')).to_be_visible()
+            call_options(p,lambda el:el.tap());p.locator('#call-minimize').tap();expect(p.locator('#call-bar')).to_be_visible()
             p.locator('#profile-open').tap()
             expect(p.locator('#mobile-profile')).to_be_visible()
             expect(p.locator('#call-docked-profile')).to_be_hidden()

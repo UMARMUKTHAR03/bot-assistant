@@ -195,9 +195,24 @@
         tiles();
         renderTabs();
     }
+    // A bottom-bar TOD entry, when enabled, is another launcher for the same
+    // call. Keep its small marker on that entry only and do not redraw tabs
+    // or change the selected workspace when a media callback arrives.
+    window.syncTodTabCallIndicator = () => {
+        const tab = nav.querySelector(".phone-tod-tab");
+        if (!tab) return;
+        const badge = tab.querySelector(".phone-tod-call");
+        const active = dotModeBtn.hasAttribute("data-active-call");
+        badge.hidden = !active;
+        tab.setAttribute("aria-label",active ? dotModeBtn.getAttribute("aria-label") : assistantName);
+        tab.title = active ? dotModeBtn.title : assistantName;
+    };
     function renderTabs() {
         const home=control("Home","home",()=>run(()=>{if(activeThreadId==="dot") newChatBtn.click();}));
         const dot=control(assistantName,"dot",()=>run(()=>dotModeBtn.click()));
+        dot.classList.add("phone-tod-tab");
+        const badge=document.createElement("span");badge.className="phone-tod-call";badge.hidden=true;
+        badge.setAttribute("aria-hidden","true");badge.append(svg("phone"));dot.append(badge);
         const browse=control("More","more",toggleMore);
         const selected=!more.hidden ? browse : activeThreadId==="dot" ? dot : home;
         selected.setAttribute("aria-current","page");
@@ -209,6 +224,7 @@
             nav.append(tab);
         }
         nav.append(browse);
+        window.syncTodTabCallIndicator();
     }
     const threadMore=control("Chat actions","more",event=>{
         event.stopPropagation();

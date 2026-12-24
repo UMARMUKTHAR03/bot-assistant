@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 from threading import Thread
 import os,secrets
 from playwright.sync_api import expect,sync_playwright
-from tests.browser_assistant_controls import MEDIA,CONTROLS,Quiet,ready
+from tests.browser_assistant_controls import call_options, MEDIA,CONTROLS,Quiet,ready
 from app import Chat,ThreadingHTTPServer
 from backend.accounts import Accounts
 from backend.model import MockAdapter
@@ -40,11 +40,11 @@ def exercise(browser,origin,phone):
     expect(sky.locator('.sky-stage small')).to_have_text('Rear camera · local preview')
     p.evaluate('fx.cameraTracks.at(-1).onended()');expect(sky.locator('.sky-stage')).to_be_hidden()
     act(btn(sky,'Close Skydive'))
-    if phone:act(btn(nav,'Dot'))
+    if phone:act(btn(nav,'TOD'))
     else:act(p.locator('#dot-mode-btn'))
     act(p.locator('#phone-voice') if phone and p.locator('#phone-voice').is_visible() else p.locator('#call-open'))
     ready(p,"activeCall?.phase==='Listening'")
-    video=p.locator('#call-video');d=p.locator('#visual-choice');expect(video).to_be_hidden();act(p.locator('#call-options-toggle'));act(video)
+    video=p.locator('#call-video');d=p.locator('#visual-choice');expect(video).to_be_hidden();call_options(p,act);act(video)
     if phone:
         for facing in ('environment',''):
             p.evaluate('(v)=>{fx.facing=v}',facing);act(btn(d,'Front camera'))
@@ -53,7 +53,7 @@ def exercise(browser,origin,phone):
             assert p.evaluate('fx.cameraTracks.at(-1).stops===1')
         p.evaluate("fx.facing='user'");act(btn(d,'Front camera'))
         expect(p.locator('.call-source-label')).to_have_text('Front camera')
-        act(p.locator('#call-options-toggle'));act(video);act(btn(d,'Stop sharing'));expect(d).to_be_hidden();act(p.locator('#call-options-toggle'));act(video)
+        call_options(p,act);act(video);act(btn(d,'Stop sharing'));expect(d).to_be_hidden();call_options(p,act);act(video)
     else:expect(btn(d,'Front camera')).to_have_count(0)
     p.evaluate('fx.facing=undefined');act(btn(d,'Camera'))
     expect(p.locator('.call-source-label')).to_have_text('Camera · direction not reported')

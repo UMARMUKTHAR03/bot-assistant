@@ -266,3 +266,9 @@
     min-width:min(82px,24vw);justify-content:center
   }
 }
+
+/* Only TOD's optional bottom tab signals a continuing active call. */
+.phone-tod-tab {position:relative}
+.phone-tod-tab .phone-tod-call {position:absolute;right:.4rem;top:.12rem;display:grid;place-items:center;color:light-dark(#117744,#52d98a);background:var(--surface);border-radius:50%;padding:.08rem;}
+.phone-tod-tab .phone-tod-call[hidden] {display:none!important}
+.phone-tod-tab .phone-tod-call .ui-icon {width:.85rem;height:.85rem;stroke-width:1.8}

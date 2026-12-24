@@ -21,6 +21,9 @@ class DriveSpaceImportTests(unittest.TestCase):
         self.assertEqual(self.a.get("/provider-auth/drive/state").json(),{"connected":True,"maxBytes":DRIVE_IMPORT_MAX})
         self.assertEqual(self.b.get("/provider-auth/drive/state").json(),{"connected":False,"maxBytes":DRIVE_IMPORT_MAX})
         with patch.object(storage,"remote_enabled",return_value=True):
+            state=self.a.get("/provider-auth/drive/state",headers={"X-Oxygen-Workspace-Context":self.session})
+            self.assertEqual(state.json(),{"connected":True,"maxBytes":1024*1024})
+            self.assertEqual(storage.REMOTE_BLOB_TOTAL,64*1024*1024)
             result=self.a.post("/provider-auth/drive/token",json={},headers={"X-Oxygen-Workspace-Context":self.session})
             self.assertEqual(result.status_code,200)
             self.assertEqual(result.json()["maxBytes"],storage.REMOTE_BLOB_MAX)
