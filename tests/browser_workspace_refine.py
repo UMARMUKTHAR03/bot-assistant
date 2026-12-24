@@ -4,7 +4,7 @@ from playwright.sync_api import expect
 from tests import browser_workspace_entry as entry
 
 def exercise(p,w,h,touch):
-    p.wait_for_function("window.account && !document.querySelector('#message').disabled && document.body.classList.contains('is-empty-home')")
+    p.wait_for_function("() => (window.account && !document.querySelector('#message').disabled && document.body.classList.contains('is-empty-home'))")
     p.evaluate("window.prefsReady")
     expect(p.locator("html")).to_have_attribute("data-theme","light")
     assert p.locator("html").evaluate("e=>getComputedStyle(e).colorScheme")=="light"

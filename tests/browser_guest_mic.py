@@ -167,7 +167,7 @@ def continuous_preview(page):
     assert ev("sim.calls.length")==1, "Only one draft may be in flight."
     ev("sim.reply(0,'How are you?')")
     expect(field).to_have_value("Typed: How are you?")
-    page.wait_for_function("sim.calls.length===2")
+    page.wait_for_function("() => (sim.calls.length===2)")
     assert ev("sim.calls[1].samples.every(x=>x===0||x===12288)")
     ev("sim.reply(1,'I am fine.')")
     expect(field).to_have_value("Typed: How are you? I am fine.")

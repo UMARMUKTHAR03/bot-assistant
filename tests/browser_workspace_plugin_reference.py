@@ -17,7 +17,7 @@ ACTUAL = {
 def journeys(p,width,height,touch):
     p.set_default_timeout(15000)
     expect.set_options(timeout=15000)
-    p.wait_for_function("window.account && !document.querySelector('#message').disabled")
+    p.wait_for_function("() => (window.account && !document.querySelector('#message').disabled)")
     if touch and not p.locator('body').evaluate("e=>e.classList.contains('mobile-sidebar-open')"):
         p.locator('#sidebar-toggle').click()
     p.locator('#sidebar-plugins-btn').click()

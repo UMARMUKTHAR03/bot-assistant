@@ -31,7 +31,7 @@ def run():
                     ctx.route('**/*',guard)
                     assert ctx.request.post(origin+('/auth/register' if register else '/auth/login'),headers={'Origin':origin},data=who).ok
                     p=ctx.new_page();p.goto(origin)
-                    p.wait_for_function("window.account && window.prefsReady && !document.querySelector('#message').disabled")
+                    p.wait_for_function("() => (window.account && window.prefsReady && !document.querySelector('#message').disabled)")
                     p.evaluate('window.prefsReady')
                     return ctx,p,blocked
                 def enter(p):
@@ -56,7 +56,7 @@ def run():
                 assert p.evaluate('window.tempPersonalized') is False
                 p2.locator('#temp-chat-btn').click();enter(p2)
                 assert p2.evaluate('window.tempPersonalized') is False
-                p2.reload();p2.wait_for_function("window.account && !document.querySelector('#message').disabled");enter(p2)
+                p2.reload();p2.wait_for_function("() => (window.account && !document.querySelector('#message').disabled)");enter(p2)
                 assert p2.evaluate('window.tempPersonalized') is False
                 c3,p3,b3=setup(True,{'name':'Other','email':f'temp-other-{w}@example.test','password':secrets.token_urlsafe(20)});enter(p3)
                 assert p3.evaluate('window.tempPersonalized') is False

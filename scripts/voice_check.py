@@ -31,6 +31,10 @@ def check(browser, url):
     assert page.locator("#thread-header-title").text_content() == "Voice chat"
     page.tap("#call-mute")
     assert page.evaluate("activeCall.muted && !activeCall.device")
+    # Standard Voice is not Dot: captions are visible directly on this surface.
+    assert page.locator("#call-panel").get_attribute("data-mode") == "voice"
+    assert page.locator("#call-options-toggle").is_hidden()
+    assert page.locator("#call-cc").is_visible()
     page.tap("#call-cc")
     assert page.get_attribute("#call-cc","aria-pressed") == "false"
     page.tap("#call-cc")

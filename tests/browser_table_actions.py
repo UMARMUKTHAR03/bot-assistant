@@ -43,7 +43,7 @@ def run():
                 ctx.add_init_script("""window.fixtureClipboard='';Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async t=>{window.fixtureClipboard=t}}});""")
                 assert ctx.request.post(origin+"/auth/register",headers={"Origin":origin},data={"name":"Table fixture","email":f"table-{w}@example.test","password":secrets.token_urlsafe(20)}).ok
                 p=ctx.new_page();p.set_default_timeout(12000);p.goto(origin)
-                p.wait_for_function("window.account && !document.querySelector('#message').disabled")
+                p.wait_for_function("() => (window.account && !document.querySelector('#message').disabled)")
                 p.locator("#message").fill("Show a fixture table")
                 p.locator("#send").click()
                 card=p.locator(".md-table-card").last

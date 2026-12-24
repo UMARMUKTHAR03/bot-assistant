@@ -4,7 +4,7 @@ from playwright.sync_api import expect
 from tests import browser_workspace_entry as entry
 
 def exercise(page,w,h,touch):
-    page.wait_for_function("window.account && !document.querySelector('#message').disabled && document.body.classList.contains('is-empty-home')")
+    page.wait_for_function("() => (window.account && !document.querySelector('#message').disabled && document.body.classList.contains('is-empty-home'))")
     output=Path("/tmp/oxygen-visual-refinement")
     output.mkdir(exist_ok=True)
     def save(name):
@@ -90,7 +90,7 @@ def exercise(page,w,h,touch):
     images.click();expect(images).to_have_attribute("aria-pressed","false")
     dialog.get_by_role("button",name="Done").click()
     expect(page.locator(".sidebar-shortcut").filter(has_text="Images")).to_have_count(0)
-    page.reload();page.wait_for_function("window.account && !document.querySelector('#message').disabled")
+    page.reload();page.wait_for_function("() => (window.account && !document.querySelector('#message').disabled)")
     expect(page.locator(".sidebar-shortcut").filter(has_text="Images")).to_have_count(0)
     print(f"PASS {w}x{h}: three editable prompts without send; bounded, keyboard-accessible tools; selected settings category and mobile picker",flush=True)
 

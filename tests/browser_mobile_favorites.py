@@ -35,7 +35,7 @@ def run():
                     path="/auth/register" if register else "/auth/login"
                     assert c.request.post(origin+path,headers={"Origin":origin},data=who).ok
                     p=c.new_page();p.set_default_timeout(12000);p.goto(origin)
-                    p.wait_for_function("window.account && window.prefsReady && !document.querySelector('#message').disabled")
+                    p.wait_for_function("() => (window.account && window.prefsReady && !document.querySelector('#message').disabled)")
                     p.evaluate("window.prefsReady")
                     return c,p,blocked
                 def tabs(p):

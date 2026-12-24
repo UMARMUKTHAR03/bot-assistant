@@ -14,7 +14,7 @@ from tests.browser_workspace_entry import Quiet
 
 
 def check(page,width):
-    page.wait_for_function("window.account && !document.querySelector('#message').disabled")
+    page.wait_for_function("() => (window.account && !document.querySelector('#message').disabled)")
     editor=page.locator("#message");chips=page.locator("#selected-files li")
     status=page.locator("#turn-status")
     undo=page.get_by_role("button",name="Show Pasted text.txt in text field",exact=True)

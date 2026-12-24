@@ -3,7 +3,7 @@ from playwright.sync_api import expect
 from tests import browser_workspace_entry as entry
 
 def exercise(p,w,h,touch):
-    p.wait_for_function("window.account && typeof window.openStudyCards==='function' && !document.querySelector('#message').disabled")
+    p.wait_for_function("() => (window.account && typeof window.openStudyCards==='function' && !document.querySelector('#message').disabled)")
     def open_deck():
         p.locator("#attach").click()
         p.locator('#more-composer-tools').click()
@@ -33,7 +33,7 @@ def exercise(p,w,h,touch):
     d.get_by_role("button",name="Save deck copy").click()
     expect(d.get_by_role("status")).to_contain_text("Saved to Space")
     d.get_by_role("button",name="Close",exact=True).click()
-    p.reload();p.wait_for_function("window.account && typeof window.openStudyCards==='function' && !document.querySelector('#message').disabled")
+    p.reload();p.wait_for_function("() => (window.account && typeof window.openStudyCards==='function' && !document.querySelector('#message').disabled)")
     d=open_deck();d.get_by_role("button",name="Open saved deck").click()
     d.get_by_role("button",name=r"Fixture-cards-",exact=False).click()
     expect(d.get_by_label("Deck title")).to_have_value("Fixture cards")

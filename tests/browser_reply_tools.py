@@ -19,7 +19,7 @@ def exercise(page,context,other,origin,width):
         r=c.request.post(origin+"/api/workspace",headers={"Origin":origin},data={"action":action,**args})
         assert r.ok, r.status
         return r.json()
-    page.wait_for_function("window.oxygenReplyTools && window.account && !document.querySelector('#message').disabled")
+    page.wait_for_function("() => (window.oxygenReplyTools && window.account && !document.querySelector('#message').disabled)")
     ui=lambda role,name:page.get_by_role(role,name=name,exact=True)
     editor=page.locator("#message")
     rows=page.locator("#messages li.assistant .message-body")

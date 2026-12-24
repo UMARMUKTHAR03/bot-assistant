@@ -84,12 +84,12 @@ def run():
                 expect(p.get_by_role("status").filter(has_text="Dot is now your start screen.")).to_be_visible()
                 assert prefs()["workspace"]=="Dot"
                 p.reload()
-                p.wait_for_function("activeThreadId==='dot'")
+                p.wait_for_function("() => (activeThreadId==='dot')")
                 profile();expect(p.get_by_label("Activity order")).to_have_value("recency")
                 expect(p.get_by_role("region",name="Scheduled tasks").locator("[data-task-id]").first).to_contain_text("Newer inactive fixture")
                 p.get_by_role("tab",name="Customize",exact=True).click()
                 p.get_by_role("button",name="Voice",exact=True).click()
-                p.wait_for_function("!document.querySelector('#full-settings-view').hidden")
+                p.wait_for_function("() => (!document.querySelector('#full-settings-view').hidden)")
                 for label,voice,uri in (("Chat voice","Chat fixture · en-GB","fixture:chat"),("Dot voice","Dot fixture · ta-IN","fixture:dot")):
                     p.get_by_role("button",name=label,exact=True).click()
                     dlg=p.get_by_role("dialog",name=label,exact=True)
@@ -133,7 +133,7 @@ def run():
                         : baseRequest(path,options);
                 }""")
                 p.get_by_role("tab",name="Activity",exact=True).click()
-                p.wait_for_function("typeof delayedActivity.release==='function'")
+                p.wait_for_function("() => (typeof delayedActivity.release==='function')")
                 p.get_by_role("button",name="Dot activity actions").click()
                 p.get_by_role("dialog",name="Dot actions").get_by_role("button",name="Delete assistant data").click()
                 delete=p.get_by_role("dialog",name="Delete saved assistant data")

@@ -8,12 +8,12 @@ from tests import browser_workspace_entry as entry
 
 def exercise(p,w,h,touch):
     p.set_default_timeout(7000)
-    p.wait_for_function("window.account && !document.querySelector('#message').disabled")
+    p.wait_for_function("() => (window.account && !document.querySelector('#message').disabled)")
     ed=p.locator("#message")
     ed.fill("தமிழ் line one\n<b>ordinary literal text</b>")
     p.locator("#send").click()
     expect(p.locator("#messages .message.assistant")).to_contain_text("Mock reply")
-    p.wait_for_function("!activeSendingTurn()")
+    p.wait_for_function("() => (!activeSendingTurn())")
     if touch:p.locator("#sidebar-toggle").click()
     p.locator(".sidebar-account-row").press("Enter")
     p.locator("#account-menu-panel").get_by_role("button",name="Settings",exact=True).click()

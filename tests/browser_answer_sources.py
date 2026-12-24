@@ -4,7 +4,7 @@ from tests import browser_workspace_entry as entry
 
 
 def exercise(page, width, height, touch):
-    page.wait_for_function("window.account && !document.querySelector('#message').disabled && document.body.classList.contains('is-empty-home')")
+    page.wait_for_function("() => (window.account && !document.querySelector('#message').disabled && document.body.classList.contains('is-empty-home'))")
     first = {"role":"assistant", "content":"First local answer.", "sources":[
         {"url":"https://news.example.invalid/report", "title":"Local report", "publisher":"Example News",
          "published":"2026-12-01", "retrieved":"2026-12-03"},

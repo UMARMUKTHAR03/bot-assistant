@@ -9,7 +9,10 @@ def exercise(p,w,h,touch):
     p.set_default_timeout(16000)
     p.set_default_navigation_timeout(30000)
     expect.set_options(timeout=15000)
-    p.wait_for_function("window.account && !document.querySelector('#message').disabled")
+    # Test actual workspace policy; function predicates run without string eval.
+    policy=p.request.get(p.url).headers["content-security-policy"]
+    assert "default-src 'self'" in policy and "'unsafe-eval'" not in policy
+    p.wait_for_function("() => (window.account && !document.querySelector('#message').disabled)")
     p.evaluate("window.prefsReady")
     if touch and not p.evaluate("document.body.classList.contains('mobile-sidebar-open')"): p.locator("#sidebar-toggle").click()
     p.locator(".sidebar-account-row .user-meta").click()
@@ -105,7 +108,7 @@ def exercise(p,w,h,touch):
     # Code sizing is independent and a Small code choice remains smaller than default
     # even when conversation text is large, because code uses an independent rem scale.
     assert float(code.evaluate("e=>parseFloat(getComputedStyle(e).fontSize)"))<base_code
-    p.reload();p.wait_for_function("window.account && document.documentElement.dataset.messageSize==='large' && document.documentElement.dataset.codeSize==='small'")
+    p.reload();p.wait_for_function("() => (window.account && document.documentElement.dataset.messageSize==='large' && document.documentElement.dataset.codeSize==='small')")
     settings()
     category("appearance","Appearance","Visual style")
     content.get_by_text("Advanced",exact=True).click()

@@ -30,7 +30,7 @@ class ConnectionFlow(unittest.TestCase):
             page.fill("[name=password]",self.password)
             page.tap("button[type=submit]")
             page.wait_for_selector("#message:enabled")
-            page.wait_for_function("navigator.serviceWorker?.controller != null")
+            page.wait_for_function("() => (navigator.serviceWorker?.controller != null)")
             page.tap(".phone-tabs [aria-label=More]")
             page.get_by_role("button",name="Model & API",exact=True).tap()
             dialog = page.locator(".api-panel")

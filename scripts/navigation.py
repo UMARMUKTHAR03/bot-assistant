@@ -67,7 +67,7 @@ def check(browser):
     # close and the selected mode to be committed before entering a message.
     expect(page.get_by_role("dialog", name="Temporary chat settings")).to_have_count(0)
     expect(page.locator(".temp-options:visible")).to_contain_text("Personalized")
-    page.wait_for_function("window.tempPersonalized === true")
+    page.wait_for_function("() => (window.tempPersonalized === true)")
     page.fill("#message", "275 + 36")
     page.tap("#send")
     page.locator("#messages .assistant").filter(has_text="311").wait_for()

@@ -23,7 +23,7 @@ def run():
                 ctx=browser.new_context(service_workers="block")
                 ctx.route("**/*",lambda r:r.continue_() if r.request.url.startswith(origin+"/") else r.abort())
                 assert ctx.request.post(origin+"/auth/register",headers={"Origin":origin},data={"name":"Fixture", "email":f"qa{int(is_local)}@example.test","password":"fixture-test-only"}).status==200
-                page=ctx.new_page();page.goto(origin);page.wait_for_function("typeof window.openProvider==='function' && typeof openConnector==='function'")
+                page=ctx.new_page();page.goto(origin);page.wait_for_function("() => (typeof window.openProvider==='function' && typeof openConnector==='function')")
                 page.evaluate("window.openProvider()")
                 if is_local:
                     expect(page.get_by_placeholder("Paste your API key")).to_be_visible()

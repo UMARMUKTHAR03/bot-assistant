@@ -6,7 +6,7 @@ from tests import browser_workspace_entry as entry
 def journeys(p, width, height, touch):
     p.set_default_timeout(15000);p.set_default_navigation_timeout(30000)
     expect.set_options(timeout=12000)
-    p.wait_for_function("window.account && !document.querySelector('#message').disabled")
+    p.wait_for_function("() => (window.account && !document.querySelector('#message').disabled)")
     def rail():
         if touch and not p.locator('body').evaluate("e=>e.classList.contains('mobile-sidebar-open')"):
             p.locator('#sidebar-toggle').click()

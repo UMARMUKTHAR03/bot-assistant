@@ -6,7 +6,7 @@ from tests import browser_workspace_entry as entry
 
 def exercise(p,w,h,touch):
     p.set_default_timeout(7000)
-    p.wait_for_function("window.account && window.oxygenReplyTools?.openCodeReader && !document.querySelector('#message').disabled")
+    p.wait_for_function("() => (window.account && window.oxygenReplyTools?.openCodeReader && !document.querySelector('#message').disabled)")
     p.context.grant_permissions(["clipboard-read","clipboard-write"],origin=p.url.rstrip("/"))
     ed=p.locator("#message")
     a="const intro = 1;"
@@ -15,7 +15,7 @@ def exercise(p,w,h,touch):
     ed.fill(prompt);p.locator("#send").click()
     reply=p.locator("#messages .message.assistant").last
     expand=reply.get_by_role("button",name="Expand code")
-    expect(expand).to_have_count(2);p.wait_for_function("!activeSendingTurn()")
+    expect(expand).to_have_count(2);p.wait_for_function("() => (!activeSendingTurn())")
     ed.fill("preserve this draft")
     # User keystroke; never read an actual computer clipboard.
     ed.press("Control+Shift+Semicolon");p.wait_for_function("t=>navigator.clipboard.readText().then(v=>v===t)",arg=b)

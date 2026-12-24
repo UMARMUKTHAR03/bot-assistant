@@ -103,11 +103,22 @@ def check(browser):
     page.click("#call-open")
     page.wait_for_selector("#call-panel[data-phase=Listening]")
     page.click("#call-mute")
+    expect(page.locator("#call-panel")).to_have_attribute("data-mode", "dot")
+    options=page.locator("#call-options-toggle")
+    camera=page.locator("#call-video")
+    expect(options).to_be_visible()
+    expect(camera).to_be_hidden()
     for selector in (".call-preview button", "#call-minimize", "#call-end"):
-        page.click("#call-video")
+        # Dot keeps additional call controls under Options, and minimizing
+        # collapses that disclosure. Open it before each explicit camera choice.
+        if options.get_attribute("aria-expanded") != "true":
+            options.click()
+        expect(options).to_have_attribute("aria-expanded", "true")
+        expect(camera).to_be_visible()
+        camera.click()
         page.locator("#visual-choice").get_by_text("Camera", exact=True).click()
         page.wait_for_selector(".call-preview video")
-        page.wait_for_function("document.querySelector('.call-preview video')?.readyState >= 2")
+        page.wait_for_function("() => (document.querySelector('.call-preview video')?.readyState >= 2)")
         track = page.evaluate_handle(
             "document.querySelector('.call-preview video').srcObject.getVideoTracks()[0]"
         )
@@ -119,6 +130,8 @@ def check(browser):
         assert page.evaluate("window.callFrame()===undefined")
         if selector == "#call-minimize":
             page.click("#call-restore")
+            expect(options).to_have_attribute("aria-expanded", "false")
+            expect(camera).to_be_hidden()
     assert not errors, errors
     print("Visual frames and camera release after Stop sharing, Minimize and End Call passed")
 

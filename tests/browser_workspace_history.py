@@ -29,7 +29,7 @@ class SlowOnce(MockAdapter):
 
 
 def exercise(page,model,mobile):
-    page.wait_for_function("window.account && !document.querySelector('#message').disabled")
+    page.wait_for_function("() => (window.account && !document.querySelector('#message').disabled)")
     box=page.locator("#message"); heading=page.locator("#thread-header-title")
     messages=page.locator("#messages .message.assistant")
     def shot(name):
@@ -136,7 +136,7 @@ def run():
                     "name":"Fixture", "email":f"history-{width}@example.test", "password":secrets.token_urlsafe(20)})
                 assert response.status==200
                 page=ctx.new_page();page.set_default_timeout(6500);page.goto(origin,wait_until="domcontentloaded")
-                page.wait_for_function("window.account && !document.querySelector('#message').disabled")
+                page.wait_for_function("() => (window.account && !document.querySelector('#message').disabled)")
                 exercise(page,models[-1],width<500);assert not external
                 ctx.close()
             browser.close()

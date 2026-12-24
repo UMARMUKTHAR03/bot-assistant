@@ -9,7 +9,7 @@ def exercise(p,w,h,touch):
     editor=p.locator("#message"); editor.fill("Original study prompt"); p.locator("#send").click()
     user=p.locator("#messages .message.user").first
     expect(p.locator("#messages .message.assistant")).to_contain_text("Mock reply")
-    p.wait_for_function("!activeSendingTurn()")
+    p.wait_for_function("() => (!activeSendingTurn())")
     if not touch:user.hover()
     user.get_by_role("button",name="Edit",exact=True).click()
     user.get_by_role("textbox",name="Edit message").fill("Edited study prompt")

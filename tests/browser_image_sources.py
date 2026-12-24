@@ -49,7 +49,7 @@ def run():
                     db.execute("INSERT INTO generated_files(id,filename,mime_type,size_bytes,data,created_at) VALUES(?,?,?,?,?,?)",
                                (str(uuid4()),"unknown-fixture.png","image/png",len(png),png,datetime.now(timezone.utc).isoformat()))
                 p=c.new_page();p.set_default_timeout(12000);p.goto(origin)
-                p.wait_for_function("window.account && !document.querySelector('#message').disabled")
+                p.wait_for_function("() => (window.account && !document.querySelector('#message').disabled)")
                 if touch:p.locator("#sidebar-toggle").click()
                 p.locator("#sidebar-space-btn").click()
                 space=p.locator("#space-view")
