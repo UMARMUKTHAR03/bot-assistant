@@ -43,8 +43,8 @@ let desktopOpen = true, search = false, photo = null, request = null, recognitio
 let imageDraft = "", imagePhoto = null;
 const pluginQueries = new Map();
 const pluginCategories = Object.freeze({
-  all:{title:"All Oxygen tools",intro:"Browse every supported connector and workspace tool."},
+  all:{title:"All ChatTPG tools",intro:"Browse every supported connector and workspace tool."},
   connectors:{title:"Connectors",intro:"Browse supported read-only third-party connections.",group:"Connectors"},
-  workspace:{title:"Workspace tools",intro:"Browse built-in and host-configured Oxygen tools.",group:"Workspace tools"},
+  workspace:{title:"Workspace tools",intro:"Browse built-in and host-configured ChatTPG tools.",group:"Workspace tools"},
 });
 const PLUGIN_PREVIEW_COUNT = 6;

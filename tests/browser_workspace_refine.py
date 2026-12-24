@@ -62,8 +62,20 @@ def exercise(p,w,h,touch):
     expect(plus).to_be_focused()
     plus.click();expect(p.locator("#secondary-composer-tools")).to_be_hidden()
     p.locator("#more-composer-tools").focus();p.keyboard.press("ArrowDown")
-    expect(menu.get_by_role("button",name="Plugins and integrations",exact=False)).to_be_focused()
-    p.keyboard.press("Escape")
+    drive=menu.locator("[data-composer-connector='google-drive']")
+    github=menu.locator("[data-composer-connector='github']")
+    integrations=menu.get_by_role("button",name="Plugins and integrations",exact=False)
+    expect(drive).to_be_focused()
+    # A real keyboard walk follows the two new hosted details rows; Gmail
+    # has no hosted shortcut and must not consume a keyboard stop.
+    expect(menu.locator("[data-composer-connector='gmail']")).to_be_hidden()
+    p.keyboard.press("ArrowDown");expect(github).to_be_focused()
+    p.keyboard.press("Tab");expect(integrations).to_be_focused()
+    p.keyboard.press("Shift+Tab");expect(github).to_be_focused()
+    p.keyboard.press("Shift+Tab");expect(drive).to_be_focused()
+    p.keyboard.press("End");expect(integrations).to_be_focused()
+    p.keyboard.press("Home");expect(menu.get_by_role("button",name="Add photos & files",exact=False)).to_be_focused()
+    p.keyboard.press("Escape");expect(menu).to_be_hidden();expect(plus).to_be_focused()
     for _ in range(2):
         plus.click();menu.get_by_role("button",name="Create image",exact=False).click()
         expect(p.locator("#message")).to_have_value("Generate an image of ")

@@ -72,7 +72,7 @@ def exercise(page):
     retry.click(); answer(504,{},extra={"X-Oxygen-Reason":"provider_timeout"})
     expect(status).to_contain_text("timed out")
     retry.click(); answer(429,{},extra={"Retry-After":"2","X-Oxygen-Reason":"local_quota"})
-    expect(status).to_contain_text("Oxygen guest quota")
+    expect(status).to_contain_text("ChatTPG guest quota")
     expect(status).to_contain_text("2 seconds")
     n=count(); retry.click(); assert count()==n
     page.clock.fast_forward(2200); assert count()==n

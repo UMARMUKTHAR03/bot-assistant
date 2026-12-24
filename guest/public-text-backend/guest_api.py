@@ -29,7 +29,7 @@ class _BoundGuestHandler(Handler):
 
 class GuestAPI:
     def __init__(self, origin, *, provider=None, mic=None, draft_enabled=False,
-                 files_enabled=False, images=None, search=None, research=False, synthesis=False, trusted_https_proxy=False, local_test=False):
+                 files_enabled=False, images=None, search=None, research=False, synthesis=False, trusted_https_proxy=False, local_test=False, workspace_dictation=False):
         url = urlsplit(origin)
         if (not url.hostname or url.username is not None or url.password is not None
                 or origin != f"{url.scheme}://{url.netloc}"
@@ -44,6 +44,7 @@ class GuestAPI:
         self.research, self.synthesis = research, synthesis
         self.search = search
         self.files_enabled = bool(files_enabled)
+        self.workspace_dictation = bool(workspace_dictation and mic is not None)
         self.workers = BoundedSemaphore(12)
         self.state = SimpleNamespace(
             provider=provider, quota=Limits(), mic=mic, draft_enabled=draft_enabled,
@@ -111,6 +112,50 @@ class GuestAPI:
         finally:
             self.workers.release()
         return True
+
+    def dictation_for_workspace(self, pcm, peer, *, preview, language="", cancelled=lambda: False):
+        """Only the authenticated host may call this with explicitly consented audio.
+        Same *instances* of guest quotas, same fixed reviewed transport. No owner,
+        cookie, provider credential, chats or account data cross this boundary.
+        """
+        from public_mic import SpeechQuotaError
+        if not self.workspace_dictation or (preview and not self.state.draft_enabled):
+            return 503, {"error":"Shared free dictation unavailable."}
+        minimum, maximum, draft_max, _ = self.state.mic
+        try:
+            peer = bucket(peer)
+            if type(pcm) is not bytes or not minimum <= len(pcm) <= (draft_max if preview else maximum) or len(pcm) % 2:
+                return 400, {"error":"Invalid recording length."}
+        except (ValueError, TypeError):
+            return 400, {"error":"Invalid recording."}
+        quota = self.state.draft_quota if preview else self.state.mic_quota
+        if not self.workers.acquire(False):
+            return 429, {"error":"Shared free dictation busy. Try again later.", "retryAfter":20}
+        try:
+            if not quota.active.acquire(False):
+                return 429, {"error":"Shared free dictation busy. Try again later.", "retryAfter":20}
+            try:
+                if cancelled():
+                    return 409, {"error":"Dictation session changed."}
+                wait = quota.charge(peer)
+                if wait:
+                    return 429, {"error":"Shared free dictation limit reached. Try again later.", "retryAfter":wait}
+                try:
+                    result = self.state.mic[3](pcm, preview, language)
+                    if cancelled():
+                        return 409, {"error":"Dictation session changed."}
+                    text = result.get("text")
+                    if not isinstance(text,str) or not text.strip() or len(text)>2000:
+                        return 200, {"outcome":"no-speech","text":""}
+                    return 200, {"outcome":"transcript","text":text.strip()}
+                except SpeechQuotaError:
+                    return 429, {"error":"Free speech provider limit reached. Try again later.", "retryAfter":60}
+                except Exception:
+                    return 503, {"error":"Shared free dictation provider unavailable. No automatic fallback."}
+            finally:
+                quota.active.release()
+        finally:
+            self.workers.release()
 
     def search_for_workspace(self, query, peer):
         """Reuse the reviewed free adapter AND its existing shared limits.

@@ -162,29 +162,29 @@ function presentReferenceTool(item) {
   const mark = referenceMark(item); mark.classList.add("plugin-detail-mark");
   const header = document.createElement("header"); header.className = "plugin-detail-header";
   const title = textNode("h1",referenceDisplayName(item)); title.id = "panel-title"; title.tabIndex = -1;
-  const availability = textNode("p", oxygen ? "Independent directory listing. Oxygen has a separate tool; this listing does not connect accounts." :
-    "Independent directory listing. Not an Oxygen integration or partnership.");
-  if (!oxygen) availability.append(" Connection unavailable in Oxygen.");
+  const availability = textNode("p", oxygen ? "Independent directory listing. ChatTPG has a separate tool; this listing does not connect accounts." :
+    "Independent directory listing. Not a ChatTPG integration or partnership.");
+  if (!oxygen) availability.append(" Connection unavailable in ChatTPG.");
   const copy = document.createElement("div"); copy.append(title,availability);
   header.append(copy);
   const details = document.createElement("section"); details.className = "plugin-detail-support";
   if (publisherOnly) {
     details.append(textNode("h2","Publisher listing"),textNode("p","Visit the publisher’s website in a new tab. This does not connect an account."));
   } else {
-    if (!oxygenPluginLogos.has(item.id)) details.append(textNode("p","Oxygen category illustration."));
+    if (!oxygenPluginLogos.has(item.id)) details.append(textNode("p","ChatTPG category illustration."));
     if (item.referenceSummary) details.append(textNode("h2","About this tool"), textNode("p",item.referenceSummary));
-    details.append(textNode("h2","Oxygen support"),textNode("p",oxygen ?
+    details.append(textNode("h2","ChatTPG support"),textNode("p",oxygen ?
       oxygen.summary + " This preview does not connect either service." :
       (item.referenceDesktopOnly ? "The reference marked this item desktop only. " : "") +
       "For information only. No provider account can be connected here, and no sign-in is needed to read this listing."));
     if (oxygen) {
-      details.append(buttonLink("View Oxygen tool","#?panel=plugins&category=all&tool="+encodeURIComponent(oxygen.id),true));
+      details.append(buttonLink("View ChatTPG tool","#?panel=plugins&category=all&tool="+encodeURIComponent(oxygen.id),true));
       if(document.body.dataset.guestAuth && connectorIntentSlugs.has(oxygen.id)){
         const setup=buttonLink("Log in to set up","#login",true);
         setup.id="plugin-detail-login";
         bindGuestConnectorIntent(setup,oxygen.id);
         details.append(setup);
-        details.append(textNode("p","After login, Oxygen opens the selected tool. Connection requires a separate approval and a configured provider."));
+        details.append(textNode("p","After login, ChatTPG opens the selected tool. Connection requires a separate approval and a configured provider."));
       }
     }
   }
@@ -194,7 +194,7 @@ function presentReferenceTool(item) {
   catalogAttribution(article,[item]);
   panel.classList.add("plugin-detail-page");
   panel.replaceChildren(nav,article);
-  document.title = item.name + (document.body.dataset.guestAuth?" · Chat TPG":" · Oxygen Preview");
+  document.title = item.name + (document.body.dataset.guestAuth?" · ChatTPG":" · ChatTPG Preview");
   $("stage").scrollTop = 0;
   title.focus({preventScroll:true});
 }
@@ -264,7 +264,7 @@ function referenceDirectory(panel) {
   const overviewActions = document.createElement("nav");
   overviewActions.className = "catalog-overview-actions";
   overviewActions.setAttribute("aria-label","Plugins navigation");
-  const toolsLink = pluginCategoryLink("Oxygen tools","", "back-link");
+  const toolsLink = pluginCategoryLink("ChatTPG tools","", "back-link");
   const backTop = panel.querySelector(":scope > .back-link");
   if (initialOverview && backTop) {
     overviewActions.append(toolsLink,backTop);
@@ -306,8 +306,8 @@ function referenceDirectory(panel) {
 
       const mark=referenceMark(item); mark.classList.add("directory-icon");
       const copy=document.createElement("span"); copy.className="directory-card-copy";
-      const state=referenceTools.has(item.oxygen) ? "Directory listing · Separate Oxygen tool available" :
-        "Service unavailable · Not an Oxygen integration";
+      const state=referenceTools.has(item.oxygen) ? "Directory listing · Separate ChatTPG tool available" :
+        "Service unavailable · Not a ChatTPG integration";
       copy.append(textNode("strong",referenceDisplayName(item)),textNode("small",state));
       const arrow=document.createElement("span"); arrow.setAttribute("aria-hidden","true"); arrow.innerHTML=icon("forward");
       const publisherOnly=Boolean(publisherWebsite(item));
@@ -315,7 +315,7 @@ function referenceDirectory(panel) {
         entry.classList.add("publisher-listing");
         entry.append(publisherLogoLink(item,mark));
         card.append(copy,arrow);
-        copy.querySelector("small").textContent="Service unavailable · Publisher listing · Not an Oxygen integration";
+        copy.querySelector("small").textContent="Service unavailable · Publisher listing · Not a ChatTPG integration";
       } else {
         card.append(mark,copy,arrow);
       }
@@ -435,7 +435,7 @@ function pluginDirectory(panel, category) {
   const catalog = window.oxygenPluginDirectory.filter(entry => !selected?.group || entry.group === selected.group);
   const searchBox = document.createElement("div"); searchBox.className = "directory-search";
   searchBox.setAttribute("role","search");
-  const scope=selected?.group ? "Oxygen "+selected.group.toLowerCase() : "Oxygen tools";
+  const scope=selected?.group ? "ChatTPG "+selected.group.toLowerCase() : "ChatTPG tools";
   const label = textNode("label","Search "+scope); label.className = "sr-only"; label.htmlFor = "guest-plugin-search";
   const field = document.createElement("input");
   Object.assign(field,{id:"guest-plugin-search",type:"search",placeholder:"Search "+scope,dir:"auto",
@@ -509,7 +509,7 @@ function pluginDirectory(panel, category) {
     if (!length && terms.length) {
       // An independent, opt-in lookup. Do not merge publisher listings with supported tools.
       results.append(referenceLink("Search the recorded plugin catalog instead","all",field.value),
-        textNode("p","Catalog listings are informational; they do not add an Oxygen integration."));
+        textNode("p","Catalog listings are informational; they do not add a ChatTPG integration."));
     }
     for (const [group,entries] of groups) appendCards(selected?.group ? "Available tools" : group,entries);
   }

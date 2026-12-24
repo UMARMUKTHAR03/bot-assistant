@@ -11,10 +11,12 @@ MAX_BODY = 1920000  # 60 seconds of 16 kHz mono signed PCM16LE.
 MAX_DRAFT_BODY = 192000  # 6-second optional live preview.
 
 
-def transcribe(body: bytes, key: str, *, draft=False, speech=_speech) -> dict:
+def transcribe(body: bytes, key: str, *, draft=False, language="auto", speech=_speech) -> dict:
     if type(body) is not bytes or not MIN_BODY <= len(body) <= (MAX_DRAFT_BODY if draft else MAX_BODY) or len(body) % 2:
         raise ValueError("Invalid PCM length")
-    result = speech(body, "auto", key)
+    if language not in ("auto","ar","en","es","fr","hi","ja","ta","te","zh"):
+        language = "auto"
+    result = speech(body, language, key)
     text = result.get("text") if isinstance(result, dict) else None
     if not isinstance(text, str) or not (1 <= len(text.strip()) <= 2000):
         raise RuntimeError("No speech recognized")

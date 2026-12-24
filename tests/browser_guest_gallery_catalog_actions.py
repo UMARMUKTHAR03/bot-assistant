@@ -84,7 +84,7 @@ if (navigator.mediaDevices) navigator.mediaDevices.getUserMedia=()=>{
                 if category=='ref:all':
                     search.fill('Trello');card=p.locator('#reference-results .directory-card').filter(has_text='Trello').first
                     expect(p.locator('#reference-results h2').first).to_have_text('Search results')
-                    card.click();expect(p.locator('#panel')).to_contain_text('Connection unavailable in Oxygen.')
+                    card.click();expect(p.locator('#panel')).to_contain_text('Connection unavailable in ChatTPG.')
                     expect(p.locator('#plugin-detail-connect')).to_have_count(0)
                     p.locator('.plugin-detail-back').click();expect(p.locator('#reference-plugins-search')).to_have_value('Trello')
             assert not errors and not unexpected,(errors,unexpected)

@@ -1,6 +1,7 @@
 """Serve the local assistant and persist its messages in SQLite."""
 
 import argparse
+import io
 import json
 import logging
 import mimetypes
@@ -992,7 +993,7 @@ class Handler(BaseHTTPRequestHandler):
     def _provider_change(self):
         if not self._allows_personal_keys():
             self.close_connection = True  # no need to read any credential-bearing body
-            return self._json(403, {"error": "Personal API keys are available only in a local Oxygen installation."})
+            return self._json(403, {"error": "Personal API keys are available only in a local ChatTPG installation."})
         accounts = getattr(self.server, "accounts", None)
         if not accounts:
             return self._json(400, {"error": "Use local model settings in single-user mode."})
@@ -1056,11 +1057,11 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(HTTPStatus.OK, filename.read_bytes(), content_type)
         elif path_only == "/manifest.webmanifest":
             manifest = {
-                "name": "Chat TPG — DOD",
-                "short_name": "Chat TPG",
+                "name": "ChatTPG — TOD",
+                "short_name": "ChatTPG",
                 "id": "/", "scope": "/",
                 "icons": [{"src": f"/icon-{s}.png", "type": "image/png", "sizes": f"{s}x{s}"} for s in (192,512)],
-                "shortcuts": [{"name":"New chat", "url":"/?view=new"}, {"name":"DOD", "url":"/?thread=dot"}],
+                "shortcuts": [{"name":"New chat", "url":"/?view=new"}, {"name":"TOD", "url":"/?thread=dot"}],
                 "start_url": "/",
                 "display": "standalone",
                 "background_color": "#ffffff",
@@ -1074,6 +1075,8 @@ class Handler(BaseHTTPRequestHandler):
                 **self.transcription.adapter.status(), "maxSeconds": MAX_SECONDS,
                 **({"cloud": True, "ready": True, "message": "OpenAI transcription"} if self.personal and self.personal.speech else {}),
                 "previewSeconds": PREVIEW_SECONDS, "previewTimeout": PREVIEW_TIMEOUT,
+                "sharedFreeDictation": bool(getattr(self, "owner", None) and
+                    getattr(getattr(unified, "guest_api", None), "workspace_dictation", False)),
             })
         elif path_only == "/api/conversations":
             try:
@@ -1627,16 +1630,36 @@ class Handler(BaseHTTPRequestHandler):
             self._json(HTTPStatus.OK, extracted)
 
     def _transcribe(self, *, preview):
+        # This explicit marker is sent only after per-recording consent in
+        # the normal-chat dictation UI. Calls/TOD continue on the old route.
+        markers = self.headers.get_all("X-Workspace-Dictation", [])
+        guest = getattr(getattr(self.server, "oxygen_unified", None), "guest_api", None)
+        shared = markers == ["groq-free-v1"]
+        if markers and (not shared or not getattr(self, "owner", None) or
+                not getattr(guest, "workspace_dictation", False) or
+                len(self.headers.get_all("X-Oxygen-Workspace-Context", [])) != 1 or
+                self.headers.get_all("Host") != [guest.host] or
+                self.headers.get_all("Origin") != [guest.origin] or
+                (guest.scheme == "https" and not (
+                    callable(getattr(self.request, "cipher", None)) or
+                    guest.trusted_https_proxy and self.headers.get_all("X-Forwarded-Proto") == ["https"]
+                ))):
+            self.close_connection = True
+            self._send_transcription(403, {"error":"Shared free dictation unavailable for this request."})
+            return
         try:
             generation = self.chat.state.ensure_available()
         except AssistantUnavailable as exc:
             self._send_transcription(HTTPStatus.CONFLICT, {"error": str(exc)})
             return
         cloud = self.personal and self.personal.speech
-        if not cloud and not self.transcription.adapter.status()["ready"]:
+        if not shared and not cloud and not self.transcription.adapter.status()["ready"]:
             self._json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "Local microphone transcription is not configured."})
             return
-        if self.headers.get_content_type() != "audio/wav":
+        if self.headers.get_content_type() != "audio/wav" or (shared and (
+                self.headers.get_all("Content-Type") != ["audio/wav"] or
+                self.headers.get_all("Transfer-Encoding") or self.headers.get_all("Content-Encoding") or
+                len(self.headers.get_all("Content-Length", [])) != 1)):
             self._json(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, {"error": "Expected microphone audio in WAV format."})
             return
         try:
@@ -1644,8 +1667,9 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             size = 0
         limit = MAX_PREVIEW_BYTES if preview else MAX_AUDIO_BYTES
+        if shared and preview: limit = min(limit, 44 + 192000)
         if size > limit:
-            seconds = PREVIEW_SECONDS if preview else MAX_SECONDS
+            seconds = (6 if shared else PREVIEW_SECONDS) if preview else MAX_SECONDS
             self._json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": f"Use at most {seconds} seconds of audio."})
             return
         try:
@@ -1666,6 +1690,16 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 cancelled = lambda: generation != self.chat.state.generation or self._client_disconnected()
                 language = self.headers.get("X-Speech-Language", "")
+                if shared:
+                    with wave.open(io.BytesIO(audio), "rb") as recording:
+                        pcm = recording.readframes(recording.getnframes())
+                        if recording.readframes(1) or len(pcm) < 9600:
+                            return self._send_transcription(400, {"error":"Recording is too short."})
+                    status, payload = guest.dictation_for_workspace(pcm,self.client_address[0],
+                        preview=preview,language=language,cancelled=cancelled)
+                    if generation != self.chat.state.generation:
+                        return self._send_transcription(409, {"error":"Assistant session changed."})
+                    return self._send_transcription(status,payload)
                 if cloud:
                     if preview:
                         return self._send_transcription(200, {"outcome":"preview-unavailable"})

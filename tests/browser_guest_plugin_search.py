@@ -61,7 +61,7 @@ def run():
             start = APP + "#?panel=plugins&category=all"
             page.goto(start)
             scope = page.locator("#guest-plugin-search")
-            expect(scope).to_have_accessible_name("Search Oxygen tools")
+            expect(scope).to_have_accessible_name("Search ChatTPG tools")
             scope.fill("Drive")
             expect(page.locator("#guest-plugin-results")).to_contain_text("Google Drive")
             scope.fill("Trello")
@@ -76,7 +76,7 @@ def run():
             expect(cards).to_have_count(4)
             assert cards.evaluate_all("e=>e.map(x=>x.dataset.tool)") == [TRELLO, TWIN, EARLY, LATE]
             publisher = page.locator(f'[data-tool="{TRELLO}"]').locator("..")
-            expect(publisher).to_contain_text("Not an Oxygen integration")
+            expect(publisher).to_contain_text("Not a ChatTPG integration")
             expect(publisher.locator(".publisher-website")).to_have_attribute("href", "https://trello.com/")
             expect(publisher.locator(".reference-entry-connect")).to_have_count(0)
             twin = page.locator(f'[data-tool="{TWIN}"]').locator("..")
@@ -96,7 +96,7 @@ def run():
             expect(cards).to_have_count(3)
             assert cards.evaluate_all("e=>e.map(x=>x.dataset.tool)") == [LATE, TWIN, EARLY]
             page.goto(APP + "#?panel=plugins&category=workspace")
-            expect(scope).to_have_accessible_name("Search Oxygen workspace tools")
+            expect(scope).to_have_accessible_name("Search ChatTPG workspace tools")
             scope.fill("Trello")
             expect(other).to_be_visible()
             expect(page.locator("#guest-plugin-results [data-tool]")).to_have_count(0)

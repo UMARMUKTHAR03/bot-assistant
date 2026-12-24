@@ -11,8 +11,8 @@ main{width:min(100%,560px);background:var(--surface);border:1px solid var(--bord
 a{color:var(--accent)} header a{font-size:.88rem;text-decoration:none} h1{font-size:1.55rem;letter-spacing:-.03em;margin:20px 0 4px} p{margin:8px 0 16px} .muted{color:var(--muted);font-size:.88rem}
 .steps{border:1px solid var(--border);border-radius:12px;padding:18px;margin:20px 0} .label{font-size:.83rem;color:var(--muted);font-weight:600;letter-spacing:.02em}
 button{width:100%;min-height:46px;border:1px solid var(--border);border-radius:10px;font:inherit;font-weight:600;background:var(--surface);color:var(--text);padding:10px 16px;margin:7px 0;cursor:pointer}
-button.primary{border-color:var(--accent);background:var(--accent);color:var(--accent-text)} button:disabled{opacity:.45;cursor:not-allowed} button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
-#status{margin:12px 0 0;min-height:2.7em;font-size:.92rem} #selection{white-space:pre-wrap;font-weight:600;color:var(--text);margin:12px 0;overflow-wrap:anywhere}
+button.secondary{background:transparent;color:var(--muted);font-weight:500} button.primary{border-color:var(--accent);background:var(--accent);color:var(--accent-text)} button:disabled{opacity:.45;cursor:not-allowed} button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+[hidden]{display:none!important} #status{margin:12px 0 0;min-height:2.7em;font-size:.92rem} #selection{white-space:pre-wrap;font-weight:600;color:var(--text);margin:12px 0;overflow-wrap:anywhere}
 footer{border-top:1px solid var(--border);padding-top:16px} footer button{width:auto;padding:8px 12px;font-size:.88rem} details{margin-top:6px} summary{cursor:pointer}
 @media(max-width:420px){body{display:block;padding:14px}main{padding:20px;border-radius:16px}}
 </style>
@@ -27,14 +27,16 @@ footer{border-top:1px solid var(--border);padding-top:16px} footer button{width:
 <button class="primary" id="pick" disabled>Choose a file</button>
 <p class="muted">Browse folders or search in the Google Picker. Only the selected file is downloaded after you confirm an import.</p>
 <span class="label">2. Review and save privately</span>
-<p id="selection" hidden></p>
+<p id="selection" hidden aria-live="polite"></p>
+<button class="secondary" id="clear-selection" hidden>Clear selection</button>
 <button id="import" disabled>Import to private Space</button>
+<button class="secondary" id="cancel-import" hidden>Cancel import</button>
 <p class="muted"><span id="upload-limit">Checking storage size limit</span> · PDF, Word, Excel, PowerPoint, text, code, notebooks and common images. Google Docs, Sheets and Slides are exported to Office formats (Google's export limit may be lower).</p>
 <p id="status" role="status" aria-live="polite">Checking connection…</p>
 </div>
 <footer>
 <button id="disconnect">Disconnect Google Drive</button>
-<p class="muted">Only the file you confirm is saved to your private Space. Nothing is sent to an AI model automatically.</p>
+<p class="muted">Only the file you confirm is saved to your private Space. Nothing is sent to an AI model automatically. Your workspace’s existing storage quota applies; this screen does not increase it.</p>
 <details class="muted"><summary>Manage Google authorization</summary><p>Disconnect clears this workspace connection only. To revoke the broader project grant, use <a href="https://myaccount.google.com/connections" target="_blank" rel="noopener noreferrer">Google Account connections</a>; this may affect other apps using the same Google project.</p></details>
 </footer>
 </main>

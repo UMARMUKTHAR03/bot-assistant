@@ -123,7 +123,7 @@ def capture(browser, origin, mobile):
         page.locator(".phone-more").get_by_role("button", name="Settings", exact=True).click()
         shot("settings", "#full-settings-content")
         page.locator("#full-settings-back").click()
-        tab("DOD")
+        tab("TOD")
     else:
         page.locator("#dot-mode-btn").click()
     shot("dot", "#dot-intro")

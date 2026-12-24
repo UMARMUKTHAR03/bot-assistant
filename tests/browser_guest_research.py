@@ -67,7 +67,7 @@ def exercise(page):
     run.click(); assert not page.evaluate("calls[2].body.synthesize")
     stop.click();expect(status).to_contain_text("Stopped waiting")
     run.click();answer(brief,index=2);expect(status).to_contain_text("Collecting")
-    answer({},429,headers={"Retry-After":"2","X-Oxygen-Reason":"local_quota"});expect(status).to_contain_text("Oxygen guest quota")
+    answer({},429,headers={"Retry-After":"2","X-Oxygen-Reason":"local_quota"});expect(status).to_contain_text("ChatTPG guest quota")
     run.click();assert count()==4
     page.clock.fast_forward(2100);assert count()==4
     consent.check();run.click()

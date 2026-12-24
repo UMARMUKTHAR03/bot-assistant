@@ -56,7 +56,7 @@ def exercise(p,origin,ctx):
     loc=p.locator
     # Public UI entry; picker can resolve after navigation but may not begin sharing again.
     loc('#attach').click();loc('#attachment-menu').get_by_role('button',name='Skydive',exact=False).click()
-    expect(loc('#skydive')).to_be_visible();loc('#skydive').get_by_role('button',name='Expand Skydive').click();expect(loc('#skydive')).to_contain_text('Actions work only inside Oxygen.')
+    expect(loc('#skydive')).to_be_visible();loc('#skydive').get_by_role('button',name='Expand Skydive').click();expect(loc('#skydive')).to_contain_text('Actions work only inside ChatTPG.')
     loc('#skydive').get_by_role('button',name='Screen',exact=True).click()
     assert p.evaluate('fx.screenCalls')==1
     loc('#dot-mode-btn').click();expect(loc('#skydive')).to_be_hidden()
@@ -122,6 +122,18 @@ def exercise(p,origin,ctx):
     p.evaluate("fx.finishMic({ready:true,test:true,message:'Synthetic mic'})")
     ready(p,'micConfig?.ready')
     assert p.evaluate('activeCall===null && fx.micStarts===0')
+    # Even without changing activeThreadId, a full-page view invalidates
+    # pending setup. Returning before readiness must not secretly start a call.
+    p.evaluate("micConfig=null;fx.deferMic=true;delete fx.finishMic")
+    loc('#call-open').click();ready(p,"typeof fx.finishMic==='function'")
+    loc('#sidebar-plugins-btn').click()
+    expect(loc('#plugins-view')).to_be_visible()
+    ready(p,"pendingCallSetup===null")
+    loc('#dot-mode-btn').click()
+    ready(p,"activeThreadId==='dot' && !document.querySelector('.chat').hidden")
+    p.evaluate("fx.finishMic({ready:true,test:true,message:'Synthetic mic'})")
+    ready(p,'micConfig?.ready')
+    assert p.evaluate('activeCall===null && fx.micStarts===0')
     loc('#call-open').click()
     ready(p,"activeCall?.phase==='Listening'")
     loc('#profile-open').click()
@@ -161,19 +173,19 @@ def exercise(p,origin,ctx):
     # Queue an unsent private file/message behind an in-progress synthetic turn.
     p.evaluate("""activeCall.work={}; activeCall.queuedText={id:'fixture-q',message:'only in the original chat',files:[new File(['test'],'local-only.txt',{type:'text/plain'})]};""")
     session=p.evaluate("activeCall.id")
-    loc('#new-chat-btn').click();ready(p,'activeCall?.minimized && !handleCallText')
+    loc('#new-chat-btn').click();ready(p,'activeCall?.suspended && !handleCallText')
     assert p.evaluate("activeCall.id")==session
-    assert p.evaluate('fx.micStops===1 && fx.streams[1].stops===1')
+    assert p.evaluate('fx.micStops===2 && fx.streams[1].stops===1')
+    expect(loc('#call-bar')).to_be_hidden();expect(loc('#sidebar-call-dot')).to_be_hidden()
     expect(editor).to_have_value('');expect(loc('#selected-files > *')).to_have_count(0)
     loc('#dot-mode-btn').click();expect(editor).to_have_value('only in the original chat')
     expect(loc('#selected-files')).to_contain_text('local-only.txt')
     assert p.evaluate("activeCall.id")==session
-    loc('#bar-end').click();ready(p,'activeCall===null')
+    loc('#call-end').click();ready(p,'activeCall===null')
     assert p.evaluate('fx.micStops===2')
     assert [t['id'] for t in ctx.request.get(origin+'/api/tasks').json()['tasks']]==original_ids
     # Browser via Dot profile; no network, real end/control actions hit our isolated fake.
-    if not loc('[data-profile-tab=customize]').is_visible():loc('#profile-identity').click()
-    loc('[data-profile-tab=customize]').click();loc('#browser-entry').click()
+    loc('#assistant-menu summary').click();loc('#assistant-computer').click()
     expect(loc('#browser-control-bar')).to_be_visible()
     loc('#browser-options summary').click();loc('#browser-summarize').click()
     expect(editor).to_have_value('only in the original chat')

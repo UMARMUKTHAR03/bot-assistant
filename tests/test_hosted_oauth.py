@@ -213,14 +213,24 @@ class OAuthFixture(unittest.TestCase):
         self.assertFalse(self.manager.store.rows)
 
     def test_openrouter_callback_missing_cookie_recovery_remains_session_bound(self):
+        import base64
+        import hashlib
         import html
         import re
+        import secrets
+        import time
+        from backend.accounts import digest
         self.configured()
         self.manager.openrouter=True
         self.stub.post.return_value.json.return_value={"key":"synthetic-router-key"}
         start=self.a.post("/provider-auth/openrouter/start",json={})
-        state=parse_qs(urlsplit(start.json()["url"]).query)["state"][0]
+        authorization=urlsplit(start.json()["url"])
+        challenge_args=parse_qs(authorization.query)
+        state=challenge_args["state"][0]
         cb="/provider-auth/openrouter/callback"
+        self.assertEqual(authorization.hostname,"openrouter.ai")
+        self.assertEqual(authorization.path,"/auth")
+        self.assertEqual(challenge_args["callback_url"],[self.accounts.origin+cb])
         no_cookie=self.client()
         no_cookie.headers["Origin"]=self.accounts.origin
         params={"state":state,"code":"synthetic-router-code","next":"https://evil.test"}
@@ -241,11 +251,29 @@ class OAuthFixture(unittest.TestCase):
         self.assertNotIn("synthetic-router-code",repeat.text)
         # A different logged-in owner cannot consume original pending PKCE.
         self.assertEqual(self.b.get(retry).headers["location"],"/provider-auth/openrouter/failed")
+        # A new independent session for even the same native owner cannot
+        # inherit this pending attempt; fixture creates no provider login.
+        fresh_token=secrets.token_urlsafe(32)
+        with sqlite3.connect(self.accounts.db) as db:
+            owner,=db.execute("SELECT id FROM accounts WHERE email=?",("demo-first@example.org",)).fetchone()
+            db.execute("INSERT INTO sessions VALUES(?,?,?)",(digest(fresh_token),owner,time.time()+300))
+        new_login=self.client()
+        new_login.headers.update({"Origin":self.accounts.origin,"Cookie":"bot_session="+fresh_token})
+        self.assertEqual(new_login.get(retry).headers["location"],"/provider-auth/openrouter/failed")
         self.stub.post.assert_not_called()
         # If the browser restores its original cookie on the user-initiated
         # same-origin retry, existing session/state guards permit one exchange.
         self.assertEqual(self.a.get(retry).headers["location"],"/provider-auth/openrouter/connected")
         self.assertEqual(self.stub.post.call_count,1)
+        exchange=self.stub.post.call_args
+        self.assertEqual(exchange.args,("https://openrouter.ai/api/v1/auth/keys",))
+        self.assertFalse(exchange.kwargs["follow_redirects"])
+        payload=exchange.kwargs["json"]
+        self.assertEqual(set(payload),{"code","code_verifier","code_challenge_method"})
+        self.assertEqual(payload["code"],"synthetic-router-code")
+        self.assertEqual(payload["code_challenge_method"],"S256")
+        expected=base64.urlsafe_b64encode(hashlib.sha256(payload["code_verifier"].encode()).digest()).decode().rstrip("=")
+        self.assertEqual(challenge_args["code_challenge"],[expected])
         self.assertEqual(self.a.get(retry).headers["location"],"/provider-auth/openrouter/failed")
         self.assertEqual(self.stub.post.call_count,1)
 

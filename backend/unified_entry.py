@@ -21,7 +21,7 @@ class UnifiedEntry:
         parsed = urlsplit(origin)
         if (parsed.scheme != "https" or not parsed.hostname or parsed.username
                 or parsed.password or parsed.path or parsed.query or parsed.fragment):
-            raise ValueError("Set the exact HTTPS Oxygen origin.")
+            raise ValueError("Set the exact HTTPS ChatTPG origin.")
         self.host, self.origin, self.guest, self.exchange = parsed.netloc, origin, guest, exchange
         self.guest_api, self.pages = guest_api, pages
         self.verification_mail = verification_mail
@@ -49,7 +49,7 @@ class UnifiedEntry:
             return True
         if path in ("/oxygen-app", "/oxygen-app/") or path.startswith("/oxygen-app/"):
             if h.headers.get_all("Host") != [self.host]:
-                h._json(403, {"error": "Open Oxygen at its own address."})
+                h._json(403, {"error": "Open ChatTPG at its own address."})
                 return True
             return self.guest.handle(h)
         mail = path == "/auth/firebase/verification-email"
@@ -63,7 +63,7 @@ class UnifiedEntry:
                 or h.headers.get_all("Origin") != [self.origin]
                 or h.headers.get_all("Sec-Fetch-Site") not in (None, ["same-origin"])
                 or h.headers.get_all("X-Oxygen-Auth") != ["1"]):
-            h._json(403, {"error": "Open Oxygen at its own address."})
+            h._json(403, {"error": "Open ChatTPG at its own address."})
             return True
         accounts = h.server.accounts
         if not accounts.allow(("firebase-mail:" if mail else "firebase-native:") + h.client_address[0], 6 if mail else 12):
@@ -119,7 +119,7 @@ class UnifiedEntry:
     def _page(self, h, path):
         if (h.command not in ("GET", "HEAD") or h.path != path
                 or h.headers.get_all("Host") != [self.host]):
-            h._json(403, {"error": "Open Oxygen at its own address."})
+            h._json(403, {"error": "Open ChatTPG at its own address."})
             return
         mime, data = self.pages[path]
         oauth = self.signup_exchange is not None and (getattr(self.signup_exchange,"google_enabled",False) or getattr(self.signup_exchange,"apple_enabled",False))

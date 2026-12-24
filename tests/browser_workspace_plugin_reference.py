@@ -109,7 +109,53 @@ def journeys(p,width,height,touch):
     if OUT:p.screenshot(path=str(OUT/f'{width}-detail.png'))
     assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
     dlg.get_by_role('button',name='Close',exact=True).click()
-    print(f'PASS {width}x{height}: curated assets and exact IDs, 6900-record browse/paging, category corrections, isolated publisher link/detail, no credentials or external calls')
+    # Category selection in All applies to curated workspace cards as well as
+    # recorded IDs. The fixture uses a known exact category, not display names.
+    search.fill('');filter_.select_option('all')
+    category=view.get_by_label('Directory category')
+    category.select_option('productivity')
+    expect(view.locator('.directory-entry[data-plugin-id="google-drive"]')).to_be_visible()
+    expect(view.locator('.directory-entry[data-plugin-id="github"]')).to_have_count(0)
+    category.select_option('all')
+    # Mock only the verified account capability flag and same-origin Drive
+    # state endpoint. No OAuth start, third-party request, or credentials.
+    p.evaluate("window.account.driveOAuth=true")
+    session_context=p.evaluate('window.account.sessionContext')
+    state={"connected":True,"failed":False,"disconnects":0}
+    def drive_route(route):
+        assert route.request.headers.get("x-oxygen-workspace-context")==session_context
+        if route.request.url.endswith('/state'):
+            if state["failed"]: return route.fulfill(status=503,json={"error":"fixture unavailable"})
+            return route.fulfill(status=200,json={"connected":state["connected"],"maxBytes":1024*1024})
+        assert route.request.url.endswith('/disconnect') and route.request.method=='POST'
+        state["connected"]=False;state["disconnects"]+=1
+        return route.fulfill(status=200,json={"disconnected":True})
+    p.route('**/provider-auth/drive/state',drive_route)
+    p.route('**/provider-auth/drive/disconnect',drive_route)
+    if touch: p.locator('#plugins-view-back').click()
+    if touch and not p.locator('body').evaluate("e=>e.classList.contains('mobile-sidebar-open')"):
+        p.locator('#sidebar-toggle').click()
+    p.locator('#sidebar-plugins-btn').click()
+    expect(drive).to_contain_text('Connected for this login')
+    filter_.select_option('connected');expect(drive).to_be_visible()
+    assert view.locator('.directory-entry').count()==1
+    drive.click();dlg=p.locator('dialog[open]')
+    expect(dlg).to_contain_text('Current upload limit: 1 MiB per file.')
+    expect(dlg.get_by_role('button',name='Choose a file')).to_be_enabled()
+    expect(dlg.get_by_role('button',name='Connect with Google')).to_have_count(0)
+    if OUT:p.screenshot(path=str(OUT/f'{width}-drive-connected.png'))
+    dlg.get_by_role('button',name='Disconnect',exact=True).click()
+    expect(dlg.get_by_role('button',name='Connect with Google')).to_be_enabled()
+    assert state["disconnects"]==1
+    dlg.get_by_role('button',name='Close',exact=True).click()
+    expect(drive).to_have_count(0)
+    filter_.select_option('all');expect(drive).to_contain_text('Connect with Google')
+    state["failed"]=True;drive.click();dlg=p.locator('dialog[open]')
+    expect(dlg).to_contain_text('Connection status could not be verified')
+    expect(dlg.get_by_role('button',name='Connect with Google')).to_have_count(0)
+    dlg.get_by_role('button',name='Close',exact=True).click()
+    expect(drive).to_contain_text('Connection status unavailable')
+    print(f'PASS {width}x{height}: curated exact assets, 6900-record browse/paging/category filters, publisher detail, verified Drive status/connected filter/disconnect/fail-closed; no credentials or external calls')
 
 if __name__=='__main__':
     if OUT:OUT.mkdir(parents=True,exist_ok=True)

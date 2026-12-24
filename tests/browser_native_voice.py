@@ -138,7 +138,7 @@ def exercise(page, mobile):
             pass  # Detached picker is rejected by some engines.
         assert page.evaluate("selectedFiles.length===0")
         # Dot tab / switch is a public action and the camera was not accessed.
-        act(loc(".phone-tabs").get_by_role("button",name="DOD",exact=True))
+        act(loc(".phone-tabs").get_by_role("button",name="TOD",exact=True))
         ready(page, "activeThreadId==='dot' && !input.disabled")
     # Reboot, deletion and pause reset the session generation without navigating away.
     # A pending file chooser must be invalidated even if the same thread is
@@ -180,7 +180,7 @@ def exercise(page, mobile):
     playback("server fallback")
     page.evaluate("window.prefs.dotVoice='Fixture dot'")
     expect(panel).to_have_attribute("data-mode","dot")
-    expect(loc("#call-title")).to_have_text("DOD", use_inner_text=True)
+    expect(loc("#call-title")).to_have_text("TOD", use_inner_text=True)
     expect(loc("#call-panel .voice-orb")).to_be_hidden()
     expect(loc("#profile-avatar .cloud-avatar")).to_be_visible()
     proof("dot-call")

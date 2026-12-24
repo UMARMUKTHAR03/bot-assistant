@@ -32,7 +32,7 @@ const dialogData = {
   files:["clip","Add files","Try the demo sign-in flow. This preview does not upload or read documents."],
   create:["create","Create an image","Try the demo sign-in flow. No image is generated in this preview."],
   research:["research","Deep research","Deep research requires sign-in. You can try the demo sign-in flow here, but this preview does not browse or create a research report."],
-  voice:["voice","Talk to Oxygen","Try the demo sign-in flow. This preview does not start a call or use your microphone."],
+  voice:["voice","Talk to ChatTPG","Try the demo sign-in flow. This preview does not start a call or use your microphone."],
   photo:["image","Use this photo","The photo stays in this tab. This preview does not upload or analyze it."],
   preview:["image","Photo preview","This photo has not been uploaded. This preview does not analyze it."],
   dictation:["mic","Dictate a message","Dictation in this preview inserts sample text. It does not access your microphone."]
@@ -100,6 +100,9 @@ function placeGuestTools() {
   const vv = window.visualViewport;
   const stage = $("stage").getBoundingClientRect();
   const trigger = $("more").getBoundingClientRect();
+  const composer = $("composer").getBoundingClientRect();
+  const unified = Boolean(document.body.dataset.guestAuth);
+  const anchor = unified ? composer : trigger;
   const gutter = 6, gap = 8;
   const viewLeft = vv?.offsetLeft ?? 0;
   const viewTop = vv?.offsetTop ?? 0;
@@ -109,14 +112,18 @@ function placeGuestTools() {
   const maxX = Math.floor(Math.min(stage.right,viewRight)-gutter);
   const minY = Math.ceil(Math.max(stage.top,viewTop)+gutter);
   const maxY = Math.floor(Math.min(stage.bottom,viewBottom)-gutter);
-  const width = Math.min(244,Math.max(1,maxX-minX));
+  const width = Math.min(unified ? Math.round(composer.width) : 244,Math.max(1,maxX-minX));
   menu.style.width = width+"px";
-  menu.style.left = Math.max(minX,Math.min(trigger.left,maxX-width))+"px";
+  menu.style.left = Math.max(minX,Math.min(anchor.left,maxX-width))+"px";
   const full = menu.scrollHeight + 2*menu.clientTop;
-  const upper = Math.min(maxY,Math.max(minY,Math.floor(trigger.top-gap)));
-  const lower = Math.min(maxY,Math.max(minY,Math.ceil(trigger.bottom+gap)));
+  const upper = Math.min(maxY,Math.max(minY,Math.floor(anchor.top-gap)));
+  const lower = Math.min(maxY,Math.max(minY,Math.ceil(anchor.bottom+gap)));
   const above = upper-minY, below = maxY-lower;
-  const preferAbove = full>below && (full<=above || above>=below);
+  // Keep the centered home panel aligned below the full composer when
+  // three rows fit; for a lower thread composer or short touch viewport,
+  // allow the panel to flip and scroll rather than disappear off screen.
+  const homeBelow = unified && !chat.classList.contains("has-messages") && below>=150;
+  const preferAbove = !homeBelow && full>below && (full<=above || above>=below);
   const anchoredRoom = preferAbove ? above : below;
   const overlay = anchoredRoom<54;
   const room = Math.max(1,overlay ? maxY-minY : anchoredRoom);

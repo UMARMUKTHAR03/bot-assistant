@@ -2,7 +2,7 @@
 (() => {
     const node = prefNode,
         button = prefButton;
-    const reminder = /^(?:hey (?:dot|oxygen)[, ]+)?(?:please )?remind me\b/i;
+    const reminder = /^(?:hey (?:tod|chattpg|dot|oxygen)[, ]+)?(?:please )?remind me\b/i;
     const minute = 60000;
     const units = { min: 1, minute: 1, hour: 60, hr: 60, day: 1440, week: 10080 };
     const localTime = (date) =>
@@ -58,7 +58,7 @@
         d.classList.add("dot-form","scheduled-task-editor");
         const kind = choice(d, "Task", [
             ["reminder", "Reminder"],
-            ["summary", "Summarize recent DOD messages"],
+            ["summary", "Summarize recent TOD messages"],
             ["research", "Research a topic"],
             ["monitor", "Monitor for changes"],
         ]);
@@ -102,7 +102,7 @@
             enable.hidden = !research || !!profile?.onlineResearch;
             note.textContent =
                 (research ? "Scheduled queries use the server’s public sources. " : "") +
-                "Results appear in DOD. Sleeping servers can deliver late. Repeats use elapsed time." +
+                "Results appear in TOD. Sleeping servers can deliver late. Repeats use elapsed time." +
                 (existing && !existing.enabled ? " This task stays paused until you resume it." : "");
         }
         kind.onchange = repeats.onchange = update;
@@ -175,7 +175,7 @@
         return true;
     };
 
-    // RFC 5545. A downloaded copy is independent of later changes in Oxygen.
+    // RFC 5545. A downloaded copy is independent of later changes in ChatTPG.
     window.downloadCalendar = (task) => {
         const timestamp = (date) =>
             date

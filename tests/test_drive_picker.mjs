@@ -6,14 +6,14 @@ import test from "node:test";
 const script=fs.readFileSync(new URL("../web/js/drive-picker.js",import.meta.url),"utf8");
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 
-function fixture({deferred=false, file={id:"fixture-selected",name:"fixture.py",mimeType:"application/octet-stream",size:"8"}, chunks=[Buffer.from("print(1)")], confirmImport=true,maxBytes=20*1024*1024}={}){
+function fixture({deferred=false, file={id:"fixture-selected",name:"fixture.py",mimeType:"application/octet-stream",size:"8"}, chunks=[Buffer.from("print(1)")], confirmImport=true,maxBytes=20*1024*1024,uploadError=null,disconnectResult={disconnected:true},deferMeta=false}={}){
   const nodes={};
-  for(const id of ["status","selection","upload-limit","pick","import","disconnect"]){
+  for(const id of ["status","selection","upload-limit","pick","import","disconnect","clear-selection","cancel-import"]){
     nodes[id]={disabled:id==="pick"||id==="import",textContent:"",listener:null,
       addEventListener(event,fn){this.listener=fn;}};
   }
   const calls=[],views=[],uploads=[];
-  let callback, access="old-fixture-token", resolveInitial, loads=0, confirmed=0, canceled=0;
+  let callback, access="old-fixture-token", resolveInitial, resolveMetadata, loads=0, confirmed=0, canceled=0;
   const reply=data=>({ok:true,json:async()=>data});
   const token=()=>({accessToken:access,pickerKey:"public-fixture",appId:"42",maxBytes});
   class View{
@@ -40,8 +40,8 @@ function fixture({deferred=false, file={id:"fixture-selected",name:"fixture.py",
         if(deferred&&calls.length===1)return new Promise(resolve=>{resolveInitial=()=>resolve(reply(token()));});
         return Promise.resolve(reply(token()));
       }
-      if(path==="/provider-auth/drive/disconnect")return Promise.resolve(reply({disconnected:true}));
-      if(path.includes("?fields="))return Promise.resolve(reply(file));
+      if(path==="/provider-auth/drive/disconnect")return Promise.resolve(reply(disconnectResult));
+      if(path.includes("?fields="))return deferMeta?new Promise(resolve=>{resolveMetadata=()=>resolve(reply(file));}):Promise.resolve(reply(file));
       if(path.endsWith("?alt=media")||path.includes("/export?mimeType=")){
         assert.equal(opts.headers.Authorization,"Bearer "+access);
         assert.equal(opts.redirect,"error");assert.equal(opts.credentials,"omit");
@@ -54,7 +54,7 @@ function fixture({deferred=false, file={id:"fixture-selected",name:"fixture.py",
       if(path==="/api/workspace"){
         const payload=JSON.parse(opts.body);
         assert.equal(opts.headers["X-Oxygen-Workspace-Context"],"fixture-context");
-        uploads.push(payload);return Promise.resolve(reply({id:"fixture-private-space-id"}));
+        uploads.push(payload);return Promise.resolve(uploadError?{ok:false,status:uploadError.status,json:async()=>({error:uploadError.error})}:reply({id:"fixture-private-space-id"}));
       }
       throw Error("Unexpected Google/file request "+path);
     },
@@ -63,7 +63,7 @@ function fixture({deferred=false, file={id:"fixture-selected",name:"fixture.py",
   vm.runInNewContext(script,box);
   return {nodes,calls,views,uploads,change(){access="new-fixture-token";},
     selected(){callback({action:"picked",docs:[{id:"fixture-selected",name:file.name}]});},
-    resolveInitial:()=>resolveInitial(),loads:()=>loads,confirmed:()=>confirmed,canceled:()=>canceled};
+    resolveInitial:()=>resolveInitial(),resolveMetadata:()=>resolveMetadata(),loads:()=>loads,confirmed:()=>confirmed,canceled:()=>canceled};
 }
 async function choose(f){await tick();assert.equal(f.nodes.pick.disabled,false);f.nodes.pick.listener();f.selected();assert.equal(f.nodes.import.disabled,false);}
 test("old Picker selection is never imported with a new authorization token",async()=>{
@@ -81,7 +81,7 @@ test("late initialization cannot restore the Picker after local disconnect",asyn
   f.resolveInitial();await tick();
   assert.equal(f.loads(),0);
   assert.equal(f.nodes.pick.disabled,true);
-  assert.match(f.nodes.status.textContent,/Disconnected from this Oxygen login/);
+  assert.match(f.nodes.status.textContent,/Disconnected from this ChatTPG login/);
   assert.deepEqual(f.calls,["/provider-auth/drive/token","/provider-auth/drive/disconnect"]);
 });
 test("folder browsing and PDF view, explicit single-file confirmation, private code import",async()=>{
@@ -128,4 +128,31 @@ test("active durable storage limit is displayed and enforced before content down
   const f=fixture({maxBytes:1024*1024,file:{id:"fixture-selected",name:"large.txt",mimeType:"text/plain",size:"1048577"}});await choose(f);
   assert.match(f.nodes["upload-limit"].textContent,/1 MiB \(current storage limit\)/);await f.nodes.import.listener();
   assert.match(f.nodes.status.textContent,/1 MiB/);assert.equal(f.uploads.length,0);assert.equal(f.confirmed(),0);
+});
+
+
+test("clear selection never reads metadata, cancel confirmation keeps selection",async()=>{
+  const f=fixture({confirmImport:false});await choose(f);
+  f.nodes["clear-selection"].listener();assert.equal(f.nodes.import.disabled,true);assert.equal(f.calls.length,1);
+  f.nodes.pick.listener();f.selected();await f.nodes.import.listener();
+  assert.equal(f.nodes.import.disabled,false);assert.match(f.nodes.status.textContent,/was not downloaded/);
+  assert.equal(f.uploads.length,0);
+});
+test("cancel import before content transfer suppresses late metadata",async()=>{
+  const f=fixture({deferMeta:true});await choose(f);
+  const run=f.nodes.import.listener();await tick();
+  assert.equal(f.nodes["cancel-import"].hidden,false);f.nodes["cancel-import"].listener();f.resolveMetadata();await run;
+  assert.equal(f.uploads.length,0);assert.equal(f.confirmed(),0);assert.equal(f.nodes.pick.disabled,false);
+  assert.match(f.nodes.status.textContent,/canceled before saving/);
+});
+test("known storage quota rejected, arbitrary error text never exposed",async()=>{
+  for(const [reason,pattern] of [["Durable file storage limit reached. Permanently remove unneeded files from Trash.",/storage is full/],["internal-secret-value",/rejected the file format or size/]]){
+    const f=fixture({uploadError:{status:400,error:reason}});await choose(f);await f.nodes.import.listener();
+    assert.match(f.nodes.status.textContent,pattern);assert.doesNotMatch(f.nodes.status.textContent,/internal-secret-value/);
+    assert.doesNotMatch(f.nodes.status.textContent,/Imported into/);
+  }
+});
+test("disconnect requires server confirmation",async()=>{
+  const f=fixture({disconnectResult:{disconnected:false}});await choose(f);await f.nodes.disconnect.listener();
+  assert.match(f.nodes.status.textContent,/Server cleanup was not confirmed/);assert.equal(f.nodes.pick.disabled,true);
 });

@@ -20,6 +20,8 @@ See the [hosted and local architecture diagram](../README.md#architecture) for b
 * `backend/research.py` retrieves source material. `backend/model.py` routes inference. `backend/browser_agent.py` uses a dedicated Chromium thread with hosted restrictions. `backend/transcribe.py` runs isolated Whisper workers. `backend/tts_engine.py` chooses speech output.
 * `backend/workspace_api.py` manages Space metadata and coding operations. Only a limited set of Git commands can run. Browser JavaScript tests execute in a disposable worker in a sandboxed frame. This is a personal workspace, unsuitable for arbitrary untrusted repositories.
 
+The unified hosted runtime exposes an authenticated, consent-marked normal-chat dictation option only when the existing free Groq plan review flag is enabled. It reuses the exact guest draft/final limiter instances and fixed speech transport; accepted audio is bounded and only audio/language reach that transport, not workspace history or credentials. It is independent of TOD/call transcription, never automatically falls back to a paid provider, and requires exact account context/origin. Local deployment and disabled configurations continue using their existing speech adapter.
+
 * `backend/conversations.py` searches unlocked history in the active account and computes seven-day UTC activity counts. Saving a temporary chat validates the order of all messages and commits the new conversation and its text together.
 * `web/js/shell.js` and `web/js/mobile.js` use the same composer, message stream and call state. The compact phone navigation starts at 42rem and below. The HTTP server maps public URLs to an explicit list of scripts and styles in `web/js/` and `web/css/`.
 

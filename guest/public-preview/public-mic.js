@@ -73,6 +73,11 @@
     wave.setAttribute("aria-pressed",String(Boolean(session?.live)));
     wave.title=mode==="final"?"Recording":wave.disabled&&session?.drafts>=draftLimit?"Preview limit reached":session?.live?"Turn off live draft":"Enable live draft";
     wave.setAttribute("aria-label",wave.title);
+    const liveLabel=id("public-mic-live-label");
+    if(liveLabel){
+      liveLabel.hidden=mode!=="draft";
+      liveLabel.textContent=wave.disabled&&session?.drafts>=draftLimit?"Limit reached":session?.live?"Live draft on":"Live draft";
+    }
     stop.setAttribute("aria-label",phase==="capped"?"Transcribe recording":"Stop and transcribe");
     stop.title=stop.getAttribute("aria-label");
     mic.setAttribute("aria-pressed",String(["starting","recording","stopping"].includes(phase)));

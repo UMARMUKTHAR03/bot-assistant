@@ -59,7 +59,7 @@ def exercise(browser,origin,width,height):
     def inside(element):
         b=element.bounding_box()
         assert b and b["x"]>=-.5 and b["y"]>=-.5 and b["x"]+b["width"]<=width+.5 and b["y"]+b["height"]<=height+.5,b
-    if phone:go(loc(".phone-tabs").get_by_role("button",name="DOD",exact=True))
+    if phone:go(loc(".phone-tabs").get_by_role("button",name="TOD",exact=True))
     else:go(loc("#dot-mode-btn"))
     go(loc("#assistant-menu summary"));go(loc("#assistant-computer"))
     expect(loc("#browser-control-bar")).to_be_visible()
@@ -121,7 +121,7 @@ def exercise(browser,origin,width,height):
     go(sky.get_by_role("button",name="Expand Skydive"))
     expect(sky.locator(".sky-result")).to_contain_text("microphone are off")
     expect(sky.get_by_role("button",name="Guide me")).to_be_visible()
-    expect(sky.get_by_role("button",name="Oxygen actions")).to_be_visible()
+    expect(sky.get_by_role("button",name="ChatTPG actions")).to_be_visible()
     field=sky.get_by_label("Ask Skydive")
     go(sky.get_by_role("button",name="Speak to Skydive"))
     ready(page,"fx.micStarts===1")
@@ -180,10 +180,10 @@ def exercise(browser,origin,width,height):
     proof("sky-marker");go(sky.get_by_role("button",name="Stop",exact=True))
     expect(sky.locator(".sky-result")).to_contain_text("Stopped.");expect(sky.locator("canvas")).to_have_count(0)
     proof("sky-stopped")
-    # Even the explicit Oxygen actions tab proposes, never executes until
+    # Even the explicit ChatTPG actions tab proposes, never executes until
     # a user approves the visible review button.
     previous_theme=page.evaluate("window.prefs.theme")
-    go(sky.get_by_role("button",name="Oxygen actions",exact=True))
+    go(sky.get_by_role("button",name="ChatTPG actions",exact=True))
     field.fill("Turn on dark mode");go(sky.get_by_role("button",name="Send to Skydive"))
     review=sky.get_by_role("button",name="Do it",exact=True);expect(review).to_be_visible()
     assert page.evaluate("window.prefs.theme")==previous_theme

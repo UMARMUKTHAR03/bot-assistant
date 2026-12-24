@@ -18,7 +18,7 @@ def run():
         server.accounts=Accounts(Path(tmp),lambda path:Chat(path,MockAdapter()))
         Thread(target=server.serve_forever,daemon=True).start()
         try:
-            for touch,w,h in [(False,1363,936),(True,390,844)]:
+            for touch,w,h in [(False,1363,936),(True,390,844),(True,320,568)]:
                 ctx=browser.new_context(viewport={"width":w,"height":h},has_touch=touch,is_mobile=touch,service_workers="block")
                 ctx.route("**/*",lambda r:r.continue_() if r.request.url.startswith(origin+"/") else r.abort())
                 assert ctx.request.post(origin+"/auth/register",headers={"Origin":origin},data={"name":"Fixture","email":f"menu{w}@example.test","password":"fixture-test-only"}).status==200
@@ -62,6 +62,28 @@ def run():
                 expect(submenu.get_by_role("button",name="Privacy center",exact=True)).to_be_visible()
                 expect(submenu.get_by_role("button",name="Report a bug",exact=True)).to_be_visible()
                 expect(submenu.get_by_role("button",name="Keyboard shortcuts")).to_be_visible()
+                assert [b.locator(".account-menu-label").evaluate("e=>e.childNodes[0].textContent") for b in submenu.locator("button").all()]==[
+                    "Help center","Privacy center","Release notes","Download apps","Keyboard shortcuts","Terms of Service","Privacy Policy","Report a bug"]
+                if not touch:
+                    submenu.get_by_role("button",name="Help center",exact=True).focus()
+                    page.keyboard.press("ArrowDown");expect(submenu.get_by_role("button",name="Privacy center",exact=True)).to_be_focused()
+                    page.keyboard.press("Escape");expect(submenu).to_be_hidden();expect(helpbtn).to_be_focused();expect(menu).to_be_visible()
+                    page.keyboard.press("ArrowRight");expect(submenu).to_be_visible()
+                # No synthetic links to other companies' legal/desktop endpoints.
+                submenu.get_by_role("button",name="Download apps",exact=True).click()
+                about=page.get_by_role("dialog",name="Download apps");expect(about).to_contain_text("No native app-store download")
+                about.get_by_role("button",name="Done").click();expect(about).to_be_hidden()
+                if touch and not page.locator("body").evaluate("e=>e.classList.contains('mobile-sidebar-open')"):page.locator("#sidebar-toggle").click()
+                account.click()
+                if touch:helpbtn.click()
+                else:helpbtn.hover()
+                submenu.get_by_role("button",name="Terms of Service",exact=True).click()
+                legal=page.get_by_role("dialog",name="Terms of Service");expect(legal).to_contain_text("has not published formal service terms")
+                legal.get_by_role("button",name="Done").click();expect(legal).to_be_hidden()
+                if touch and not page.locator("body").evaluate("e=>e.classList.contains('mobile-sidebar-open')"):page.locator("#sidebar-toggle").click()
+                account.click()
+                if touch:helpbtn.click()
+                else:helpbtn.hover()
                 submenu.get_by_role("button",name="Keyboard shortcuts").click()
                 expect(page.locator("#full-settings-view")).to_be_visible()
                 expect(page.locator("#full-settings-content")).to_contain_text("Keyboard")

@@ -21,6 +21,7 @@ request=async(path,opts)=>{
  if(!opts)return {...fx.state};
  const body=JSON.parse(opts.body);fx.actions.push(body);
  if(body.action==="search"){
+   if(fx.httpQuota)return original(path,opts);
    if(fx.fail)throw Error("The configured search provider could not return valid results.");
    const value={...fx.state,search:{query:body.query,source:"Wikipedia article search (limited; not general web search)",results:fx.empty?[]:[
    {title:"<script>literal</script>",publisher:"Wikipedia (EN)",detail:"provider snippet",url:"https://docs.python.org/3/",browserAllowed:true},
@@ -54,7 +55,7 @@ def run():
                 p.goto(origin,wait_until="domcontentloaded");ready(p,"window.account&&!document.querySelector('#message').disabled")
                 p.evaluate("() => {"+FIXTURE+"}")
                 l=p.locator
-                if touch:l(".phone-tabs").get_by_role("button",name="DOD",exact=True).tap()
+                if touch:l(".phone-tabs").get_by_role("button",name="TOD",exact=True).tap()
                 else:l("#dot-mode-btn").click()
                 def openpane():
                     l("#assistant-menu summary").click();l("#assistant-computer").click()
@@ -63,16 +64,17 @@ def run():
                 address=l("#browser-url");results=l("#browser-search-results")
                 address.fill("Oxygen keyword test");address.press("Enter")
                 expect(results).to_be_visible()
+                expect(results.locator("h3")).to_be_focused()
                 expect(results).to_contain_text("<script>literal</script>")
                 expect(results).to_contain_text("Wikipedia article search (limited; not general web search)")
                 expect(results).to_contain_text("Wikipedia (EN)")
                 expect(results.locator("script")).to_have_count(0)
-                expect(results.get_by_role("button",name="Open in Dot browser")).to_have_count(1)
+                expect(results.get_by_role("button",name="Open in TOD browser")).to_have_count(1)
                 expect(results).to_contain_text("Outside the managed browser")
                 expect(l("#browser-control-bar")).to_be_hidden()
                 assert p.evaluate("searchFixture.actions[0].action==='search'")
                 assert p.evaluate("document.documentElement.scrollWidth<=innerWidth")
-                results.get_by_role("button",name="Open in Dot browser").click()
+                results.get_by_role("button",name="Open in TOD browser").click()
                 expect(results).to_be_hidden()
                 ready(p,"searchFixture.actions.some(x=>x.action==='navigate'&&x.url==='https://docs.python.org/3/')")
                 address.fill("docs.python.org/3/tutorial/index.html")
@@ -83,13 +85,37 @@ def run():
                 expect(results).to_contain_text("No displayable matches")
                 results.get_by_role("button",name="Return to browser page").click()
                 expect(results).to_be_hidden()
+                expect(address).to_be_focused()
                 p.evaluate("searchFixture.fail=true")
                 address.fill("failed query");address.press("Enter")
                 expect(l("#browser-status")).to_contain_text("could not return valid results")
                 expect(results).to_be_hidden()
-                p.evaluate("searchFixture.fail=false;searchFixture.empty=false;searchFixture.defer=true")
-                address.fill("private late fixture");address.press("Enter")
+                p.evaluate("searchFixture.fail=false;searchFixture.empty=false")
+                before=p.evaluate("searchFixture.actions.length")
+                address.fill("x"*161);address.press("Enter")
+                expect(l("#browser-status")).to_contain_text("1–160 characters")
+                assert p.evaluate("searchFixture.actions.length")==before
+                # Exercise the real workspace request() JSON error handling,
+                # with a synthetic HTTP quota response and no remote request.
+                def quota(route):
+                    assert route.request.post_data_json=={"action":"search","query":"quota","manual":False}
+                    route.fulfill(status=429,json={"error":"Shared free web search limit reached.","retryAfter":2})
+                p.route(origin+"/api/browser",quota)
+                p.evaluate("searchFixture.httpQuota=true")
+                address.fill("quota");address.press("Enter")
+                expect(l("#browser-status")).to_contain_text("Try searching again in about")
+                expect(l("#browser-search-submit")).to_be_disabled()
+                expect(l("#browser-form button[type=submit]:not(#browser-search-submit)")).to_be_enabled()
+                expect(l("#browser-search-submit")).to_be_enabled(timeout=5000)
+                p.unroute(origin+"/api/browser",quota)
+                p.evaluate("searchFixture.httpQuota=false;searchFixture.defer=true")
+                before=p.evaluate("searchFixture.actions.length")
+                address.fill("private late fixture")
+                p.evaluate("""() => {const form=document.querySelector('#browser-form');
+                    form.requestSubmit(); form.dispatchEvent(new Event('submit',{cancelable:true}));}""")
                 ready(p,"typeof searchFixture.finish==='function'")
+                assert p.evaluate("searchFixture.actions.length")==before+1
+                expect(l("#browser-form")).to_have_attribute("aria-busy","true")
                 l("#browser-close").click();expect(l("#browser-pane")).to_be_hidden()
                 assert address.input_value()==""
                 p.evaluate("searchFixture.finish()")
@@ -99,7 +125,7 @@ def run():
                 assert "private late fixture" not in results.inner_text()
                 assert not outside and not errors,(outside,errors)
                 ctx.close()
-                print(f"PASS {w}×{h}: keyword search, literal provider data, allowlist, URL navigation, empty/error, late response isolation, no external requests",flush=True)
+                print(f"PASS {w}×{h}: keyword search, literal provider data, allowlist, URL navigation, empty/error, quota wait, focus, validation, duplicate submit, late response isolation, no external requests",flush=True)
             browser.close()
         finally:server.shutdown();server.server_close()
 if __name__=="__main__":run()

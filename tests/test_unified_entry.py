@@ -64,7 +64,7 @@ class UnifiedEntryTest(unittest.TestCase):
             server.oxygen_unified = UnifiedEntry(guest=guest, exchange=exchange, origin=origin)
             status, hdr, _ = req("GET", "/")
             self.assertEqual((status, hdr["Location"]), (303, "/oxygen-app/"))
-            self.assertIn(b"Oxygen", req("GET", "/oxygen-app/")[2])
+            self.assertIn(b"ChatTPG", req("GET", "/oxygen-app/")[2])
             self.assertEqual(req("GET", "/api/history")[0], 401)
             self.assertEqual(req("POST", "/auth/register", profile)[0], 410)
             endpoint = "/auth/firebase/session"

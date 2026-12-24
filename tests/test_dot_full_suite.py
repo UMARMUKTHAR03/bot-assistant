@@ -181,7 +181,7 @@ class DotFullBackendTests(unittest.TestCase):
 
         st_read, _, raw_read = self._post("/api/browser", {"action": "read"})
         self.assertEqual(st_read, 200)
-        self.assertIn("Chat TPG", json.loads(raw_read)["text"])
+        self.assertIn("ChatTPG", json.loads(raw_read)["text"])
 
     def test_conversation_pin_lock_archive_space_and_preview_transcribe(self):
         import struct

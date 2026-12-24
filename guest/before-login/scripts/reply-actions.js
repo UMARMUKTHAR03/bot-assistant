@@ -14,7 +14,7 @@ function revealReplyText(text, copyOnly=false, userMessage=false) {
   $("reply-share-download").hidden = userMessage;
   $("reply-share-help").textContent = userMessage
     ? "Only your selected message is included. Nothing is shared or sent."
-    : "Copy or download only this reply as text. Oxygen does not publish your chat or create a public link.";
+    : "Copy or download only this reply as text. ChatTPG does not publish your chat or create a public link.";
   $("reply-share-title").textContent = copyOnly ? (userMessage ? "Copy message" : "Copy reply") : "Share reply";
   shareStatus.textContent = copyOnly ? "Automatic copy is blocked. Select and copy this text." : "";
   shareBox.showModal();
@@ -52,7 +52,7 @@ function previewReplyActions(text) {
   const row = document.createElement("div");
   row.className = "reply-actions";
   row.setAttribute("role","group");
-  row.setAttribute("aria-label","Actions for Oxygen reply");
+  row.setAttribute("aria-label","Actions for ChatTPG reply");
   const live = document.createElement("span");
   live.className = "reply-action-status";
   live.setAttribute("role","status");

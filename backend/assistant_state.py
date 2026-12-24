@@ -15,7 +15,7 @@ from backend.vault import reveal, seal
 from backend.research import terms
 
 
-DEFAULT_NAME = "DOD"
+DEFAULT_NAME = "TOD"
 AVATARS = {
     "cloud", "moon", "sprout", "kite", "pebble", "lantern", "star", "raindrop",
     "bot-yellow", "bot-tri", "bot-heart", "bot-sun", "bot-frog", "bot-bunny", "bot-cap",
@@ -162,12 +162,22 @@ class AssistantState:
                 connection.execute("ALTER TABLE assistant_profile ADD COLUMN name_default_version INTEGER NOT NULL DEFAULT 1")
                 connection.execute(
                     """UPDATE assistant_profile SET name = ?
-                       WHERE id = 1 AND name = 'Dot'
+                       WHERE id = 1 AND name IN ('Dot','DOD')
                        AND NOT EXISTS (SELECT 1 FROM assistant_activity WHERE event = 'Assistant renamed')""",
                     (DEFAULT_NAME,),
                 )
+            # Version 2 updates the superseded default label once; preserve
+            # explicit choices (including a user who deliberately chose DOD).
             connection.execute(
-                "INSERT OR IGNORE INTO assistant_profile (id, name, avatar) VALUES (1, ?, 'cloud')",
+                """UPDATE assistant_profile SET name = ?
+                   WHERE id = 1 AND name_default_version < 2
+                   AND name IN ('Dot','DOD')
+                   AND NOT EXISTS (SELECT 1 FROM assistant_activity WHERE event = 'Assistant renamed')""",
+                (DEFAULT_NAME,),
+            )
+            connection.execute("UPDATE assistant_profile SET name_default_version=2 WHERE id=1")
+            connection.execute(
+                "INSERT OR IGNORE INTO assistant_profile (id, name, avatar, name_default_version) VALUES (1, ?, 'cloud', 2)",
                 (DEFAULT_NAME,),
             )
             connection.execute(
@@ -181,7 +191,7 @@ class AssistantState:
                 (DEFAULT_NAME, now, now),
             )
             connection.execute(
-                """UPDATE conversations SET title = ? WHERE id = 'dot' AND title IN ('Dot', 'Local Assistant')
+                """UPDATE conversations SET title = ? WHERE id = 'dot' AND title IN ('Dot', 'DOD', 'Local Assistant')
                    AND (SELECT name FROM assistant_profile WHERE id=1) = ?""",
                 (DEFAULT_NAME, DEFAULT_NAME),
             )

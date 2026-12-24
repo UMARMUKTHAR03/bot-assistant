@@ -7,7 +7,7 @@
   const ALLOWED_FILE_EXT = /\.(txt|md|csv|json|pdf)$/i;
   const ALLOWED_IMAGE_MIME = new Set(["image/png", "image/jpeg", "image/webp"]);
   const adapters = () => window.OXYGEN_GUEST_ADAPTERS || {};
-  // Exact-Origin is required by Oxygen. For a same-origin POST, a no-referrer
+  // Exact-Origin is required by ChatTPG. For a same-origin POST, a no-referrer
   // policy can instead serialize Origin as "null". Send at most the site root,
   // never the page path, query, hash, cookies or a cross-origin redirect.
   const guestPostOrigin = Object.freeze({mode:"same-origin",referrerPolicy:"same-origin",referrer:"/"});
@@ -16,8 +16,8 @@
   function failureText(name, err) {
     // Only display local copy; never display text from an upstream response.
     const again = err.seconds ? " Try again in " + err.seconds + " seconds or later." : " Try again later.";
-    if (err.reason === "local_quota") return "Oxygen guest quota reached for " + name + "." + again;
-    if (err.reason === "local_busy") return "Oxygen is handling another request." + again;
+    if (err.reason === "local_quota") return "ChatTPG guest quota reached for " + name + "." + again;
+    if (err.reason === "local_busy") return "ChatTPG is handling another request." + again;
     if (err.reason === "provider_limited") return "The " + name + " provider is limiting requests." + again;
     if (err.reason === "provider_quota") return "The " + name + " provider's quota was reached." + again;
     if (err.reason === "provider_busy") return "The " + name + " provider is busy." + again;
@@ -227,7 +227,7 @@
         return;
       }
       if (filesEndpoint()) {
-        statusEl.textContent = "Uploading to Oxygen for parsing…";
+        statusEl.textContent = "Uploading to ChatTPG for parsing…";
         try {
           const body = await file.arrayBuffer();
           if (fileCtrl !== ctrl) return;
@@ -367,7 +367,7 @@
       }
       throw err;
     }
-    // The Oxygen handler always sends a bounded, uncompressed JSON body. Also
+    // The ChatTPG handler always sends a bounded, uncompressed JSON body. Also
     // cap the decoded stream, independent of proxy Content-Length/encoding.
     if (!res.body || !res.headers.get("Content-Type")?.toLowerCase().startsWith("application/json")) throw Error();
     const reader = res.body.getReader(), decoder = new TextDecoder();
@@ -590,7 +590,7 @@
     const ctrl=new AbortController(), t={...turn,guestSearch:true,ctrl};
     request=t;retryTurn=null;retrySearch.disabled=false;retrySearch.hidden=true;controls();
     const body=t.article.querySelector(".message-text");
-    t.article.querySelector("b").textContent=document.body.dataset.guestAuth?"Web search":"Oxygen · Web search";
+    t.article.querySelector("b").textContent=document.body.dataset.guestAuth?"Web search":"ChatTPG · Web search";
     const stop=$("stop");
     stop.title="Stop search";stop.setAttribute("aria-label","Stop search");
     body.textContent="Searching…";say("Searching…");

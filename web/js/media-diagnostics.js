@@ -41,7 +41,7 @@
         if (!parent.open || dialog?.open) return;
         const current = dialog = prefDialog("Check devices");
         current.id = "media-check-dialog";
-        current.append(prefNode("p", "Choose one device to ask your browser for access. If granted, Oxygen immediately stops every track. This check does not record, preview or upload any sound or image."));
+        current.append(prefNode("p", "Choose one device to ask your browser for access. If granted, ChatTPG immediately stops every track. This check does not record, preview or upload any sound or image."));
         const rows = features.map(f => {
             const label = prefNode("strong", f.name);
             const info = prefNode("p", unavailable(f) || "Browser API available; access not tested.");

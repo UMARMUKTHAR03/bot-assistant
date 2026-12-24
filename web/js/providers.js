@@ -31,24 +31,77 @@
                 return;
             }
             const dlg=prefDialog("Model & API");
-            const active=window.personalProvider?.provider==="openrouter";
-            dlg.append(prefNode("p",active?"OpenRouter free text chat is connected. Each typed Send shares only the current message, not chat history, files, memory or instructions.":"Connect your own OpenRouter account for free text chat. Each typed Send shares only that message with OpenRouter and its routed model provider. No previous messages, files, saved memory, project instructions or evidence are shared. Replies lack previous context. No voice, images, web tools or paid fallback."));
-            const info=prefNode("p","");
-            const button=prefButton(active?"Disconnect":"Connect with OpenRouter",async()=>{
-                button.disabled=true;
-                try {
-                    const route="/provider-auth/openrouter/"+(active?"disconnect":"start");
-                    const result=await prefPost(route,{});
-                    if(active) {
-                        location.reload();
-                    } else {
-                        if(new URL(result.url).origin!=="https://openrouter.ai")throw Error();
-                        location.assign(result.url);
+            dlg.classList.add("api-panel");
+            const content=prefNode("div"), info=prefNode("p","Checking this sign-in session…");
+            info.setAttribute("role","status");
+            info.setAttribute("aria-atomic","true");
+            dlg.append(content,info);
+            const reload=prefButton("Refresh workspace",()=>location.reload());
+            const refreshNeeded=message=>{
+                content.replaceChildren(prefNode("p",message),reload);
+                info.textContent="Refresh before sending a message with a different model.";
+            };
+            // This account flag is only the page's initial capability hint.
+            // Inspect the current session, not just a cached tab revision: a
+            // one-hour key can expire or be changed in another tab.
+            const readCurrent=()=>Promise.all([
+                request("/provider-auth/status",{cache:"no-store"}), request("/api/status",{cache:"no-store"})
+            ]);
+            try {
+                const [capabilities, status] = await readCurrent();
+                if (!dlg.open || workspaceSessionBlocked) return;
+                if (capabilities.openrouter!==true) {
+                    refreshNeeded("OpenRouter free text chat is no longer available for this login.");
+                    return;
+                }
+                const active=status.personal?.provider==="openrouter";
+                const cached=window.personalProvider?.provider==="openrouter";
+                if (active!==cached || (active && status.personal.revision!==window.personalProvider.revision)) {
+                    // Never silently fall back to the host model or adopt a new
+                    // provider revision on an older tab. Its existing send
+                    // guard remains bound to the original revision until reload.
+                    refreshNeeded(active?"This tab's OpenRouter connection changed in another tab.":"The OpenRouter connection ended or expired for this login.");
+                    return;
+                }
+                content.append(prefNode("p",active?"OpenRouter free text chat is connected for this login. Each typed Send shares only the current message, not chat history, files, memory or instructions.":"Connect your own OpenRouter account for free text chat. Each typed Send shares only that message with OpenRouter and its routed model provider. No previous messages, files, saved memory, project instructions or evidence are shared. Replies lack previous context. No voice, images, web tools or paid fallback."));
+                const action=prefButton(active?"Disconnect":"Connect with OpenRouter",async()=>{
+                    if (activeCall || capture || pendingTextTurns.size || workspaceSessionBlocked) {
+                        info.textContent="Finish your call, recording or reply before switching models.";
+                        return;
                     }
-                } catch {info.textContent="Connection could not be changed.";button.disabled=false;}
-            });
-            dlg.append(button,info);
-            if(active)dlg.append(prefNode("p","Disconnect removes the key from this login. Revoke the app key in your OpenRouter account if you want to cancel the provider credential."));
+                    action.disabled=true;
+                    info.textContent=active?"Disconnecting this login…":"Preparing provider authorization…";
+                    try {
+                        // Another tab can change this login while the dialog
+                        // is open. Recheck before requesting the mutation.
+                        const [latestCapabilities, latest] = await readCurrent();
+                        if (!dlg.open || workspaceSessionBlocked) return;
+                        if (latestCapabilities.openrouter!==true || (latest.personal?.provider==="openrouter")!==active ||
+                            (active && latest.personal.revision!==status.personal.revision)) {
+                            refreshNeeded("The OpenRouter connection changed while this dialog was open.");
+                            return;
+                        }
+                        if (activeCall || capture || pendingTextTurns.size) throw Error();
+                        const route="/provider-auth/openrouter/"+(active?"disconnect":"start");
+                        const result=await prefPost(route,{});
+                        if(!dlg.open || workspaceSessionBlocked)return;
+                        if(active) {
+                            location.reload();
+                        } else {
+                            const destination=new URL(result.url);
+                            if(destination.origin!=="https://openrouter.ai" || destination.pathname!=="/auth" || destination.username || destination.password || destination.hash)throw Error();
+                            location.assign(destination.href);
+                        }
+                    } catch {if(dlg.open){info.textContent="Connection could not be changed. Refresh or try again.";action.disabled=false;}}
+                });
+                content.append(action);
+                if(active)content.append(prefNode("p","Disconnect removes the key from this login. Revoke the app key in your OpenRouter account if you want to cancel the provider credential."));
+                info.textContent=active?"OpenRouter is connected for this login.":"Not connected.";
+            } catch (error) {
+                if (!dlg.open || workspaceSessionBlocked) return;
+                if (error.status===404) refreshNeeded("OpenRouter free text chat is unavailable for this login.");
+                else refreshNeeded("Could not verify the current OpenRouter connection.");
+            }
             return;
         }
         if (activeCall || capture || pendingTextTurns.size) {

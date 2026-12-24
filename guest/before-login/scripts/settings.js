@@ -2,13 +2,13 @@
 const panels = {
   research:{title:"Deep research",intro:"Explore a topic with a longer, source-based brief.",cards:[["Try the workspace path","This preview shows where research starts. It does not make searches, generate a brief or retrieve sources. Open the demo workspace without signing into any service.","login"]]},
   images:{title:"Images",intro:"Describe the image you want to create."},
-  plugins:{title:"Plugins",intro:"Find the tools and read-only connectors available in Oxygen."},
+  plugins:{title:"Plugins",intro:"Find the tools and read-only connectors available in ChatTPG."},
   plans:{title:"Plans and pricing",intro:"This demo is free to try. It does not sell subscriptions or accept payment.",cards:[["Guest access","Try a simulated chat and a search-mode demonstration without an account.","home"],["What is included","This preview uses sample replies and simulated search.","previewHelp"]]},
-  help:{title:"Help",intro:"Help with the Oxygen preview. This is not a live support channel.",cards:[["Try chatting","Type a question and send it. Shift + Enter adds a new line on desktop.","home"],["Preview settings","Manage appearance, language and this tab’s sample conversation.","previewSettings"],["Preview data","See what this preview stores in your browser.","previewData"]]},
+  help:{title:"Help",intro:"Help with the ChatTPG preview. This is not a live support channel.",cards:[["Try chatting","Type a question and send it. Shift + Enter adds a new line on desktop.","home"],["Preview settings","Manage appearance, language and this tab’s sample conversation.","previewSettings"],["Preview data","See what this preview stores in your browser.","previewData"]]},
   settings:{title:"Settings",intro:"Manage guest preferences for this browser."},
-  terms:{title:"Oxygen demo terms",intro:"Use this demo for general assistance and experimentation.",cards:[["Check important information","The assistant can be wrong. Do not rely on it for urgent, medical, legal, or financial decisions."],["Demo limits","Guest access is limited. Availability and supported features can change. The Oxygen code is covered by its project license."],["Third-party marks","The GitHub mark is a trademark of GitHub, Inc. Google Drive is a trademark of Google LLC. The marks identify compatible services; they do not indicate endorsement."]]},
-  "data-use":{title:"How this preview uses data",intro:"These details apply to this offline Oxygen preview, not an account or live service.",cards:[["Messages and photos","Demo messages stay in this tab. Browser-selected photos are previewed locally and are not uploaded or analyzed."],["Settings","Appearance and the sample dictation preference may be saved in this browser. Clear guest chat does not erase these preferences."],["Training and live services","No prompts are sent to a model. This preview does not train a model or fetch web results."]]},
-  privacy:{title:"Guest privacy",intro:"What happens when you use Oxygen without an account.",cards:[["Guest messages","This preview returns built-in examples in this tab. Nothing is sent to a model or written to an account. New chat and refresh clear this guest conversation."],["Photos and preferences","A guest photo stays in the page for preview. Appearance can be saved in your browser. Microphone access is disabled in this preview."],["Web search","Search mode here is a UI demo. It does not access the web or contact any source."]]}
+  terms:{title:"ChatTPG demo terms",intro:"Use this demo for general assistance and experimentation.",cards:[["Check important information","The assistant can be wrong. Do not rely on it for urgent, medical, legal, or financial decisions."],["Demo limits","Guest access is limited. Availability and supported features can change. The ChatTPG code is covered by its project license."],["Third-party marks","The GitHub mark is a trademark of GitHub, Inc. Google Drive is a trademark of Google LLC. The marks identify compatible services; they do not indicate endorsement."]]},
+  "data-use":{title:"How this preview uses data",intro:"These details apply to this offline ChatTPG preview, not an account or live service.",cards:[["Messages and photos","Demo messages stay in this tab. Browser-selected photos are previewed locally and are not uploaded or analyzed."],["Settings","Appearance and the sample dictation preference may be saved in this browser. Clear guest chat does not erase these preferences."],["Training and live services","No prompts are sent to a model. This preview does not train a model or fetch web results."]]},
+  privacy:{title:"Guest privacy",intro:"What happens when you use ChatTPG without an account.",cards:[["Guest messages","This preview returns built-in examples in this tab. Nothing is sent to a model or written to an account. New chat and refresh clear this guest conversation."],["Photos and preferences","A guest photo stays in the page for preview. Appearance can be saved in your browser. Microphone access is disabled in this preview."],["Web search","Search mode here is a UI demo. It does not access the web or contact any source."]]}
 };
 const oxygenLocaleKey="oxygen-preview-interface-language";
 const oxygenLocalChoices=[["en","English"],["ta","தமிழ் (Tamil)"],["auto","Browser language (English or Tamil)"]];
@@ -61,7 +61,7 @@ const oxygenDefaultTheme=document.body.dataset.guestAuth ? "light" : "system";
 let oxygenThemePreference = oxygenDefaultTheme;
 function applyShade(value) {
   oxygenThemePreference = oxygenThemes.some(([key]) => key === value) ? value : oxygenDefaultTheme;
-  // System is Oxygen’s default appearance (light), regardless of OS.
+  // System is ChatTPG’s default appearance (light), regardless of OS.
   document.documentElement.dataset.theme = oxygenThemePreference;
 }
 const languages = [
@@ -129,7 +129,7 @@ function guestSettings(panel) {
     ? "Dictation detects the spoken language automatically unless you choose one here. This does not change the interface language."
     : "Dictation preferences do not change the interface. This preview does not use your microphone.";
   general.append(
-    settingsSelect("guest-theme","Appearance","System uses Oxygen’s light appearance. Your choice is saved in this browser.",oxygenThemes,oxygenThemePreference,value => {
+    settingsSelect("guest-theme","Appearance","System uses ChatTPG’s light appearance. Your choice is saved in this browser.",oxygenThemes,oxygenThemePreference,value => {
       applyShade(value); stored(savePreference(oxygenThemeKey,oxygenThemePreference),"Appearance");
     },"device"),
     settingsSelect("guest-interface-language","Interface language","Changes Home and Settings text. Catalog entries, some dialogs, and browser controls may remain in English.",oxygenLocalChoices,oxygenPreference,value=>setOxygenLocale(value),"globe"),
@@ -164,7 +164,7 @@ function guestSettings(panel) {
       if (document.body.dataset.publicMicMode === "draft")
         details.push("If you turn on live draft, short clips are sent while you record.");
     }
-    details.push("Clearing this tab cannot recall data already sent. Oxygen has no model-training switch here.");
+    details.push("Clearing this tab cannot recall data already sent. ChatTPG has no model-training switch here.");
     processing = details.join(" ");
   }
   if(!document.body.dataset.guestAuth) about.append(textNode("h3",uiText(publicText || publicMic ? "Privacy and model processing" : "Privacy and model training")),textNode("p",uiText(processing)));
@@ -180,7 +180,7 @@ function guestSettings(panel) {
   panel.append(general,controls);
   const account = document.createElement("section");
   account.className = "settings-note";
-  account.append(textNode("h2",uiText("Account settings")),textNode("p",uiText(document.body.dataset.guestAuth ? "Sign in to manage your Oxygen account. Guest preferences stay in this browser." : "The login preview is a demo. No account settings are connected.")),buttonLink("Log in","#login"));
+  account.append(textNode("h2",uiText("Account settings")),textNode("p",uiText(document.body.dataset.guestAuth ? "Sign in to manage your ChatTPG account. Guest preferences stay in this browser." : "The login preview is a demo. No account settings are connected.")),buttonLink("Log in","#login"));
   const more=document.createElement("details"); more.id="guest-settings-more";
   const summary=textNode("summary",uiText("More settings")); summary.id="guest-settings-more-toggle";
   more.open=!guestSettingsCompact.matches || guestSettingsMoreOpen || history.state?.oxygenGuestSettingsReturn==="privacy";

@@ -190,7 +190,7 @@ function addMessage(role, text, sources=[]) {
     }else{
       const image = document.createElement("img");
       image.src = "./assets/oxygen-mark.svg"; image.alt = "";
-      heading.append(image,uiText("Oxygen · Demo reply"));
+      heading.append(image,uiText("ChatTPG · Demo reply"));
     }
     article.append(heading);
   }
@@ -217,7 +217,7 @@ function displaySample(turn) {
     const mark = heading.querySelector("img");
     heading.replaceChildren();
     if (mark) heading.append(mark);
-    heading.append(document.body.dataset.guestAuth?"Assistant reply":"Oxygen");
+    heading.append(document.body.dataset.guestAuth?"Assistant reply":"ChatTPG");
   }
   turn.article.querySelector(".message-text").textContent = notice;
   retryTurn = turn;

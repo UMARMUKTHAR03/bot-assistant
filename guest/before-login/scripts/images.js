@@ -11,7 +11,7 @@ function iconButton(id, glyph, label) {
 }
 function imageComposer(panel) {
   const form = document.createElement("form");
-  form.className = "composer image-composer"; form.setAttribute("aria-label","Oxygen Images preview");
+  form.className = "composer image-composer"; form.setAttribute("aria-label","ChatTPG Images preview");
   const label = textNode("label","Image description"); label.htmlFor = "image-description"; label.className = "sr-only";
   const field = document.createElement("textarea");
   Object.assign(field,{id:"image-description",dir:"auto",rows:1,maxLength:1000,placeholder:"Describe an image",value:imageDraft});

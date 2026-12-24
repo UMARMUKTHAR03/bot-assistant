@@ -32,7 +32,9 @@ def fixture(guest, browser, touch, enabled):
         url = urlsplit(req.url)
         if url.netloc == "oxygen.test" and req.method == "GET":
             if url.path == "/auth/firebase/config" and not url.query:
-                return route.fulfill(json={"enabled":True,"signupEnabled":True,"googleEnabled":True,"qrEnabled":True})
+                return route.fulfill(json={"enabled":True,"expectedOrigin":HOST,"signupEnabled":True,"googleEnabled":True,"qrEnabled":True})
+            if url.path == "/auth/firebase/art/google-g.png" and not url.query:
+                return route.fulfill(path=ROOT/"guest/unified-auth-ui/provider-art/google-g.png",content_type="image/png")
             if url.path == "/auth/firebase/login" and not url.query and req.is_navigation_request():
                 auth.append(url.path)
                 return route.fulfill(content_type="text/html", body="<h1>Local login route fixture</h1>")
@@ -214,7 +216,7 @@ def fixture(guest, browser, touch, enabled):
             trigger.focus(); trigger.press("Enter")
             dialog = p.locator("#info.guest-auth-chooser")
             expect(dialog).to_be_visible()
-            expect(dialog).to_contain_text("Chat TPG is independent, not an OpenAI service.")
+            expect(dialog).to_contain_text("ChatTPG is independent, not an OpenAI service.")
             expect(p).to_have_url(APP)
             assert len(auth)==count and dialog.locator("input,textarea").count()==0
             assert dialog.bounding_box()["width"]<=380 and dialog.bounding_box()["x"]>=0

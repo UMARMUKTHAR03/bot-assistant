@@ -38,7 +38,7 @@ const oxygenGlyphs = Object.freeze({
     plugin:'<path d="M8 8V4m8 4V4M5 8h14m-1 0v3a6 6 0 0 1-12 0V8m6 9v4"/>',
     skill:'<path d="M12 3c.7 4.8 3 7.1 8 9-5 1.9-7.3 4.2-8 9-.7-4.8-3-7.1-8-9 5-1.9 7.3-4.2 8-9Z"/>',
 });
-// Original Oxygen category artwork (not a publisher's logo). Only immutable,
+// Original ChatTPG category artwork (not a publisher's logo). Only immutable,
  // locally bundled names can enter the image URL; no per-listing remote fetch.
 const oxygenCategoryIcons = new Set(["featured","new-and-noteworthy","small-business","real-estate","productivity","creativity","developer-tools","sales-curated","marketing","legal","accounting","business-and-operations","data-and-analytics","communication","education-and-research","scientific-research","security","finance","healthcare","travel","other"]);
 window.oxygenCategoryMark = function(id, category) {

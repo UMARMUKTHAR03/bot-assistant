@@ -37,7 +37,7 @@ def run():
                 if is_local:
                     expect(dialog.locator("input[type=password]")).to_be_visible()
                 else:
-                    expect(dialog).to_contain_text("only in a local Oxygen installation")
+                    expect(dialog).to_contain_text("only in a local ChatTPG installation")
                     assert dialog.locator("input").count()==0
                 ctx.close()
         finally:

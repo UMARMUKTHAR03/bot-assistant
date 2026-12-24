@@ -5,8 +5,8 @@
   const trigger=document.getElementById("voice"), input=window.oxygenGuestVoiceInput;
   if(!trigger||!input||!document.body.dataset.guestAuth||!input.available())return;
   const create=(tag,text,cls)=>{const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e;};
-  const dlg=create("dialog"), title=create("h2","Voice in Oxygen");
-  const info=create("p","Tap to talk starts the microphone in this dialog. After your speech and a pause, Oxygen sends one recording to Groq for transcription and the text with recent turns for a reply. Mute or End stops listening. No background recording.");
+  const dlg=create("dialog"), title=create("h2","Voice in ChatTPG");
+  const info=create("p","Tap to talk starts the microphone in this dialog. After your speech and a pause, ChatTPG sends one recording to Groq for transcription and the text with recent turns for a reply. Mute or End stops listening. No background recording.");
   dlg.id="guest-voice";title.id="guest-voice-title";info.id="guest-voice-privacy";dlg.setAttribute("aria-labelledby",title.id);
   const status=create("p"), heard=create("p"), reply=create("p"), readLabel=create("label"), read=create("input"), actions=create("div","","dialog-actions");
   status.id="guest-voice-status";status.setAttribute("role","status");

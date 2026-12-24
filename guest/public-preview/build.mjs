@@ -80,10 +80,10 @@ function replaceOnce(old,next){
   if(pieces.length!==2) throw Error("Public-shell input changed: "+old);
   html=pieces.join(next);
 }
-replaceOnce("Private Oxygen Chat and microphone pilot. No real account flows.",
-            "Public Oxygen design demo. No real chat, microphone, account, or web search.");
+replaceOnce("Private ChatTPG Chat and microphone pilot. No real account flows.",
+            "Public ChatTPG design demo. No real chat, microphone, account, or web search.");
 replaceOnce("connect-src 'self';","connect-src "+(chatOrigin || "'none'")+"; frame-src 'none'; worker-src 'none';");
-replaceOnce("<title>Oxygen Preview</title>","<title>Oxygen · Public demo</title>");
+replaceOnce("<title>ChatTPG Preview</title>","<title>ChatTPG · Public demo</title>");
 replaceOnce('width=device-width,initial-scale=1,viewport-fit=cover',
             'width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content');
 replaceOnce('<link rel="stylesheet" href="./styles/oxygen.css">',
@@ -99,10 +99,10 @@ replaceOnce('<script src="/mic-preview.js" defer></script>\n<script src="./scrip
             '<script src="./scripts/public-demo.js"></script>');
 replaceOnce('            <section id="mic-inline"','            <!-- public preview: audio controls omitted -->\n            <section id="mic-inline"');
 if(chatOrigin) {
-  replaceOnce("Public Oxygen design demo. No real chat, microphone, account, or web search.",
-              "Public Oxygen text chat preview. Mic, accounts and search are off.");
-  replaceOnce('<form class="composer" id="composer" aria-label="Ask Oxygen">',
-    '<form class="composer public-guest-composer" id="composer" aria-label="Ask Oxygen">');
+  replaceOnce("Public ChatTPG design demo. No real chat, microphone, account, or web search.",
+              "Public ChatTPG text chat preview. Mic, accounts and search are off.");
+  replaceOnce('<form class="composer" id="composer" aria-label="Ask ChatTPG">',
+    '<form class="composer public-guest-composer" id="composer" aria-label="Ask ChatTPG">');
   replaceOnce('<h3 class="guest-tools-label">','<a id="public-data-use" class="nav-item" href="#?panel=data-use" data-panel="data-use">Privacy and data use</a><h3 class="guest-tools-label">');
   replaceOnce("Demo only. Live Chat, Mic, web search and accounts are off. Drafts stay in this tab.",
               "Limited public Chat preview. Mic, web search and accounts are off.");
@@ -119,8 +119,8 @@ if(micMode) {
               '<link rel="stylesheet" href="./styles/oxygen.css">\n<link rel="stylesheet" href="./styles/public-mic.css">');
   replaceOnce(' aria-label="Dictation unavailable in public demo" aria-pressed="false" title="Dictation unavailable in public demo" disabled',
               ' aria-label="Start dictation" aria-pressed="false" title="Start dictation"');
-  replaceOnce("Public Oxygen text chat preview. Mic, accounts and search are off.",
-              "Public Oxygen Chat and dictation preview. Accounts and search are off.");
+  replaceOnce("Public ChatTPG text chat preview. Mic, accounts and search are off.",
+              "Public ChatTPG Chat and dictation preview. Accounts and search are off.");
   replaceOnce("Limited public Chat preview. Mic, web search and accounts are off.",
               "Limited public Chat and dictation. Voice calls, web search and accounts are off.");
   replaceOnce('</body>','<script src="./scripts/public-mic.js"></script>\n</body>');
@@ -134,8 +134,8 @@ if(firebaseEntry) {
   replaceOnce('aria-labelledby="demo-auth-title" aria-describedby="demo-auth-copy"',
               'aria-labelledby="demo-auth-title" aria-describedby="verified-pilot-description"');
   replaceOnce('<div id="demo-auth-choice" class="demo-auth-choice">',
-    '<section id="verified-pilot-entry" aria-label="Verified Oxygen pilot account">'
-    +'<p id="verified-pilot-description">This separate email sign-in is for the approved pilot inbox. It does not log you into main Oxygen.</p>'
+    '<section id="verified-pilot-entry" aria-label="Verified ChatTPG pilot account">'
+    +'<p id="verified-pilot-description">This separate email sign-in is for the approved pilot inbox. It does not log you into main ChatTPG.</p>'
     +'<a class="pill primary" rel="noreferrer" href="'+authHost+'/oxygen-account/login">Log in with email</a>'
     +'<a class="pill" rel="noreferrer" href="'+authHost+'/oxygen-account/signup">Create a preview account</a>'
     +'<p>Google, Apple, Microsoft, phone and QR are not connected.</p></section>'
@@ -152,5 +152,5 @@ const scripts=[...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map(x=>x[1
 if(scripts.length!==assets.filter(x=>x.endsWith(".js")).length+4+(chatOrigin?1:0)+(micMode?1:0)
     ||scripts.some(x=>!x.startsWith("./") || !lstatSync(join(web,x)).isFile())) throw Error("Unexpected scripts");
 writeFileSync(join(web,"index.html"),html);
-writeFileSync(join(dir,"index.html"),`<!doctype html><html lang="en"><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=/oxygen-app/"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Oxygen · Public demo</title><body><a href="/oxygen-app/">Open Oxygen’s public demo</a></body></html>\n`);
-console.log("Built allowlisted static-only Oxygen demo at public-preview-dist/");
+writeFileSync(join(dir,"index.html"),`<!doctype html><html lang="en"><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=/oxygen-app/"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ChatTPG · Public demo</title><body><a href="/oxygen-app/">Open ChatTPG’s public demo</a></body></html>\n`);
+console.log("Built allowlisted static-only ChatTPG demo at public-preview-dist/");

@@ -34,7 +34,7 @@ try {
   sessionStorage.removeItem(key);
   if(raw){
     const v=JSON.parse(raw),now=Date.now();
-    if(["google","qr","email"].includes(v.method)&&typeof v.signup==="boolean"&&v.signup===(location.hash==="#signup")&&["","#signup"].includes(location.hash)&&Number.isSafeInteger(v.expiresAt)&&v.expiresAt>now&&v.expiresAt<=now+120000) selectedMethod=v.method;
+    if(["google","qr","apple","phone","email"].includes(v.method)&&typeof v.signup==="boolean"&&v.signup===(location.hash==="#signup")&&["","#signup"].includes(location.hash)&&Number.isSafeInteger(v.expiresAt)&&v.expiresAt>now&&v.expiresAt<=now+120000) selectedMethod=v.method;
   }
 }catch{}
 
@@ -45,9 +45,9 @@ try {
   const qrPhone=["#qr-phone","#qr-phone-signup"].includes(location.hash);
   if(qrPhone)document.querySelector("#qr-phone-instructions").hidden=false;
   const signupMode=["#signup","#qr-phone-signup"].includes(location.hash) && typeof flow?.signup==="function";
-  if(signupMode){document.title="Create your Chat TPG account";document.querySelector("#auth-title").textContent="Create your Chat TPG account";document.querySelector("#auth-email-mode").textContent="Use Chat TPG email";const login=document.querySelector("#return-login");login.hidden=false;
+  if(signupMode){document.title="Create your ChatTPG account";document.querySelector("#auth-title").textContent="Create your ChatTPG account";document.querySelector("#auth-email-mode").textContent="Create account by email";const login=document.querySelector("#return-login");login.hidden=false;
     login.addEventListener("click",event=>{event.preventDefault();history.replaceState(null,"",qrPhone?"/auth/firebase/login#qr-phone":"/auth/firebase/login");location.reload();});
-    form.querySelector("button[type=submit]").textContent="Create account";form.setAttribute("aria-label","Create your Chat TPG account");form.elements.password.autocomplete="new-password";document.querySelector("#signup-notice").hidden=false;}
+    form.querySelector("button[type=submit]").textContent="Create account";form.setAttribute("aria-label","Create your ChatTPG account");form.elements.password.autocomplete="new-password";document.querySelector("#signup-notice").hidden=false;}
   const passwordToggle=document.querySelector("#auth-password-toggle");
   const hidePassword=()=>{
     form.elements.password.type="password";
@@ -84,7 +84,7 @@ try {
     try{await flow.resetPassword(input.value.trim());}
     catch{/* Do not disclose account status or provider errors. */}
     finally{
-      status.textContent="If an eligible account exists, check its inbox or spam folder for the reset link. After resetting, sign in to Chat TPG with your new password.";
+      status.textContent="If an eligible account exists, check its inbox or spam folder for the reset link. After resetting, sign in to ChatTPG with your new password.";
       if(returnHome)returnHome.hidden=false;
       checking=false;clearResetTimer();
       showResetCooldown(resetPassword,waitUntil,{later:(fn,ms)=>{resetTimer=setTimeout(fn,ms);}});
@@ -232,7 +232,7 @@ try {
   });
   const restore=(message)=>{pending=false;clearTimeout(timer);panel.hidden=true;send.hidden=true;defaultSend.hidden=true;form.hidden=false;status.textContent=message;};
   function showVerification(fresh=false){
-    pending=true;mailAttempted=false;autoCheck=fresh||Boolean(watchBox?.checked);if(watchBox)watchBox.checked=autoCheck;instructions.textContent="Verify using your existing email link, then return to this tab. No new email was sent.";form.hidden=true;panel.hidden=false;send.hidden=typeof flow.sendVerificationEmail!=="function";send.disabled=false;defaultSend.hidden=typeof flow.sendDefaultVerification!=="function";defaultSend.disabled=false;status.textContent="Waiting for email verification.";if(!send.hidden&&!defaultSend.hidden)instructions.textContent="Choose Oxygen or Firebase verification email, or use an existing link. Return here to check verification.";
+    pending=true;mailAttempted=false;autoCheck=fresh||Boolean(watchBox?.checked);if(watchBox)watchBox.checked=autoCheck;instructions.textContent="Verify using your existing email link, then return to this tab. No new email was sent.";form.hidden=true;panel.hidden=false;send.hidden=typeof flow.sendVerificationEmail!=="function";send.disabled=false;defaultSend.hidden=typeof flow.sendDefaultVerification!=="function";defaultSend.disabled=false;status.textContent="Waiting for email verification.";if(!send.hidden&&!defaultSend.hidden)instructions.textContent="Choose ChatTPG or Firebase verification email, or use an existing link. Return here to check verification.";
     check.focus();
     timer=setTimeout(()=>{void flow.cancelVerification().catch(()=>{});restore("Verification window expired. Sign in again.");},240000);
     // Creating a new account explicitly requests a single verification email. Never resend on returning login or focus.
@@ -267,7 +267,7 @@ try {
         sign_in_again:"Verification window expired. Sign in again.",
         verification_check_failed:"Could not check your account. Use an existing verification link or sign in again."
       })[result]||"Email delivery is not confirmed. Check your inbox before requesting again.";
-      if(result==="mail_unavailable"&&!defaultSend.hidden){mailAttempted=false;defaultSend.disabled=false;status.textContent="Oxygen verification email is unavailable. You can explicitly request a Firebase email instead."; }
+      if(result==="mail_unavailable"&&!defaultSend.hidden){mailAttempted=false;defaultSend.disabled=false;status.textContent="ChatTPG verification email is unavailable. You can explicitly request a Firebase email instead."; }
       if(result==="sign_in_again")restore(status.textContent);
     }catch{if(pending)status.textContent="Email delivery is not confirmed. Check your inbox before requesting again.";}
     finally{checking=false;check.disabled=cancel.disabled=false;send.disabled=true;}
@@ -296,7 +296,7 @@ try {
     else if(result==="signed_in_for_qr")showPhoneReady();
     else if(result==="no_redirect"){form.hidden=false;offerPopup();status.textContent="Choose a sign-in method to continue.";}
   }else{form.hidden=false;status.textContent="";
-    const target=selectedMethod==="google"?document.querySelector("#google-login"):selectedMethod==="qr"?document.querySelector("#qr-login"):selectedMethod==="email"?document.querySelector("#auth-email"):null;
+    const target=selectedMethod==="google"?document.querySelector("#google-login"):selectedMethod==="qr"?document.querySelector("#qr-login"):selectedMethod==="apple"?document.querySelector("#apple-login"):selectedMethod==="phone"?document.querySelector("#phone-login"):selectedMethod==="email"?document.querySelector("#auth-email"):null;
     if(target&&!target.hidden&&!target.disabled)target.focus({preventScroll:false});
   }
-} catch { status.textContent="Chat TPG sign-in is unavailable right now."; }
+} catch { status.textContent="ChatTPG sign-in is unavailable right now."; }

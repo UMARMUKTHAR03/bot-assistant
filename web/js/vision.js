@@ -169,8 +169,8 @@
             "p",
             "One frame per spoken question goes to " +
                 (window.personalProvider
-                    ? "Oxygen and " + window.personalProvider.model
-                    : "Oxygen for text recognition") +
+                    ? "ChatTPG and " + window.personalProvider.model
+                    : "ChatTPG for text recognition") +
                 ". The transcript keeps answers. Avoid sensitive screens. Mute pauses new voice turns. Minimizing or stopping releases video.",
         );
         const state = prefNode("p", "");

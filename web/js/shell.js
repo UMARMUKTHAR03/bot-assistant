@@ -608,13 +608,44 @@
         }
         const w=menu.offsetWidth,h=menu.offsetHeight;
         const anchorRight=Math.max(r.right,sidebarRight);
-        let x=touch?r.left:anchorRight+6;
+        let x=touch?r.left:anchorRight+4;
         if(x+w>right-safe) x=touch?right-w-safe:r.left-w-6;
         if(x<left+safe)x=left+safe;
         menu.style.left=Math.max(left+safe,Math.min(x,right-w-safe))+"px";
         menu.style.top=Math.max(top+safe,Math.min(y,bottom-h-safe))+"px";
     }
     document.body.append(sidebarMoreMenu,organizeMenu);
+    // Keyboard traversal for nested disclosures. Only rows directly in this
+    // level participate; focus never jumps into a closed sibling submenu.
+    function navigateSidebarRows(event,menu) {
+        if(!["ArrowDown","ArrowUp","Home","End"].includes(event.key))return;
+        const rows=[...menu.querySelectorAll(":scope > button:not([hidden]):not(:disabled)")];
+        if(!rows.length)return;
+        event.preventDefault();event.stopPropagation();
+        const current=rows.indexOf(document.activeElement);
+        const i=event.key==="Home"?0:event.key==="End"?rows.length-1:
+            (current+(event.key==="ArrowDown"?1:-1)+rows.length)%rows.length;
+        rows[i].focus({preventScroll:true});rows[i].scrollIntoView({block:"nearest"});
+    }
+    function keyboardNest(event,menu,close,opener){
+        if(["ArrowLeft","Escape"].includes(event.key)){
+            event.preventDefault();event.stopPropagation();close();opener.focus({preventScroll:true});
+        }else navigateSidebarRows(event,menu);
+    }
+    function positionNestedSidebarMenu(menu,panel,trigger){
+        const vp=window.visualViewport;
+        const x=vp?.offsetLeft||0,y=vp?.offsetTop||0;
+        const right=x+(vp?.width||innerWidth),bottom=y+(vp?.height||innerHeight);
+        const main=menu.getBoundingClientRect(),r=trigger.getBoundingClientRect();
+        panel.style.inset="auto";
+        panel.style.maxHeight=Math.max(44,bottom-y-16)+"px";
+        const w=panel.offsetWidth;
+        const availableRight=right-main.right-8,availableLeft=main.left-x-8;
+        const preferRight=availableRight>=w+4 || availableRight>=availableLeft;
+        const px=preferRight?main.right+4:main.left-w-4;
+        panel.style.left=Math.max(x+8,Math.min(px,right-w-8))+"px";
+        panel.style.top=Math.max(y+8,Math.min(r.top,bottom-panel.offsetHeight-8))+"px";
+    }
     const projectSortBtn=button("",e=>{
         e.stopPropagation();const open=projectSortMenu.hidden;
         closeSidebarPopovers();
@@ -625,7 +656,7 @@
         if(e.detail===0)projectSortGroup.focus();
     },"icon-btn");
     projectSortBtn.id="project-sort-btn";projectSortBtn.title="Sort projects";
-    projectSortBtn.setAttribute("aria-label","Sort projects");projectSortBtn.setAttribute("aria-expanded","false");projectSortBtn.setAttribute("aria-controls","project-sort-menu");
+    projectSortBtn.setAttribute("aria-label","Sort projects");projectSortBtn.setAttribute("aria-expanded","false");projectSortBtn.setAttribute("aria-controls","project-sort-menu");projectSortBtn.setAttribute("aria-haspopup","true");
     projectSortBtn.append(icon("sliders"));
     const projectActions=make("div","","recents-actions");
     $("#new-project-btn").before(projectActions);projectActions.append(projectSortBtn,$("#new-project-btn"));
@@ -647,11 +678,7 @@
         projectSortPanel.classList.toggle("organize-submenu-inline",touch);
         projectSortPanel.style.inset="auto";
         if(touch)positionSidebarMenu(projectSortMenu,projectSortBtn);
-        else{
-            const a=projectSortMenu.getBoundingClientRect(),w=projectSortPanel.offsetWidth;
-            projectSortPanel.style.left=Math.max(8,a.right+w+14<=innerWidth?a.right+4:a.left-w-4)+"px";
-            projectSortPanel.style.top=Math.max(8,Math.min(a.top,innerHeight-projectSortPanel.offsetHeight-8))+"px";
-        }
+        else positionNestedSidebarMenu(projectSortMenu,projectSortPanel,projectSortGroup);
         if(focus)projectSortPanel.querySelector("button")?.focus({preventScroll:true});
     }
     projectSortGroup.addEventListener("pointerenter",e=>{if(fineHover.matches&&e.pointerType==="mouse")openProjectSortOptions();});
@@ -683,8 +710,25 @@
     }
     document.body.append(projectSortMenu);
     window.closeProjectSort=()=>{resetProjectSort();projectSortMenu.hidden=true;projectSortBtn.setAttribute("aria-expanded","false");};
-    projectSortMenu.addEventListener("keydown",e=>{if(e.key==="Escape"){e.preventDefault();e.stopPropagation();window.closeProjectSort();projectSortBtn.focus();}});
-    window.addEventListener("resize",()=>positionSidebarMenu(projectSortMenu,projectSortBtn));
+    projectSortPanel.addEventListener("keydown",e=>keyboardNest(e,projectSortPanel,resetProjectSort,projectSortGroup));
+    projectSortMenu.addEventListener("keydown",e=>{
+        if(e.key==="Escape"){e.preventDefault();e.stopPropagation();
+            if(!projectSortPanel.hidden){resetProjectSort();projectSortGroup.focus();}
+            else {window.closeProjectSort();projectSortBtn.focus();}
+        }else navigateSidebarRows(e,projectSortMenu);
+    });
+    projectSortBtn.addEventListener("keydown",e=>{
+        if(e.key==="ArrowDown"||e.key==="ArrowRight"){
+            e.preventDefault();if(projectSortMenu.hidden)projectSortBtn.click();projectSortGroup.focus();
+        }
+    });
+    function repositionProjectSort(){
+        if(projectSortMenu.hidden)return;
+        positionSidebarMenu(projectSortMenu,projectSortBtn);
+        if(!projectSortPanel.hidden)openProjectSortOptions();
+    }
+    window.addEventListener("resize",repositionProjectSort);
+    window.visualViewport?.addEventListener("resize",repositionProjectSort);
     // Space create is a real action through the existing private-workspace menu,
     // independently focusable rather than a nested interactive button.
     const spaceMain=$("#sidebar-space-btn"),spaceWrapper=make("div","","sidebar-space-wrap");
@@ -724,11 +768,7 @@
             return;
         }
         panel.classList.remove("organize-submenu-inline");
-        const m=organizeMenu.getBoundingClientRect(),r=trigger.getBoundingClientRect();
-        panel.style.inset="auto";
-        const w=panel.offsetWidth;
-        panel.style.left=Math.max(8,m.right+w+14<=innerWidth?m.right+4:m.left-w-4)+"px";
-        panel.style.top=Math.max(8,Math.min(r.top,innerHeight-panel.offsetHeight-8))+"px";
+        positionNestedSidebarMenu(organizeMenu,panel,trigger);
     }
     function addOrganizeGroup(label,selector){
         const trigger=make("button",label,"organize-group-trigger");trigger.type="button";
@@ -756,9 +796,7 @@
             if(activeOrganizeGroup===group)resetOrganizeSubmenu();else show(e.detail===0);
         });
         trigger.addEventListener("keydown",e=>{if(e.key==="ArrowRight"){e.preventDefault();show(true);}});
-        panel.addEventListener("keydown",e=>{
-            if(["ArrowLeft","Escape"].includes(e.key)){e.preventDefault();e.stopPropagation();resetOrganizeSubmenu();trigger.focus();}
-        });
+        panel.addEventListener("keydown",e=>keyboardNest(e,panel,resetOrganizeSubmenu,trigger));
         for(const node of [trigger,panel]){
             node.addEventListener("pointerenter",()=>clearTimeout(organizeTimer));
             node.addEventListener("pointerleave",e=>{
@@ -773,9 +811,17 @@
     addOrganizeGroup("Sort by","[data-sort]");
     addOrganizeGroup("Filter by","[data-filter],#filter-archived-btn");
     organizeMenu.addEventListener("keydown",e=>{
-        if(e.key==="Escape"){e.preventDefault();e.stopPropagation();closeSidebarPopovers();recentsOrganizeBtn.focus();}
+        if(e.key==="Escape"){e.preventDefault();e.stopPropagation();
+            if(activeOrganizeGroup){const trigger=activeOrganizeGroup.trigger;resetOrganizeSubmenu();trigger.focus();}
+            else {closeSidebarPopovers();recentsOrganizeBtn.focus();}
+        }else navigateSidebarRows(e,organizeMenu);
     });
-    window.addEventListener("resize",()=>{window.positionOrganizeMenu();if(activeOrganizeGroup)positionOrganizeSubmenu(activeOrganizeGroup.panel,activeOrganizeGroup.trigger);});
+    recentsOrganizeBtn.addEventListener("keydown",e=>{
+        if(e.key==="ArrowDown"||e.key==="ArrowRight"){e.preventDefault();if(organizeMenu.hidden)recentsOrganizeBtn.click();organizeMenu.querySelector(":scope > button")?.focus();}
+    });
+    function repositionOrganize(){window.positionOrganizeMenu();if(activeOrganizeGroup)positionOrganizeSubmenu(activeOrganizeGroup.panel,activeOrganizeGroup.trigger);}
+    window.addEventListener("resize",repositionOrganize);
+    window.visualViewport?.addEventListener("resize",repositionOrganize);
     function positionMore() {
         if (sidebarMoreMenu.hidden) return;
         const r = sidebarMoreBtn.getBoundingClientRect();
@@ -1002,6 +1048,9 @@
         const label = make("span", null, "tool-label");
         label.append(make("span", name, "tool-name"), make("small",hint));
         item.replaceChildren(icon(symbol), label);
+        item.dataset.toolSymbol = symbol;
+        if (["Create image","Web search","Deep research","Sketch","Capture a tab or window"].includes(name))
+            item.dataset.toolAccent = name.toLowerCase().replace(/[^a-z]+/g,"-");
         attachmentMenu.append(item);
         return item;
     }
@@ -1167,9 +1216,32 @@
         const height = vv?.height ?? innerHeight;
         const above = Math.max(0, r.top-top-12);
         const below = Math.max(0, top+height-r.bottom-12);
-        const down = below >= above;
+        // At home, align the Plus panel immediately below the entire composer;
+        // near the keyboard or a bottom-pinned conversation, flip above.
+        // Other menus keep their existing compact placement.
+        const isAttachment = menu === attachmentMenu;
+        const homeBelow = isAttachment && document.body.classList.contains("is-empty-home") && below >= 150;
+        const down = homeBelow || below >= above;
         menu.classList.toggle("below", down);
-        menu.style.maxHeight = Math.max(56, Math.min(down ? below : above, height*.62)) + "px";
+        const room = down ? below : above;
+        menu.style.maxHeight = Math.max(0, Math.min(room, isAttachment ? 376 : height*.62)) + "px";
+        if (isAttachment) {
+            const left = vv?.offsetLeft ?? 0, width = vv?.width ?? innerWidth;
+            const x = Math.max(left + 4, Math.min(r.left, left + width - 4));
+            const w = Math.max(0, Math.min(r.width, left + width - 4 - x));
+            // Fixed positioning when neither side fits one row keeps the
+            // scroll panel inside the visual viewport, not under a keyboard.
+            if (room < 44) {
+                menu.style.position="absolute";
+                menu.style.left=(x-r.left)+"px";menu.style.width=w+"px";
+                menu.style.top=(top+4-r.top)+"px";menu.style.bottom="auto";
+                menu.style.maxHeight=Math.max(0,height-8)+"px";
+            } else {
+                menu.style.position="";
+                menu.style.left=(x-r.left)+"px"; menu.style.width=w+"px";
+                menu.style.top=""; menu.style.bottom="";
+            }
+        }
     };
 
     const repositionTools = () => {
@@ -1420,8 +1492,48 @@
         }
     });
     attachmentMenu.addEventListener("scroll",positionAdditionalTools,{passive:true});
-    // One directory entry: a publisher listing does not mean its service is connected.
-    tool("Plugins and integrations","Browse Oxygen tools and check availability","plugins",()=>pluginsBtn.click());
+    // Connector shortcuts are actual informational/authorization surfaces,
+    // never a promise that a recorded publisher listing is an installed tool.
+    // Exact reviewed crosswalk only; user names and similarly named listings
+    // never supply artwork. Gmail has no reviewed publisher mark in this
+    // registry, so its hosted directory listing is not promoted to a shortcut.
+    const quickConnectorRows = ["google-drive","github","gmail"].map(id=>{
+        const [name,, , category, referenceId] = directoryGroups.Popular.find(row=>row[2]===id);
+        const btn=tool(name,"Check connection and availability","plugins",()=>openConnector(name));
+        btn.dataset.composerConnector=id;
+        btn.hidden=true;
+        return {name,id,category,referenceId,btn};
+    });
+    window.syncComposerConnectorRows = () => {
+        const isEnabled=()=>Boolean(window.account && activeThreadId!=="dot" && !workspaceSessionBlocked);
+        function draw() {
+            const enabled=isEnabled(), local=enabled && manualConnectorsAllowed();
+            for (const {name,id,category,referenceId,btn} of quickConnectorRows) {
+                btn.hidden=!enabled || (id==="gmail" && !local);
+                if (btn.hidden) continue;
+                const hostedDrive=id==="google-drive" && hostedDriveConfigured();
+                const hint=hostedDrive ? (hostedDrivePending?"Checking availability…":!hostedDriveState?"Status unavailable · View details":
+                    hostedDriveState.connected?"Connected for this login":"Connect with Google · Choose file") :
+                    local ? (sessionConnectors.has(name)?"Connected for this tab":"Configure locally · Read-only") :
+                    "Service unavailable here · View details";
+                btn.querySelector("small").textContent=hint;
+                btn.title=hint;
+                const mark=workspacePluginMark(referenceId,category);
+                mark.classList.add("composer-provider-mark");
+                btn.firstElementChild.replaceWith(mark);
+            }
+        }
+        draw();
+        if (!isEnabled()) return;
+        // Only first menu opening lazily loads existing same-origin assets.
+        // No off-origin connector request or automatic sign-in.
+        void loadWorkspaceReference().then(()=>{if (!attachmentMenu.hidden && !workspaceSessionBlocked) draw()});
+        if (hostedDriveConfigured()) {
+            const check=refreshHostedDriveState();draw();
+            void check.then(()=>{if (!attachmentMenu.hidden && !workspaceSessionBlocked)draw()});
+        }
+    };
+    tool("Plugins and integrations","Browse ChatTPG tools and check availability","plugins",()=>pluginsBtn.click());
     const classic = button("Switch layout",async () => {
         apps.hidden=true;
         const workDefault = window.prefs.workspace === "Work";
@@ -1491,7 +1603,7 @@
             choose.append(make("small",hint));
             d.append(choose);
         }
-        d.append(make("p","Oxygen remembers your choice for future Temporary chats on this account."));
+        d.append(make("p","ChatTPG remembers your choice for future Temporary chats on this account."));
         d.append(button("Done",()=>d.close(),"confirm"));
         d.showModal();
     },"temp-options");
@@ -1550,10 +1662,10 @@
         projectBtn.textContent = window.draftProject || "Choose project";
         projectBtn.prepend(icon("space"));
         label.textContent = work && label.dataset.id ? label.dataset.id : label.dataset.effort || "Instant";
-        if (!input.disabled || !chatReady) input.placeholder = work ? "Work with Oxygen" : dot ? "Send a message" : "Ask Oxygen";
+        if (!input.disabled || !chatReady) input.placeholder = work ? "Work with ChatTPG" : dot ? "Send a message" : "Ask ChatTPG";
         const name = window.prefs?.nickname?.trim() || window.account?.name?.split(" ")[0];
-        const greetings = name ? ["What’s on your mind today?", "How can I help, " + name + "?", "Good to see you, " + name + "."] :
-            ["What’s on your mind today?", "Where should we begin?", "How can I help?"];
+        const greetings = name ? ["Where should we begin?", "How can I help, " + name + "?", "Good to see you, " + name + "."] :
+            ["Where should we begin?", "What’s on your mind today?", "How can I help?"];
         $("#home-hero-title").textContent = temporary ? "Temporary chat" : work ? "What should we work on?" : greetings[greeting % greetings.length];
         $("#home-hero-sub").hidden = !temporary;
         $("#home-hero-sub").textContent = window.tempPersonalized

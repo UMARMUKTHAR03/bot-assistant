@@ -10,7 +10,7 @@ toggle.onclick = () => {
     form.elements.name.required = register;
     form.elements.password.autocomplete = register ? "new-password" : "current-password";
     submit.textContent = register ? "Create account" : "Log in";
-    document.querySelector("footer span").textContent = register ? "Already have an account?" : "New to Oxygen?";
+    document.querySelector("footer span").textContent = register ? "Already have an account?" : "New to ChatTPG?";
     toggle.textContent = register ? "Log in" : "Create account";
     errorBox.textContent = "";
     form.elements[register ? "name" : "email"].focus();
@@ -30,7 +30,7 @@ form.onsubmit = async event => {
         }
         else errorBox.textContent = (await response.json()).error;
     } catch {
-        errorBox.textContent = "Could not reach Oxygen. Check your connection and try again.";
+        errorBox.textContent = "Could not reach ChatTPG. Check your connection and try again.";
     } finally {
         submit.disabled = toggle.disabled = false;
     }

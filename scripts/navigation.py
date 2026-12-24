@@ -34,7 +34,7 @@ def check(browser):
     page.wait_for_selector("#message:enabled")
     page.wait_for_selector(".phone-tips button")
     shot("mobile")
-    page.tap(".phone-tabs [aria-label=DOD]")
+    page.tap(".phone-tabs [aria-label=TOD]")
     page.tap("#profile-identity")
     page.tap("#mobile-profile [data-profile-tab=customize]")
     page.wait_for_selector("#mobile-profile #prof-edit-avatar")

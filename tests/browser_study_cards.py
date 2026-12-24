@@ -8,7 +8,7 @@ def exercise(p,w,h,touch):
         p.locator("#attach").click()
         p.locator('#more-composer-tools').click()
         p.locator("#attachment-menu").get_by_role("button",name="Flashcards",exact=False).click()
-        d=p.get_by_role("dialog",name="Oxygen flashcards")
+        d=p.get_by_role("dialog",name="ChatTPG flashcards")
         expect(d).to_be_visible()
         return d
     d=open_deck()

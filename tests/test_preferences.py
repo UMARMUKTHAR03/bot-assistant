@@ -96,11 +96,11 @@ class PreferenceTests(unittest.TestCase):
     def test_native_reference_preferences_are_validated_and_independent(self):
         state = self.chat.state
         state.update_config({"ui_prefs_patch": {"workspace": "Dot", "activityOrder": "recency",
-                                                "voice": "Browser voice", "dotVoice": "Dot browser voice",
+                                                "voice": "Browser voice", "dotVoice": "TOD browser voice",
                                                 "nickname": "Umar fixture"}})
         expected = json.loads(state.get_config()["ui_prefs"])
         self.assertEqual(expected["voice"], "Browser voice")
-        self.assertEqual(expected["dotVoice"], "Dot browser voice")
+        self.assertEqual(expected["dotVoice"], "TOD browser voice")
         for key, values in (("workspace", ("Fake", None, 1)),
                             ("activityOrder", ("Fake", None, True)),
                             ("nickname", (None, True, "x"*41, "a\nb")),

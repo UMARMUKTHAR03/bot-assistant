@@ -36,7 +36,7 @@ let composing = false;
 let handleCallText;
 let chatTail = Promise.resolve();
 let assistantPaused = false;
-let assistantName = "DOD";
+let assistantName = "TOD";
 let assistantGeneration = 0;
 let workspaceSessionBlocked = false;
 const workspaceSessionAbort = new AbortController();
@@ -192,7 +192,7 @@ function requireWorkspaceSignIn(signIn) {
     panel.setAttribute("aria-labelledby", "workspace-session-title");
     const title = document.createElement("h1");
     title.id = "workspace-session-title";
-    title.textContent = "Sign in to Oxygen again";
+    title.textContent = "Sign in to ChatTPG again";
     const explanation = document.createElement("p");
     explanation.textContent = "Your workspace session expired or changed. This page is locked. Sign in again to continue, or reload if you already signed in in another tab. Unsaved work may be lost.";
     const login = document.createElement("a");
@@ -207,7 +207,7 @@ function requireWorkspaceSignIn(signIn) {
     });
     panel.append(title, explanation, login, reload);
     document.body.append(panel);
-    document.title = "Sign in to Chat TPG again";
+    document.title = "Sign in to ChatTPG again";
     login.focus();
 }
 
@@ -217,7 +217,7 @@ function requireWorkspaceSignIn(signIn) {
 async function workspaceFetch(path, options={}) {
     if (workspaceSessionBlocked) throw new Error("Sign in again to continue.");
     const method=String(options.method || "GET").toUpperCase();
-    if(new URL(path,location.href).origin!==location.origin) throw Error("Workspace requests must stay on the Oxygen origin.");
+    if(new URL(path,location.href).origin!==location.origin) throw Error("Workspace requests must stay on the ChatTPG origin.");
     const opts={...options};
     if (workspaceSessionContext) {
         opts.headers = new Headers(options.headers);
@@ -256,7 +256,13 @@ async function request(path, options) {
     const response = await workspaceFetch(path, options);
     const data = await response.json();
     if (!response.ok) {
-        throw new Error(data.error || "The local server could not complete this request.");
+        const error = new Error(data.error || "The local server could not complete this request.");
+        error.status = response.status;
+        // The shared free search service may supply a bounded retry hint.
+        // Preserve it for the explicit browser search UI, never auto-retry.
+        if (response.status === 429 && Number.isInteger(data.retryAfter) && data.retryAfter > 0 && data.retryAfter <= 86400)
+            error.retryAfter = data.retryAfter;
+        throw error;
     }
     return data;
 }
@@ -1762,7 +1768,7 @@ function showHistory(messages) {
         } else {
             homeHeroTitle.textContent = (typeof workMode !== "undefined" && workMode === "work")
                 ? "What should we work on?"
-                : "What's on your mind today?";
+                : "Where should we begin?";
             if (homeHeroSub) {
                 homeHeroSub.hidden = true;
             }
@@ -2151,6 +2157,7 @@ function setAttachmentMenu(open) {
     if (open) {
         window.resetAdditionalTools?.();
         window.syncAttachmentChoices?.();
+        window.syncComposerConnectorRows?.();
         window.fitTools?.(attachmentMenu);
         attachmentMenu.scrollTop = 0;
         attachmentMenu.querySelector("button:not([hidden]):not(:disabled)")?.focus({preventScroll:true});
@@ -2532,10 +2539,17 @@ function openThreadContextMenu(conv, anchorRow) {
 }
 
 threadContextMenu?.addEventListener("keydown",event=>{
-    if(event.key!=="Escape")return;
-    const trigger=contextTargetRow?.querySelector?.(".thread-more-btn") || contextTargetRow;
-    event.preventDefault();event.stopPropagation();closeSidebarPopovers();
-    trigger?.focus({preventScroll:true});
+    if(event.key==="Escape"){
+        const trigger=contextTargetRow?.querySelector?.(".thread-more-btn") || contextTargetRow;
+        event.preventDefault();event.stopPropagation();closeSidebarPopovers();trigger?.focus({preventScroll:true});return;
+    }
+    if(!["ArrowDown","ArrowUp","Home","End"].includes(event.key))return;
+    const rows=[...threadContextMenu.querySelectorAll("button:not([hidden]):not(:disabled)")];
+    if(!rows.length)return;
+    event.preventDefault();event.stopPropagation();
+    const i=rows.indexOf(document.activeElement);
+    const next=event.key==="Home"?0:event.key==="End"?rows.length-1:(i+(event.key==="ArrowDown"?1:-1)+rows.length)%rows.length;
+    rows[next].focus({preventScroll:true});rows[next].scrollIntoView({block:"nearest"});
 });
 
 function confirmChatDeletion(conv) {
@@ -2708,7 +2722,7 @@ async function switchThread(threadId) {
     if (empty) {
         empty.textContent = isTemp
             ? "Temporary chat — messages here are not saved to history or memory."
-            : `Your conversation with ${isDot ? assistantName : "Chat TPG"} will appear here.`;
+            : `Your conversation with ${isDot ? assistantName : "ChatTPG"} will appear here.`;
     }
     if (typeof syncCallSurface === "function") {
         syncCallSurface();
@@ -2802,6 +2816,10 @@ recentsOrganizeBtn?.addEventListener("click", (event) => {
     if (organizeMenu && willOpen) {
         organizeMenu.hidden = false;
         recentsOrganizeBtn.setAttribute("aria-expanded", "true");
+        for(const option of organizeMenu.querySelectorAll("[data-sort],[data-filter]")){
+            let selected=option.dataset.sort?option.dataset.sort===sidebarSort:option.dataset.filter===sidebarFilter;
+            option.classList.toggle("is-selected",selected);option.setAttribute("aria-pressed",String(selected));
+        }
         window.positionOrganizeMenu?.();
         if(event.detail===0) organizeMenu.querySelector("button")?.focus({preventScroll:true});
     }
@@ -2823,10 +2841,10 @@ organizeMenu?.addEventListener("click", (event) => {
         btn.textContent = showArchivedThreads ? "Hide archived" : "Show archived";
     }
     for (const option of organizeMenu.querySelectorAll("[data-sort]")) {
-        option.classList.toggle("is-selected", option.dataset.sort === sidebarSort);
+        const selected=option.dataset.sort === sidebarSort; option.classList.toggle("is-selected",selected);option.setAttribute("aria-pressed",String(selected));
     }
     for (const option of organizeMenu.querySelectorAll("[data-filter]")) {
-        option.classList.toggle("is-selected", option.dataset.filter === sidebarFilter);
+        const selected=option.dataset.filter === sidebarFilter; option.classList.toggle("is-selected",selected);option.setAttribute("aria-pressed",String(selected));
     }
     renderFilteredConversations();
     closeSidebarPopovers();

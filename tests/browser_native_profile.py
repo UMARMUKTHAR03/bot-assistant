@@ -61,7 +61,7 @@ def run():
                 assert p.evaluate("prefs.voice===prefs.dotVoice && prefs.dotVoice==='fixture:dot'")
                 def dot():
                     if mobile:
-                        p.locator(".phone-tabs").get_by_role("button",name="DOD",exact=True).tap()
+                        p.locator(".phone-tabs").get_by_role("button",name="TOD",exact=True).tap()
                     else:p.locator("#dot-mode-btn").click()
                 dot()
                 def profile():
@@ -84,19 +84,27 @@ def run():
                 expect(order).to_be_enabled();assert prefs()["activityOrder"]=="recency"
                 expect(listing.locator("h3")).to_have_count(0)
                 if mobile: assert p.locator("#mobile-profile").evaluate("e=>e.open")
-                p.get_by_role("button",name="DOD activity actions").click()
-                p.get_by_role("dialog",name="DOD actions").get_by_role("button",name="Set as start screen").click()
-                expect(p.get_by_role("dialog",name="DOD actions")).not_to_be_visible()
-                expect(p.get_by_role("status").filter(has_text="DOD is now your start screen.")).to_be_visible()
+                # Start screen is a genuine workspace setting, not a duplicate summary action.
+                if mobile:p.locator("#mobile-profile").get_by_role("button",name="Close").click()
+                else:p.locator(".profile-tools").get_by_role("button",name="Close summary").click()
+                if mobile:p.locator("#sidebar-toggle").click()
+                p.locator("#settings-open").click()
+                p.wait_for_function("() => !document.querySelector('#full-settings-view').hidden")
+                p.get_by_label("Start screen").select_option("Dot")
+                p.wait_for_function("() => prefs.workspace==='Dot'")
                 assert prefs()["workspace"]=="Dot"
                 p.reload()
                 p.wait_for_function("() => (activeThreadId==='dot')")
                 profile();expect(p.get_by_label("Activity order")).to_have_value("recency")
                 expect(p.get_by_role("region",name="Scheduled tasks").locator("[data-task-id]").first).to_contain_text("Newer inactive fixture")
-                p.get_by_role("tab",name="Customize",exact=True).click()
-                p.get_by_role("button",name="Voice",exact=True).click()
+                if mobile:p.locator("#mobile-profile").get_by_role("button",name="Close").click()
+                else:p.locator(".profile-tools").get_by_role("button",name="Close summary").click()
+                if mobile:p.locator("#sidebar-toggle").click()
+                p.locator("#settings-open").click()
                 p.wait_for_function("() => (!document.querySelector('#full-settings-view').hidden)")
-                for label,voice,uri in (("Chat voice","Chat fixture · en-GB","fixture:chat"),("DOD voice","Dot fixture · ta-IN","fixture:dot")):
+                if mobile:p.locator("#settings-category-picker").click()
+                p.locator('[data-settings-cat="voice"]').click()
+                for label,voice,uri in (("Chat voice","Chat fixture · en-GB","fixture:chat"),("TOD voice","Dot fixture · ta-IN","fixture:dot")):
                     p.get_by_role("button",name=label,exact=True).click()
                     dlg=p.get_by_role("dialog",name=label,exact=True)
                     expect(dlg.get_by_role("button",name=voice,exact=True)).to_be_visible()
@@ -109,9 +117,9 @@ def run():
                 assert len(p.evaluate("previewed"))==2
                 assert prefs()["voice"]=="fixture:chat" and prefs()["dotVoice"]=="fixture:dot"
                 expect(p.get_by_role("button",name="Chat voice",exact=True)).to_contain_text("Chat fixture")
-                expect(p.get_by_role("button",name="DOD voice",exact=True)).to_contain_text("Dot fixture")
+                expect(p.get_by_role("button",name="TOD voice",exact=True)).to_contain_text("Dot fixture")
                 if mobile:
-                    row=p.get_by_role("button",name="DOD voice",exact=True).locator("..")
+                    row=p.get_by_role("button",name="TOD voice",exact=True).locator("..")
                     assert row.evaluate("e=>e.getBoundingClientRect().width<=innerWidth && parseFloat(getComputedStyle(e).borderRadius)>0")
                 if mobile:p.locator("#settings-category-picker").click()
                 p.locator('[data-settings-cat="general"]').click()
@@ -140,8 +148,11 @@ def run():
                 }""")
                 p.get_by_role("tab",name="Activity",exact=True).click()
                 p.wait_for_function("() => (typeof delayedActivity.release==='function')")
-                p.get_by_role("button",name="DOD activity actions").click()
-                p.get_by_role("dialog",name="DOD actions").get_by_role("button",name="Delete assistant data").click()
+                if mobile:p.locator("#mobile-profile").get_by_role("button",name="Close").click()
+                else:p.locator(".profile-tools").get_by_role("button",name="Close summary").click()
+                p.locator("#assistant-menu summary").click()
+                p.locator("#assistant-menu").get_by_role("button",name="Advanced").click()
+                p.locator("#assistant-menu").get_by_role("button",name="Delete assistant data").click()
                 delete=p.get_by_role("dialog",name="Delete saved assistant data")
                 expect(delete).to_be_visible()
                 delete.locator("#assistant-edit").fill("DELETE")

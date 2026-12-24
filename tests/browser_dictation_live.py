@@ -125,7 +125,7 @@ def exercise(page, width, height, touch):
     expect(wave).to_have_attribute("aria-pressed","false")
     act(cancel)
     page.evaluate("micConfig={...micConfig,cloud:false};syncDictationUI()")
-    # DOD/call ownership must lock the regular dictation button on other chats.
+    # TOD/call ownership must lock the regular dictation button on other chats.
     page.evaluate("window.oldCall=activeCall;activeCall={};syncDictationUI()")
     expect(mic).to_be_disabled()
     page.evaluate("activeCall=window.oldCall;syncDictationUI()")

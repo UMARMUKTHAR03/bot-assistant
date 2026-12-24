@@ -258,12 +258,12 @@ def callback_session_required(h):
     except (ValueError, TypeError):
         pass
     body = ("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
-            "<title>Restore your Oxygen session</title><h1>Sign in session required</h1>"
+            "<title>Restore your ChatTPG session</title><h1>Sign in session required</h1>"
             "<p>The original workspace session was not available on return from OpenRouter. "
-            "This authorization response did not connect a key to Oxygen.</p>" + retry +
-            "<p>If retry still fails, return to your original browser, sign in to Oxygen and start a fresh connection. "
+            "This authorization response did not connect a key to ChatTPG.</p>" + retry +
+            "<p>If retry still fails, return to your original browser, sign in to ChatTPG and start a fresh connection. "
             "A fresh login cannot reuse this authorization. Review any created key on the OpenRouter account page.</p>"
-            "<p><a href='/'>Return to Oxygen</a></p>").encode()
+            "<p><a href='/'>Return to ChatTPG</a></p>").encode()
     h.send_response(401)
     for key, value in (
         ("Content-Type", "text/html; charset=utf-8"), ("Content-Length", str(len(body))),
@@ -284,7 +284,7 @@ def handle(h, root):
         return h._json(404, {"error": "Provider connections unavailable."})
     if h.command == "POST" and (h.headers.get_all("Origin") != [manager.origin] or h.path != path
                                   or not h.server.accounts.allow("oauth:" + h.owner, 20)):
-        return h._json(403, {"error": "Retry from your Oxygen account."})
+        return h._json(403, {"error": "Retry from your ChatTPG account."})
     session, owner = h.session_id, h.owner
     # These fields exist only after Accounts verified the native Firebase owner
     # and looked up the registered email from the authenticated account.
@@ -331,11 +331,11 @@ def handle(h, root):
                 conn = h.server.accounts.providers.get(session)
                 connected = action == "connected" and conn and conn.provider == "openrouter"
                 message = ("Connected to OpenRouter free text chat." if connected else
-                           "Authorization did not complete. Return to Oxygen to retry.")
+                           "Authorization did not complete. Return to ChatTPG to retry.")
                 html = ("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
-                        "<title>Oxygen model connection</title><h1>Oxygen model connection</h1><p>"
-                        +message+"</p><p>Independent Oxygen workspace. Manage or revoke your own key in OpenRouter account settings.</p>"
-                        "<a href='/'>Return to Oxygen</a>")
+                        "<title>ChatTPG model connection</title><h1>ChatTPG model connection</h1><p>"
+                        +message+"</p><p>Independent ChatTPG workspace. Manage or revoke your own key in OpenRouter account settings.</p>"
+                        "<a href='/'>Return to ChatTPG</a>")
                 return h._send(200,html.encode(),"text/html; charset=utf-8")
         except ValueError:
             if action == "callback":
@@ -361,9 +361,9 @@ def handle(h, root):
             return clean_redirect(h, "/provider-auth/drive/picker")
         if action == "failed" and h.command == "GET" and h.path == path:
             html = ("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
-                    "<title>Drive connection not completed · Oxygen</title><h1>Connection not completed</h1>"
+                    "<title>Drive connection not completed · ChatTPG</title><h1>Connection not completed</h1>"
                     "<p>Google Drive authorization was canceled, denied, expired, or replaced. Nothing was imported.</p>"
-                    "<p>Return to your Oxygen workspace to start a new connection.</p><a href='/'>Return to Oxygen</a>")
+                    "<p>Return to your ChatTPG workspace to start a new connection.</p><a href='/'>Return to ChatTPG</a>")
             return h._send(200,html.encode(),"text/html; charset=utf-8")
         if action == "picker" and h.command == "GET" and h.path == path:
             if not manager.store.get((session,"drive","credential"),owner):

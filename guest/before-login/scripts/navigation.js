@@ -19,7 +19,7 @@ function guestHelp(panel, baseCards) {
   const lookup = document.createElement("form");
   lookup.className = "guest-help-filter";
   lookup.setAttribute("role","search");
-  lookup.setAttribute("aria-label",uiText("Oxygen Help"));
+  lookup.setAttribute("aria-label",uiText("ChatTPG Help"));
   const label = textNode("label",uiText("Search help topics"));
   label.htmlFor = "guest-help-search";
   const input = document.createElement("input");
@@ -38,14 +38,14 @@ function guestHelp(panel, baseCards) {
   const topics = baseCards.slice();
   // The guest composer is identifiable even when a direct Help URL renders before public scripts.
   if ($("composer")?.classList.contains("public-guest-composer")) topics[0] = ["Try Chat","Type a question and press Send for a limited public AI reply.","home"];
-  topics[1] = ["Preview settings","Change your appearance or interface language, or clear guest chat. System uses Oxygen’s light appearance.","previewSettings"];
+  topics[1] = ["Preview settings","Change your appearance or interface language, or clear guest chat. System uses ChatTPG’s light appearance.","previewSettings"];
   topics[2] = ["Preview data","See what stays in this tab and what is sent for processing.","previewData"];
   if ($("public-mic") || $("mic-inline")) topics.push([
     "Mic and dictation","If dictation is available, it turns a recording into editable text. Review it before sending a Chat message."
   ]);
   if (!document.body.dataset.guestAuth) topics.push(["Web search",document.body.dataset.guestSearch==="tavily-basic"?"Choose Web search, then send only your query to Tavily. Review the linked source before relying on its excerpt.":"Web search is not available in this preview. Choosing it in the composer does not look anything up."]);
   if (document.body.dataset.guestAuth) {
-    topics.push(...unifiedGuestTools(),["Account settings","Sign in to your Oxygen account. Browsing the plugin directory does not connect a service.","login"]);
+    topics.push(...unifiedGuestTools(),["Account settings","Sign in to your ChatTPG account. Browsing the plugin directory does not connect a service.","login"]);
   }
   if(document.body.dataset.guestAuth){
     topics[0]=["Chat","Ask a question. Shift + Enter starts a new line.","home"];
@@ -85,21 +85,21 @@ function unifiedGuestTools() {
   return [
     ["Web search",flags.guestSearch==="tavily-basic" ? "Choose Web search and press Send to send only your query to Tavily. Results are excerpts, not verified facts." : "Web search is off. No web lookup runs."],
     ["Images",flags.guestImages==="cloudflare-free" ? "Generate sends the description to Cloudflare Workers AI. Your chat history and photos are not included." : "Image generation is off. No image request is sent."],
-    ["Files",flags.guestFiles==="bounded" ? "Choosing a supported file previews it here. Upload and parse sends it to Oxygen only when you select that action." : "File selection is local. Upload and parse is off."],
+    ["Files",flags.guestFiles==="bounded" ? "Choosing a supported file previews it here. Upload and parse sends it to ChatTPG only when you select that action." : "File selection is local. Upload and parse is off."],
     ["Deep research",flags.guestResearch==="brief" ? ("Run sends the question to Tavily for up to two searches. The brief contains excerpts, not verified full pages. "+(flags.guestSynthesis==="groq-snippets" ? "A separate opt-in shares the question and excerpts with Groq for a summary." : "Model summaries are off.")) : "Research briefs are off. No sources are requested."],
   ];
 }
 function unifiedGuestPanel(key) {
   if (!document.body.dataset.guestAuth) return null;
-  if (key==="plans") return {title:"Plans and pricing",intro:"Oxygen is free to use here. It does not sell subscriptions or take payments.",cards:[
+  if (key==="plans") return {title:"Plans and pricing",intro:"ChatTPG is free to use here. It does not sell subscriptions or take payments.",cards:[
     ["Guest access","Chat without an account. Usage limits apply.","home"],
     ["What is included","See the tools available here.","previewHelp"],
-    ["Account settings","Open your Oxygen workspace.","login"]
+    ["Account settings","Open your ChatTPG workspace.","login"]
   ]};
   if (key==="research") return {title:"Deep research",intro:unifiedGuestTools().at(-1)[1],cards:[
-    ["Oxygen Help","See how the guest tools work before sharing a question.","previewHelp"]
+    ["ChatTPG Help","See how the guest tools work before sharing a question.","previewHelp"]
   ]};
-  if (key==="privacy" || key==="data-use") return {title:panels[key].title,intro:"These details apply to the signed-out Oxygen page.",cards:[
+  if (key==="privacy" || key==="data-use") return {title:panels[key].title,intro:"These details apply to the signed-out ChatTPG page.",cards:[
     ["Guest messages","Typing stays in the tab. Send shares the message and up to two recent completed chat turns with Groq. Clearing guest chat cannot recall information already sent."],
     ["Mic and dictation","Starting dictation needs microphone access. Stop to transcribe sends audio to Groq; enabling live draft sends short clips while recording. Review the text before sending a chat message."],
     ["Voice","Finish & reply sends a recorded turn to Groq for transcription. The text and up to two recent voice turns are sent for a reply. Ending Voice clears the turns in this tab."],
@@ -114,7 +114,7 @@ function showPanel(key, focus=true) {
   const topic=reference?referenceTopics.get(category.slice(4)):null;
   const panel = reference ? {
     title:topic?.name || "Plugins",
-    intro:"A partial record of what the signed-out reference showed. Listing a tool here does not make it available in Oxygen."
+    intro:"A partial record of what the signed-out reference showed. Listing a tool here does not make it available in ChatTPG."
   } : category ? pluginCategories[category] : Object.hasOwn(panels,key) ? (unifiedGuestPanel(key) || panels[key]) : null;
   cancelDictation();
   $("stage").scrollTop = 0;
@@ -131,7 +131,7 @@ function showPanel(key, focus=true) {
     if (link.dataset.panel === key) link.setAttribute("aria-current","page");
     else link.removeAttribute("aria-current");
   });
-  const brand=document.body.dataset.guestAuth?"Chat TPG":uiText("Oxygen preview");
+  const brand=document.body.dataset.guestAuth?"ChatTPG":uiText("ChatTPG preview");
   document.title=panel ? uiText(panel.title)+" · "+brand : brand;
   if (!panel) return;
   const back = document.createElement("a");

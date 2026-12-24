@@ -154,6 +154,9 @@ class ProviderTests(unittest.TestCase):
     def test_public_install_assets_and_private_workspace(self):
         manifest = self.a.get("/manifest.webmanifest").json()
         self.assertEqual(manifest["display"],"standalone")
+        self.assertEqual(manifest["name"],"ChatTPG — TOD")
+        self.assertEqual(manifest["short_name"],"ChatTPG")
+        self.assertEqual(manifest["shortcuts"][1],{"name":"TOD","url":"/?thread=dot"})
         self.assertEqual(manifest["background_color"],"#ffffff")
         self.assertEqual(manifest["theme_color"],"#ffffff")
         for icon in manifest["icons"]:

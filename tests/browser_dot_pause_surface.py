@@ -4,7 +4,7 @@ from tests import browser_workspace_entry as entry
 
 def exercise(p,w,h,touch):
     p.wait_for_function("() => window.account && !document.querySelector('#message').disabled")
-    if touch:p.locator('.phone-tabs').get_by_role('button',name='DOD',exact=True).tap()
+    if touch:p.locator('.phone-tabs').get_by_role('button',name='TOD',exact=True).tap()
     else:p.locator('#dot-mode-btn').click()
     expect(p.locator('#dot-intro')).to_be_visible()
     editor=p.locator('#message');editor.fill('Private unsent draft');editor.blur()

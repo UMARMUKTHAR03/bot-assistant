@@ -41,7 +41,7 @@ def run():
                 p.goto(APP+'#?'+urlencode({'panel':'plugins','category':'ref:all','q':name}))
                 card=p.locator(f'a.directory-card[data-tool="{id}"]'); expect(card).to_be_visible()
                 entry=card.locator('..')
-                expect(entry).to_contain_text('Not an Oxygen integration')
+                expect(entry).to_contain_text('Not a ChatTPG integration')
                 expect(entry.locator('.reference-entry-connect')).to_have_count(0)
                 link=entry.locator('a.publisher-website')
                 expect(link).to_have_attribute('href',site)
@@ -65,7 +65,7 @@ def run():
             p.goto(APP+'#?panel=plugins&category=ref:all&q=Adobe')
             held=p.locator('.directory-card').filter(has_text='Adobe').first
             expect(held.locator('[data-logo-status]')).to_have_attribute('data-logo-status','placeholder')
-            expect(held.locator('..')).to_contain_text('Not an Oxygen integration')
+            expect(held.locator('..')).to_contain_text('Not a ChatTPG integration')
             expect(held.locator('..')).to_contain_text('Service unavailable')
             expect(held.locator('img')).to_have_attribute('src',__import__('re').compile(r'^\./assets/plugin-category-icons/[a-z-]+\.png$'))
             expect(held.locator('img')).to_have_js_property('complete',True)
@@ -73,8 +73,8 @@ def run():
             expect(held.locator('..').locator('.reference-entry-connect,.publisher-website')).to_have_count(0)
             held.click()
             expect(p.locator('#panel')).to_contain_text('Independent directory listing')
-            expect(p.locator('#panel')).to_contain_text('Connection unavailable in Oxygen.')
-            expect(p.locator('#panel')).to_contain_text('Oxygen category illustration.')
+            expect(p.locator('#panel')).to_contain_text('Connection unavailable in ChatTPG.')
+            expect(p.locator('#panel')).to_contain_text('ChatTPG category illustration.')
             expect(p.locator('#panel a[href*="/auth/"],#panel .publisher-website')).to_have_count(0)
             for name, exact_id, category in [
                 ('Adobe','plugin_asdk_app_69312da8e4dc81919370cb86fd172b6c','creativity'),

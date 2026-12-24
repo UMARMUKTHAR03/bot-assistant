@@ -155,6 +155,7 @@ function transcriptLine({role, content, createdAt, sources = []}) {
 }
 
 function renderLiveTranscript(call) {
+    if (!callViewVisible(call) || call.suspended) return;
     const preview = call.preview || call.pendingSpeech?.assistant;
     if (activeCall === call) {
         const enabled = call.captions ?? defaultCallCaptions(call);
@@ -187,13 +188,13 @@ function recordSpeech(call, role, content, sources = []) {
 
 function syncProfileToggle() {
     const modalOpen = Boolean(document.querySelector("#mobile-profile[open]"));
-    const open = (profileOpen && !mobileCall.matches && !browserOpen && !transcriptOpen) || modalOpen;
+    const open = todViewVisible() && ((profileOpen && !mobileCall.matches && !browserOpen && !transcriptOpen) || modalOpen);
     for (const button of document.querySelectorAll("#profile-open, #profile-identity")) {
         const label = `${open ? "Close" : "Open"} ${assistantName}’s ${button.id === "profile-open" ? "summary" : "profile"}`;
         button.setAttribute("aria-expanded", String(open));
         button.setAttribute("aria-controls", modalOpen || mobileCall.matches ? "mobile-profile" : activeCall ? dockedProfile.id : "call-panel");
         button.setAttribute("aria-label", label);
-        button.title = label;
+        button.title = button.id === "profile-open" ? "Summary" : label;
     }
 }
 
@@ -209,27 +210,42 @@ function syncMute(call) {
     barMute.querySelector("use").setAttribute("href", call.muted ? "#icon-muted" : "#icon-mic");
 }
 
+// Thread identity alone is insufficient: full-page Plugins/Space/Settings
+// can hide the chat without changing activeThreadId.
+const todViewVisible = () => activeThreadId === "dot" && !chatSurface.hidden && !workspaceSessionBlocked;
+const callViewVisible = call => Boolean(call && !chatSurface.hidden && !workspaceSessionBlocked &&
+    activeThreadId === call.threadId);
+function syncCallBadge() {
+    const indicator = document.querySelector("#sidebar-call-dot");
+    const inCall = Boolean(todViewVisible() && activeCall?.mode === "dot" && activeCall.connected);
+    indicator.hidden = !inCall;
+    document.querySelector("#dot-mode-btn").toggleAttribute("data-active-call", inCall);
+}
 function syncCallSurface() {
-    const inOxygenChat = typeof activeThreadId !== "undefined" && activeThreadId !== "dot";
-    const minimized = Boolean(activeCall?.minimized);
-    const expanded = Boolean(activeCall && mobileCall.matches && !minimized);
-    const dotMode = activeCall?.mode === "dot";
+    const inTOD = todViewVisible();
+    const visibleCall = callViewVisible(activeCall) ? activeCall : null;
+    const showBrowser = inTOD && browserOpen;
+    const showTranscript = !chatSurface.hidden && !workspaceSessionBlocked && transcriptOpen &&
+        (transcriptSession !== activeCall?.id || Boolean(visibleCall));
+    const minimized = Boolean(visibleCall?.minimized);
+    const expanded = Boolean(visibleCall && mobileCall.matches && !minimized);
+    const dotMode = visibleCall?.mode === "dot";
     document.body.classList.toggle("dot-call-active", dotMode);
-    document.body.classList.toggle("call-active", Boolean(activeCall));
+    document.body.classList.toggle("call-active", Boolean(visibleCall));
     document.body.classList.toggle("call-minimized", minimized);
-    const fullProfile = profileOpen && !inOxygenChat && !mobileCall.matches && !browserOpen && !transcriptOpen && !activeCall;
-    const activeDock = profileOpen && !inOxygenChat && !mobileCall.matches && !browserOpen && !transcriptOpen && Boolean(activeCall);
+    const fullProfile = profileOpen && inTOD && !mobileCall.matches && !showBrowser && !showTranscript && !visibleCall;
+    const activeDock = profileOpen && inTOD && !mobileCall.matches && !showBrowser && !showTranscript && Boolean(visibleCall);
     document.body.classList.toggle("desktop-profile-open", fullProfile);
     document.body.classList.toggle("active-call-profile-open", activeDock);
     dockedProfile.hidden = !activeDock;
-    document.body.classList.toggle("with-side-panel", fullProfile || activeDock || browserOpen || transcriptOpen || Boolean(activeCall && !inOxygenChat && !mobileCall.matches));
-    document.body.classList.toggle("browser-open", browserOpen);
-    document.body.classList.toggle("transcript-open", transcriptOpen);
-    if (!browserOpen && !transcriptOpen) {
+    document.body.classList.toggle("with-side-panel", fullProfile || activeDock || showBrowser || showTranscript || Boolean(visibleCall && inTOD && !mobileCall.matches));
+    document.body.classList.toggle("browser-open", showBrowser);
+    document.body.classList.toggle("transcript-open", showTranscript);
+    if (!showBrowser && !showTranscript) {
         document.body.classList.remove("rail-expanded");
     }
-    callPanel.hidden = !(expanded || (!mobileCall.matches && ((activeCall && !minimized) || fullProfile)));
-    const voiceMode = activeCall?.mode === "voice";
+    callPanel.hidden = !(expanded || (!mobileCall.matches && ((visibleCall && !minimized) || fullProfile)));
+    const voiceMode = visibleCall?.mode === "voice";
     syncCallControls(dotMode);
     if (dotMode) {
         if (interruptButton.parentElement !== secondaryMenu) secondaryMenu.append(interruptButton);
@@ -240,8 +256,8 @@ function syncCallSurface() {
     if (videoControl) videoControl.disabled = minimized;
     captionToggle.disabled = minimized;
     callMinimize.disabled = minimized;
-    callOptions.hidden=!activeCall;callOptionsToggle.hidden=voiceMode;
-    if(!activeCall||minimized)callOptionsToggle.setAttribute("aria-expanded","false");
+    callOptions.hidden=!visibleCall;callOptionsToggle.hidden=voiceMode;
+    if(!visibleCall||minimized)callOptionsToggle.setAttribute("aria-expanded","false");
     callPanel.dataset.mode = activeCall?.mode || "dot";
     callBar.dataset.mode = activeCall?.mode || "dot";
     for (const node of document.querySelectorAll(".standard-voice-name,.voice-orb")) node.hidden = !voiceMode;
@@ -257,24 +273,18 @@ function syncCallSurface() {
         if (details.parentElement !== target) target.append(details);
     }
     details.hidden = !fullProfile && !activeDock && !details.closest("dialog[open]");
-    document.querySelector("#profile-quick-actions").hidden = !fullProfile;
-    document.querySelector("#browser-pane").hidden = !browserOpen;
+    document.querySelector("#browser-pane").hidden = !showBrowser;
     if (transcriptPane) {
-        transcriptPane.hidden = !transcriptOpen;
+        transcriptPane.hidden = !showTranscript;
     }
-    document.querySelector("#side-rail").hidden = callPanel.hidden && !activeDock && !browserOpen && !transcriptOpen;
-    document.querySelector("#browser-entry").setAttribute("aria-expanded", String(browserOpen));
+    document.querySelector("#side-rail").hidden = callPanel.hidden && !activeDock && !showBrowser && !showTranscript;
+    document.querySelector("#browser-entry").setAttribute("aria-expanded", String(showBrowser));
     syncProfileToggle();
-    document.querySelector("#call-timer").hidden = !activeCall;
+    document.querySelector("#call-timer").hidden = !visibleCall;
     const title = document.querySelector("#call-title");
-    title.tabIndex = activeCall && !mobileCall.matches ? 0 : -1;
-    title.title = activeCall && !mobileCall.matches ? "Arrow keys move the call card; Home resets its position" : "";
-    const sidebarCallDot = document.querySelector("#sidebar-call-dot");
-    if (sidebarCallDot) {
-        const inDODCall = Boolean(activeCall?.mode === "dot" && activeCall.connected);
-        sidebarCallDot.hidden = !inDODCall;
-        document.querySelector("#dot-mode-btn").toggleAttribute("data-active-call", inDODCall);
-    }
+    title.tabIndex = visibleCall && !mobileCall.matches ? 0 : -1;
+    title.title = visibleCall && !mobileCall.matches ? "Arrow keys move the call card; Home resets its position" : "";
+    syncCallBadge();
     const avatarBtn = document.querySelector("#profile-avatar");
     if (avatarBtn) {
         avatarBtn.disabled = Boolean(activeCall);
@@ -284,10 +294,10 @@ function syncCallSurface() {
     }
     const lastActive = document.querySelector("#profile-last-active");
     lastActive.hidden = Boolean(activeCall) || !lastActive.textContent;
-    callBar.hidden = !(activeCall && minimized);
+    callBar.hidden = !(visibleCall && minimized);
     chatSurface.inert = expanded && voiceMode;
-    liveTranscriptButton.hidden = !activeCall;
-    liveTranscriptButton.setAttribute("aria-expanded", String(Boolean(activeCall && transcriptOpen && transcriptSession === activeCall.id)));
+    liveTranscriptButton.hidden = !visibleCall;
+    liveTranscriptButton.setAttribute("aria-expanded", String(Boolean(visibleCall && showTranscript && transcriptSession === visibleCall.id)));
 }
 
 const downloadTranscript = document.querySelector("#transcript-download");
@@ -309,6 +319,11 @@ downloadTranscript.addEventListener("click", () => {
 });
 
 async function openCallTranscript(session) {
+    if (chatSurface.hidden || workspaceSessionBlocked ||
+        (activeCall?.id === session && !callViewVisible(activeCall))) return;
+    const ownerThread = activeThreadId;
+    const stillVisible = () => ownerThread === activeThreadId && !chatSurface.hidden &&
+        !workspaceSessionBlocked && transcriptOpen && transcriptSession === session;
     downloadTranscript.hidden = true;
     browserOpen = false;
     profileOpen = false;
@@ -328,7 +343,7 @@ async function openCallTranscript(session) {
     }
     try {
         const data = await request(`/api/calls/${encodeURIComponent(session)}`);
-        if (!transcriptMessagesEl || session !== transcriptSession) {
+        if (!transcriptMessagesEl || !stillVisible()) {
             return;
         }
         const turns = data.messages || [];
@@ -342,7 +357,7 @@ async function openCallTranscript(session) {
         transcriptMessagesEl.replaceChildren(...turns.map(transcriptLine));
         downloadTranscript.hidden = false;
     } catch (error) {
-        if (transcriptMessagesEl && session === transcriptSession) {
+        if (transcriptMessagesEl && stillVisible()) {
             const err = document.createElement("li");
             err.className = "turn-status error";
             err.textContent = error.message || "Could not load call transcript.";
@@ -379,6 +394,7 @@ function minimizeCall() {
 }
 
 function showCall(call, phase, detail = "") {
+    if (activeCall !== call || call.suspended || !callViewVisible(call)) return;
     callPanel.style.setProperty("--level", "0");
     call.phase = phase;
     renderLiveTranscript(call);
@@ -387,16 +403,12 @@ function showCall(call, phase, detail = "") {
     callStatus.textContent = call.mode==="dot" && phase==="Listening" ? "Mic on" : phase;
     callPanel.classList.toggle("call-needs-attention", Boolean(detail) || ["Microphone unavailable", "Recording limit reached", "Call interrupted"].includes(phase));
     callDetail.textContent = detail || "";
-    // Keep interruption functional, but the DOD call uses a quiet secondary
+    // Keep interruption functional, but the TOD call uses a quiet secondary
     // icon instead of repeatedly inserting an extra text row.
     interruptButton.hidden = !call.work?.abort;
     if (call.mode === "dot") {
         if (phase === "Listening") call.connected = true;
-        const indicator = document.querySelector("#sidebar-call-dot");
-        if (indicator) {
-            indicator.hidden = !call.connected;
-            document.querySelector("#dot-mode-btn").toggleAttribute("data-active-call", Boolean(call.connected));
-        }
+        syncCallBadge();
     }
     const ring = document.querySelector("#profile-avatar");
     if (ring) {
@@ -430,7 +442,7 @@ function stopVoiceMonitor(call) {
 // Optional local interruption detection. Keep half a second of speech so that
 // transferring the live microphone to the next turn preserves the first word.
 function syncVoiceMonitor(call) {
-    if (!window.prefs?.handsFree || call.muted || call.phase !== "Speaking" || !call.work?.abort) {
+    if (!callViewVisible(call) || call.suspended || !window.prefs?.handsFree || call.muted || call.phase !== "Speaking" || !call.work?.abort) {
         stopVoiceMonitor(call);
         return;
     }
@@ -480,7 +492,7 @@ function stopCallMic(call) {
 }
 
 function nextCallStep(call) {
-    if (!call || activeCall !== call || call.work || assistantPaused) {
+    if (!call || activeCall !== call || call.suspended || !callViewVisible(call) || call.work || assistantPaused) {
         return;
     }
     if (call.queuedText !== null) {
@@ -499,7 +511,7 @@ function nextCallStep(call) {
 async function listenToCall(call) {
     const device = {};
     call.device = device;
-    const current = () => activeCall === call && call.device === device;
+    const current = () => activeCall === call && !call.suspended && callViewVisible(call) && call.device === device;
     const recording = call.recording ??= {
         chunks: [], frames: 0, voiced: 0, heardSpeech: false, lastVoice: 0, noise: 0.0025,
     };
@@ -507,6 +519,7 @@ async function listenToCall(call) {
     try {
         await openMicrophone(device, current, (samples) => callSamples(call, recording, samples),
             () => {
+                if (!current()) return;
                 stopCallMic(call);
                 call.recording = null;
                 showCall(call, "Reconnecting", "Microphone disconnected.");
@@ -536,7 +549,7 @@ function callMicFailed(call, message) {
 }
 
 function callSamples(call, recording, samples) {
-    if (activeCall !== call || call.recording !== recording || !call.device || !samples.length) {
+    if (activeCall !== call || call.suspended || !callViewVisible(call) || call.recording !== recording || !call.device || !samples.length) {
         return;
     }
     const limit = micConfig.maxSeconds * MIC_SAMPLE_RATE;
@@ -819,7 +832,7 @@ async function speakCallSentence(text, voice, signal, onStart, prefetchedPromise
 
 async function completeCallRecording(call, automatic = false) {
     const recording = call.recording;
-    if (activeCall !== call || call.work || !recording?.frames) {
+    if (activeCall !== call || call.suspended || !callViewVisible(call) || call.work || !recording?.frames) {
         return;
     }
     const detectedAt = performance.now();
@@ -831,7 +844,7 @@ async function completeCallRecording(call, automatic = false) {
     call.recording = null;
     const work = { abort: new AbortController() };
     call.work = work;
-    const current = () => activeCall === call && call.work === work;
+    const current = () => activeCall === call && !call.suspended && callViewVisible(call) && call.work === work;
     showCall(call, "Transcribing");
     try {
         const result = await transcribeRecording(recording, work.abort.signal);
@@ -866,6 +879,7 @@ async function completeCallRecording(call, automatic = false) {
         let first = "";
         let earlyPlayback;
         const reply = await sendVoiceReply(transcript, voice, work.abort.signal, current, (event) => {
+            if (!current()) return;
             if (Number.isFinite(event.modelFirstMs) || Number.isFinite(event.modelCompleteMs)) {
                 timing.modelFirstMs = event.modelFirstMs ?? timing.modelFirstMs;
                 timing.modelCompleteMs = event.modelCompleteMs ?? timing.modelCompleteMs;
@@ -878,7 +892,7 @@ async function completeCallRecording(call, automatic = false) {
                 call.preview = ((call.preview || "") + event.fragment).slice(-5000);
                 renderLiveTranscript(call);
             }
-            if (!earlyPlayback && event.fragment && prefix.length < 2_048) {
+            if (current() && !earlyPlayback && event.fragment && prefix.length < 2_048) {
                 prefix += event.fragment;
                 const sentence = firstCompleteSentence(prefix);
                 const localVoice = sentence && (callVoice(sentence));
@@ -998,7 +1012,7 @@ async function saveEndedCall(call, duration) {
             }
         }
     } catch {
-        if (generation === assistantGeneration) {
+        if (generation === assistantGeneration && !chatSurface.hidden && call.threadId === activeThreadId) {
             showTurnStatus("The call ended, but its duration could not be saved.", true);
         }
     }
@@ -1082,6 +1096,10 @@ callOpen.addEventListener("click", async () => {
         showTurnStatus("Call setup cancelled.");
         return;
     }
+    if (activeCall && !callViewVisible(activeCall)) {
+        if (!chatSurface.hidden) showTurnStatus("Finish the other voice session before starting another.");
+        return;
+    }
     window.closeSkydive?.();
     if (!activeCall) {
         if (assistantPaused) {
@@ -1093,7 +1111,7 @@ callOpen.addEventListener("click", async () => {
             return;
         }
         const startEpoch = threadEpoch, startThread = activeThreadId;
-        const sameStart = () => startEpoch === threadEpoch && startThread === activeThreadId;
+        const sameStart = () => startEpoch === threadEpoch && startThread === activeThreadId && !chatSurface.hidden;
         if (!micConfig?.ready) {
             const attempt = pendingCallSetup = {};
             callOpen.setAttribute("aria-busy", "true");
@@ -1182,6 +1200,7 @@ compactProfile.addEventListener("click", event => {
     }
 });
 function toggleProfile() {
+    if (!todViewVisible()) return;
     if (mobileCall.matches || transcriptOpen) {
         compactProfile.querySelector(".assistant-dialog-actions").before(profileDetails);
         profileDetails.hidden = false;
@@ -1227,7 +1246,6 @@ document.querySelector("#profile-identity").addEventListener("click", () => {
     toggleProfile();
     if (!compactProfile.open && dockedProfile.hidden && profileOpen) document.querySelector("#call-title").focus();
 });
-document.querySelector("#profile-call").addEventListener("click", () => callOpen.click());
 document.querySelector("#call-minimize").addEventListener("click", minimizeCall);
 document.querySelector("#voice-open-chat").addEventListener("click", () => {
     if (activeCall?.mode !== "voice" || !mobileCall.matches) return;
@@ -1323,29 +1341,70 @@ callRetry.addEventListener("click", () => {
         nextCallStep(activeCall);
     }
 });
-window.addEventListener("threadchange", () => {
-    if (activeCall && activeCall.threadId !== activeThreadId) {
-        if (activeCall.mode !== "dot" || !activeCall.connected) {
+function closeCallViewPanels() {
+    profileOpen = false;
+    if (browserOpen) window.clearBrowserView?.();
+    browserOpen = false;
+    transcriptOpen = false;
+    transcriptSession = null;
+    transcriptMessagesEl.replaceChildren();
+    downloadTranscript.hidden = true;
+    if (compactProfile.open) compactProfile.close();
+    document.body.classList.remove("rail-expanded");
+    callOptionsToggle.setAttribute("aria-expanded","false");
+    document.querySelector("#assistant-menu").open = false;
+}
+function suspendTODCall(call) {
+    if (call.suspended) return;
+    call.suspended = true;
+    window.stopCallVideo?.();
+    clearTimeout(call.retryTimer);
+    stopVoiceMonitor(call);
+    stopCallMic(call);
+    call.recording = null;
+    if (call.work?.abort) interruptVoice(call);
+    call.player?.pause();
+    call.phase = "Suspended";
+    call.notice = ""; // Do not carry an old status into the restored call.
+    handleCallText = null;
+    syncThinking();
+    syncDictationUI();
+}
+function syncCallContext() {
+    // A same-thread excursion through a non-chat view invalidates an
+    // unconfirmed microphone setup, just like changing conversations.
+    if (chatSurface.hidden && pendingCallSetup) clearCallSetup(pendingCallSetup);
+    const call = activeCall;
+    if (!todViewVisible() && (profileOpen || browserOpen || compactProfile.open)) closeCallViewPanels();
+    if (chatSurface.hidden && transcriptOpen) closeCallViewPanels();
+    if (call && !callViewVisible(call)) {
+        closeCallViewPanels();
+        if (call.mode !== "dot" || !call.connected) {
             endCall(false);
         } else {
-            // DOD may keep listening while the user intentionally navigates.
-            // End any screen/camera sharing and collapse its card so the new
-            // chat is private and distinct. Only DOD's own thread uses the
-            // call text queue; the other thread has its normal composer.
-            window.stopCallVideo?.();
-            activeCall.minimized = true;
-            handleCallText = null;
-            if (activeCall.queuedText) {
-                displacedCallDrafts.set(callDraftKey(activeCall.threadId), activeCall.queuedText);
-                activeCall.queuedText = null;
-            }
-            syncDictationUI();
+            // Retain only TOD's session. Outside its actual view there is no
+            // call HUD, transcript, recording, playback or TOD text queue.
+            suspendTODCall(call);
         }
-    } else if (activeCall) {
-        const call = activeCall;
+    } else if (call) {
+        if (call.suspended) {
+            call.suspended = false;
+            if (capture) cancelMic("", false);
+        }
         handleCallText = turn => submitCallText(call, turn);
         syncDictationUI();
+        nextCallStep(call);
     }
+    syncCallSurface();
+}
+window.addEventListener("threadchange", () => {
+    const call = activeCall;
+    if (call && call.threadId !== activeThreadId && call.mode === "dot" && call.queuedText) {
+        displacedCallDrafts.set(callDraftKey(call.threadId), call.queuedText);
+        call.queuedText = null;
+    }
+    if (transcriptOpen) closeCallViewPanels();
+    syncCallContext();
     const key = callDraftKey(activeThreadId), displaced = displacedCallDrafts.get(key);
     if (displaced) {
         displacedCallDrafts.delete(key);
@@ -1354,9 +1413,10 @@ window.addEventListener("threadchange", () => {
     if (activeCall?.queuedText && !pendingTextTurns.has(activeCall.queuedText.id)) {
         activeCall.queuedText = null;
     }
-    if (transcriptOpen && transcriptSession !== activeCall?.id) transcriptClose.click();
-    syncCallSurface();
 });
+// Full-page views can change without threadchange. Observe the actual chat
+// container instead of guessing every current/future workspace destination.
+new MutationObserver(syncCallContext).observe(chatSurface,{attributes:true,attributeFilter:["hidden"]});
 callPanel.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && mobileCall.matches && activeCall) {
         event.preventDefault();

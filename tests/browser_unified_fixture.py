@@ -162,7 +162,7 @@ def run():
                     assert set(intent)=={"provider","expiresAt"} and intent["provider"]==slug
                     assert len(ctx.pages)==1
                     page.get_by_label("Email address").fill(profile["email"])
-                    page.get_by_label("Chat TPG password", exact=True).fill("test-only-fixture-password")
+                    page.get_by_label("ChatTPG password", exact=True).fill("test-only-fixture-password")
                     with page.expect_response(lambda r:r.url==origin+"/auth/firebase/session",timeout=8000) as info:
                         page.get_by_role("button",name="Continue",exact=True).click()
                     assert info.value.status==200, "Legitimate account exchange must pass strict origin check"

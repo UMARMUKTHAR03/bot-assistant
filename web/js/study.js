@@ -1,4 +1,4 @@
-/* Oxygen's local, user-controlled flashcards. No generated code or automatic provider calls. */
+/* ChatTPG's local, user-controlled flashcards. No generated code or automatic provider calls. */
 (() => {
 "use strict";
 const suffix = ".oxygen-flashcards.json";
@@ -17,7 +17,7 @@ function button(label,parent,action) {
 function decode(raw) {
     const val=JSON.parse(raw);
     if(val?.format!=="oxygen-flashcards-v1"||typeof val.title!=="string"||!Array.isArray(val.cards)||!val.cards.length||val.cards.length>80)
-        throw Error("This is not a supported Oxygen flashcard deck.");
+        throw Error("This is not a supported ChatTPG flashcard deck.");
     const cards=val.cards.map(card=>{
         if(typeof card?.question!=="string"||typeof card?.answer!=="string"||!card.question.trim()||!card.answer.trim()||card.question.length>300||card.answer.length>850)
             throw Error("This deck has an invalid card.");
@@ -27,7 +27,7 @@ function decode(raw) {
 }
 window.openStudyCards = async () => {
     const dlg=node("dialog",null,document.body);dlg.className="settings-dialog study-cards-dialog";
-    dlg.setAttribute("aria-label","Oxygen flashcards");
+    dlg.setAttribute("aria-label","ChatTPG flashcards");
     const header=node("div",null,dlg);header.className="dialog-header-row";
     node("h2","Flashcards",header);
     const close=button("Close",header,()=>dlg.close());

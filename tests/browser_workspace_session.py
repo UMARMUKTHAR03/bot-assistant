@@ -70,7 +70,7 @@ def run():
                 assert denied.value.status==401
                 recovery = page.locator('#workspace-session-recovery')
                 expect(recovery).to_be_visible()
-                expect(recovery.get_by_role('heading')).to_have_text('Sign in to Oxygen again')
+                expect(recovery.get_by_role('heading')).to_have_text('Sign in to ChatTPG again')
                 expect(page.locator('#message')).to_be_hidden()
                 expect(page.locator('#sidebar')).to_be_hidden()
                 if width == 1363 and os.environ.get('OXYGEN_SESSION_SCREENSHOT'):

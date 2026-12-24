@@ -62,7 +62,7 @@ footer button {color:var(--ink);padding:0 .25rem;text-decoration:underline;text-
 #qr-consent-label {display:flex;align-items:center;gap:.65rem;min-height:44px;line-height:1.4}
 #qr-consent {width:1.1rem;height:1.1rem;flex:none;padding:0;margin:0;accent-color:var(--ink)}
 
-/* Oxygen unified auth. Do not change the separate legacy account shell. */
+/* ChatTPG unified auth. Do not change the separate legacy account shell. */
 body.oxygen-auth {
   --surface:light-dark(#fff,#171717); --line:light-dark(#bdbfc3,#636368);
   --muted:light-dark(#53565c,#b9bac1); --action:light-dark(#121213,#f7f7f8);
@@ -134,7 +134,7 @@ body.oxygen-auth {
 .oxygen-auth #auth-email-mode {color:var(--ink)}
 .oxygen-auth .auth-password-toggle {width:44px;height:44px;min-height:44px}
 
-/* Compact independent Oxygen sign-in. Preserve an unobscured, readable
+/* Compact independent ChatTPG sign-in. Preserve an unobscured, readable
    project/credential warning and the full keyboard-accessible hit areas. */
 body.oxygen-auth {
     padding-inline:max(1rem,env(safe-area-inset-left)) max(1rem,env(safe-area-inset-right));
@@ -222,7 +222,7 @@ body.oxygen-auth {
     .oxygen-auth .qr-challenge {gap:.5rem}
 }
 
-/* Independent account surfaces carry a quiet Oxygen accent. Clear project
+/* Independent account surfaces carry a quiet ChatTPG accent. Clear project
    identity stays above all credential fields; no external service shell. */
 :root:has(body.oxygen-auth) {color-scheme:light}
 :root[data-auth-theme="dark"]:has(body.oxygen-auth),
@@ -244,3 +244,13 @@ body.oxygen-auth {--action:light-dark(#214b4d,#b9e6df);--action-ink:light-dark(#
 .oxygen-auth #auth-email-mode {font-size:.85rem;font-weight:550}
 .oxygen-auth #auth-password-help {font-size:.875rem;line-height:1.38}
 .oxygen-auth .auth-footer {min-height:44px;align-items:center}
+
+/* Keep the scope notice and password warning visible with fewer vertical gaps. */
+.oxygen-auth h1 {margin-block-end:.65rem}
+.oxygen-auth .auth-project {margin-block-end:.7rem}
+.oxygen-auth .auth-project a {white-space:normal}
+.oxygen-auth #auth-email-mode {letter-spacing:normal}
+.oxygen-auth #auth-password-help {margin-block-end:.08rem}
+.oxygen-auth .auth-field {gap:.28rem}
+.oxygen-auth #auth-form {gap:.5rem}
+.oxygen-auth .auth-provider-availability {line-height:1.35}

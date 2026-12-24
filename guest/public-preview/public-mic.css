@@ -52,3 +52,14 @@
 #guest-voice .dialog-actions {justify-content:flex-end}
 #guest-voice [hidden] {display:none!important}
 @media(max-width:400px){#guest-voice {padding:18px} #guest-voice .dialog-actions {gap:6px}}
+
+/* The waveform remains the opt-in button. A concise visible label explains
+   the control on touch devices where a title/hover cannot be discovered. */
+#public-mic-wave {gap:8px}
+#public-mic-wave > span {flex:1 1 0;min-width:0}
+#public-mic-live-label {flex:none;font-size:11px;font-weight:500;white-space:nowrap}
+#public-mic-wave[aria-pressed="true"] #public-mic-live-label {font-weight:600}
+@media(max-width:360px) {
+  #public-mic-wave {gap:5px;padding-inline:4px}
+  #public-mic-live-label {font-size:10px}
+}

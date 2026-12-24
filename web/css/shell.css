@@ -337,7 +337,9 @@ body:not(.chat-thread-mode) #composer-model-pill {display:none}
 .sidebar-top .app-modes button {display:grid;text-align:start;gap:.24rem}
 .app-modes button small {font-size:.78rem;color:var(--muted);font-weight:400}
 .sidebar-top .app-modes button:last-child {margin-top:.3rem;border-top:1px solid var(--border)}
-@media(prefers-reduced-motion:reduce) {.app-shell {transition:none}}
+/* The mobile drawer translates independently of the desktop grid. Respect
+   reduced-motion for both, with the footer anchored at the final position. */
+@media(prefers-reduced-motion:reduce) {.app-shell,.sidebar {transition:none}}
 
 /* Signed-in new chat: keep the writing surface spacious without altering Dot or Work. */
 @media (min-width:42.01rem) {
@@ -450,10 +452,10 @@ body.chat-thread-mode #message:focus-visible {outline:2px solid var(--muted);out
 .message-actions .message-action {min-width:32px;min-height:32px}
 @media(max-width:42rem){.message-actions .message-action {min-width:44px;min-height:44px}}
 
-/* Workspace refinement: independent Oxygen styling, measured desktop targets.
+/* Workspace refinement: independent ChatTPG styling, measured desktop targets.
    Keep larger touch hit areas and the existing user-selected mobile layout. */
 @media(min-width:65rem) {
-  .app-shell {grid-template-columns:252px minmax(0,1fr)}
+  .app-shell {grid-template-columns:260px minmax(0,1fr)}
   body.sidebar-collapsed .app-shell {grid-template-columns:54px minmax(0,1fr)}
   body.phone-home.is-empty-home .composer-stack:not(.expanded) #message {
     min-height:26px;line-height:24px;padding-block:1px
@@ -566,8 +568,8 @@ body.chat-thread-mode .composer-stack:has(#message:focus-visible) {
 @media(hover:hover) and (pointer:fine) {
  .recents-header:not(:hover,:has(:focus-visible)) :is(.recents-label-btn small,.recents-actions .icon-btn) {opacity:0}
  .recents-header:has(.icon-btn[aria-expanded=true]) .icon-btn[aria-expanded=true] {opacity:1}
- .thread-row:not(:hover,:has(:focus-visible)) .thread-more-btn {opacity:0;pointer-events:none}
- .thread-more-btn:focus-visible {opacity:1;pointer-events:auto}
+ .thread-row:not(:hover,:focus-within,:has(.thread-more-btn[aria-expanded=true])) .thread-more-btn {opacity:0;pointer-events:none}
+ .thread-row .thread-more-btn[aria-expanded=true],.thread-more-btn:focus-visible {opacity:1;pointer-events:auto}
 }
 @media(hover:none),(pointer:coarse) {
  .recents-header :is(.icon-btn,small) {opacity:1}
@@ -595,14 +597,14 @@ body.sidebar-collapsed .sidebar-space-wrap #sidebar-space-btn {padding:0}
 .thread-row:is(:hover,:focus-within) .thread-pin-btn,.thread-pin-btn[aria-pressed=true] {opacity:1}
 .thread-pin-btn[aria-pressed=true] {color:var(--ink)}
 .thread-pin-btn:is(:hover,:focus-visible) {background:var(--hover-bg);color:var(--ink)}
-@media(hover:hover) and (pointer:fine) {.thread-row:not(:hover,:has(:focus-visible)) .thread-pin-btn[aria-pressed=false] {opacity:0;pointer-events:none}}
+@media(hover:hover) and (pointer:fine) {.thread-row:not(:hover,:focus-within) .thread-pin-btn[aria-pressed=false] {opacity:0;pointer-events:none}}
 @media(hover:none),(pointer:coarse) {.thread-pin-btn {opacity:1;width:44px;height:44px}}
 
 @media(max-width:42rem),(pointer:coarse){#organize-menu{overflow:auto}}
 
 /* Fine-pointer reference alignment: compact right-side popup; short touch
    viewport uses the available side of its own opener, not an overlay on top. */
-#sidebar-more-menu {width:min(13.5rem,calc(100vw - 16px));overflow-y:auto;overscroll-behavior:contain}
+#sidebar-more-menu {box-sizing:border-box;width:min(11.75rem,calc(100vw - 16px));min-width:0;overflow-y:auto;overscroll-behavior:contain}
 #sidebar-more-menu .unavailable-menu-option {color:var(--muted);cursor:not-allowed}
 #sidebar-more-menu .unavailable-menu-option small {font-size:.67rem;margin-inline-start:auto;color:var(--muted)}
 #project-sort-menu {width:min(11.5rem,calc(100vw - 16px));overflow:visible}
@@ -610,5 +612,37 @@ body.sidebar-collapsed .sidebar-space-wrap #sidebar-space-btn {padding:0}
 #project-sort-menu .organize-group-trigger .ui-icon {width:.9rem;height:.9rem}
 #project-sort-menu .project-sort-submenu {position:fixed;inset:auto;width:min(11.5rem,calc(100vw - 16px));box-shadow:0 8px 26px #0002;z-index:58}
 #project-sort-menu .project-sort-submenu.organize-submenu-inline {position:static;inset:auto;width:100%;min-width:0;box-shadow:none;margin-block:.1rem}
-.thread-list.has-scroll-fade {-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 12px),transparent);mask-image:linear-gradient(to bottom,#000 calc(100% - 12px),transparent)}
+.thread-list.has-scroll-fade {-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 18px),transparent);mask-image:linear-gradient(to bottom,#000 calc(100% - 18px),transparent)}
 @media(max-width:42rem),(pointer:coarse){#project-sort-menu {overflow:auto;overscroll-behavior:contain}}
+
+/* Reference-sized navigation, neutral without changing the app's existing
+   blue assistant identity or selected dark/black theme. */
+:root:is([data-theme="light"],[data-theme="system"]) .sidebar {
+  --sidebar-bg:#fafafa;--line:#ededed;--subtle:#efefef;--hover-bg:#eee;
+}
+.sidebar .recents-header {padding-inline:.35rem}
+.sidebar .recents-label-btn {color:var(--muted);font-weight:550}
+.sidebar .recents-label-btn:is(:hover,:focus-visible) {color:var(--ink)}
+#sidebar-more-menu button {gap:.48rem;padding-inline:.42rem}
+#sidebar-more-menu .unavailable-menu-option small {font-size:.66rem;white-space:nowrap}
+#sidebar-more-btn[aria-expanded=true],.sidebar .recents-actions button[aria-expanded=true] {background:var(--hover-bg)}
+#organize-menu [data-sort].is-selected::after,#organize-menu [data-filter].is-selected::after {content:"✓";margin-inline-start:auto}
+#organize-menu .organize-submenu,#project-sort-menu .project-sort-submenu {max-height:calc(100dvh - 16px);overflow:auto}
+.sidebar-account-row {gap:.18rem;cursor:default}
+.sidebar-account-row>.icon-btn {flex:none;width:31px;height:34px}
+#account-menu-trigger .user-meta small {font-size:.72rem;color:var(--muted)}
+@media(min-width:42.01rem) {body.sidebar-collapsed #sidebar-usage-btn {display:none}}
+@media(max-width:42rem),(pointer:coarse){
+ .sidebar-account-row>.icon-btn {width:44px;height:44px}
+ .sidebar .recents-actions .icon-btn {width:44px;height:44px}
+ .sidebar .recents-label-btn {min-height:44px}
+ #sidebar-more-menu {width:min(13.5rem,calc(100vw - 16px))}
+}
+/* On short phones, reserve actual room for at least a chat row instead of
+   letting nav and expanded projects consume the entire scrolling history. */
+@media(max-width:42rem) and (max-height:650px) {
+  .sidebar {gap:.15rem;padding-block-start:max(.15rem,env(safe-area-inset-top))}
+  .sidebar .recents-header {margin-top:.1rem;padding-block:0}
+  .sidebar .project-list {max-height:8dvh}
+  .sidebar-footer {padding-block-start:.2rem}
+}

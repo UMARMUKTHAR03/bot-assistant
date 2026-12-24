@@ -46,6 +46,17 @@ def exercise(page,w,h,touch):
     bounds=menu.bounding_box()
     assert bounds["y"]>=-1 and bounds["y"]+bounds["height"]<=h+1,bounds
     assert menu.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+    composer=page.locator(".composer-stack").bounding_box()
+    assert abs(bounds["x"]-composer["x"])<=3,(bounds,composer)
+    assert abs(bounds["width"]-composer["width"])<=3,(bounds,composer)
+    if not touch:
+        assert bounds["y"]>=composer["y"]+composer["height"],(bounds,composer)
+    expect(page.locator(".sidebar-brand")).to_have_text("ChatTPG")
+    expect(page.locator(".sidebar-brand-independence")).to_have_count(0)
+    expect(editor).to_have_attribute("placeholder","Ask anything" if touch else "Ask ChatTPG")
+    assert "ChatTPG" in page.title() and "Chat TPG" not in page.title()
+    for name in ("Add photos & files","Add Space files","Create image","Capture a tab or window","Web search","Work in a project","Deep research","Sketch"):
+        expect(menu.get_by_role("button",name=name,exact=False)).to_have_count(1)
     if touch:assert entry.dim(page,"#attach-files")[1]>=44
     assert page.locator("#attach-files .tool-label small").evaluate("e=>e.scrollWidth<=e.clientWidth+1")
     save("tools")

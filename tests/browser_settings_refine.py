@@ -71,7 +71,7 @@ def exercise(p,w,h,touch):
     expect(content.get_by_role("heading",name="Model and reasoning")).to_be_visible()
     save("general")
     category("profile","Profile","Your profile")
-    category("notifications","Notifications","In Oxygen")
+    category("notifications","Notifications","In ChatTPG")
     expect(content.get_by_text("Unavailable",exact=True)).to_have_count(2)
     assert content.locator("input[role=switch]").count()==0
     content.locator(".settings-row").filter(has_text="Email notifications").scroll_into_view_if_needed()

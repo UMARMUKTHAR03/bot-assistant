@@ -51,7 +51,7 @@ def exercise(p,w,h,touch):
                 try:
                     reader=ctx.new_page();requests=[]
                     reader.on("request",lambda r:requests.append(r.url))
-                    reader.goto(out.as_uri());expect(reader.get_by_role("heading",name="Oxygen chat text")).to_be_visible()
+                    reader.goto(out.as_uri());expect(reader.get_by_role("heading",name="ChatTPG chat text")).to_be_visible()
                     expect(reader.locator("article")).to_have_count(2)
                     expect(reader.locator("article p").first).to_have_text("தமிழ் line one\n<b>ordinary literal text</b>")
                     expect(reader.locator("article b,script,iframe,img")).to_have_count(0)

@@ -10,7 +10,7 @@ function validOrigin(expected, location) {
   catch { return false; }
 }
 // Only stable categories reach the page; never show raw Firebase messages or server bodies.
-const sessionFailure = code => Object.assign(new Error("Could not confirm the Oxygen session."), {code});
+const sessionFailure = code => Object.assign(new Error("Could not confirm the ChatTPG session."), {code});
 export function showLoginFailure(status, error, method) {
   const code=error?.code;
   let message=method==="google" ? "Google sign-in was not completed. Try again or use your original sign-in method."
@@ -20,16 +20,16 @@ export function showLoginFailure(status, error, method) {
   else if (code==="auth/too-many-requests" || code==="oxygen/limited")
     message="Too many sign-in attempts. Wait before trying again.";
   else if (code==="oxygen/unavailable")
-    message="Oxygen could not open your workspace right now. Try again later.";
+    message="ChatTPG could not open your workspace right now. Try again later.";
   else if (code==="oxygen/session")
-    message="Oxygen could not confirm your workspace session. Use your original sign-in method or contact support.";
+    message="ChatTPG could not confirm your workspace session. Use your original sign-in method or contact support.";
   else if (code==="oxygen/redirect")
     message="Same-tab Google sign-in did not finish. You can use the Google popup instead.";
   else if (method==="google") {
     if (code==="auth/popup-closed-by-user" || code==="auth/cancelled-popup-request")
-      message="The Google window closed before sign-in completed. You’re still on the Oxygen login page.";
+      message="The Google window closed before sign-in completed. You’re still on the ChatTPG login page.";
     if (code==="auth/popup-blocked" || code==="auth/operation-not-supported-in-this-environment" || code==="auth/web-storage-unsupported")
-      message="This browser could not open Google sign-in. Open Oxygen directly in Safari or Chrome and try there.";
+      message="This browser could not open Google sign-in. Open ChatTPG directly in Safari or Chrome and try there.";
   }
   status.textContent=message;
   // A phone keyboard or the provider buttons can leave the status above the visible area.

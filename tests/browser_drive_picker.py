@@ -32,7 +32,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         data=json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         assert self.headers["X-Oxygen-Workspace-Context"]=="fixture-context"
-        if self.path=="/provider-auth/drive/token": result={"accessToken":"fixture-only-token","pickerKey":"fixture-public","appId":"42","maxBytes":20*1024*1024}
+        if self.path=="/provider-auth/drive/token": result={"accessToken":"fixture-only-token","pickerKey":"fixture-public","appId":"42","maxBytes":self.server.max_bytes}
         elif self.path=="/provider-auth/drive/disconnect": result={"disconnected":True}
         elif self.path=="/api/workspace":
             import base64
@@ -51,7 +51,9 @@ def main():
         with sync_playwright() as p:
             browser=p.chromium.launch(executable_path=os.getenv("OXYGEN_TEST_CHROMIUM"),args=["--no-sandbox"])
             for width,height in [(1363,800),(500,844),(390,844),(320,740)]:
+                s.max_bytes=(1 if width==320 else 20)*1024*1024
                 context=browser.new_context(viewport={"width":width,"height":height},service_workers="block")
+                downloads=[]
                 def route(r):
                     url=r.request.url
                     if url.startswith(origin+"/"):return r.continue_()
@@ -61,21 +63,31 @@ def main():
                         if r.request.method=="OPTIONS":return r.fulfill(status=204,headers=cors)
                         assert r.request.headers.get("authorization")=="Bearer fixture-only-token"
                         if "fields=" in url:return r.fulfill(status=200,headers=cors,content_type="application/json",body=json.dumps({"id":"fixture-file","name":"sample.ipynb","mimeType":"application/x-ipynb+json","size":str(len(DATA))}))
-                        return r.fulfill(status=200,headers=cors,content_type="application/octet-stream",body=DATA)
+                        downloads.append(url);return r.fulfill(status=200,headers=cors,content_type="application/octet-stream",body=DATA)
                     return r.abort()
                 context.route("**/*",route)
-                page=context.new_page();page.on("dialog",lambda d:d.accept())
+                page=context.new_page();consent={"accepted":False};page.on("dialog",lambda d:d.accept() if consent["accepted"] else d.dismiss())
                 page.goto(origin+"/provider-auth/drive/picker")
                 expect(page.get_by_role("heading",name="Google Drive")).to_be_visible()
                 expect(page.get_by_role("button",name="Choose a file")).to_be_enabled(timeout=20000)
                 expect(page.get_by_role("button",name="Import to private Space")).to_be_disabled()
+                expect(page.locator("#upload-limit")).to_contain_text(("1 MiB (current storage limit)" if width==320 else "20 MiB"))
                 assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
                 capture=os.getenv("OXYGEN_DRIVE_CAPTURE")
                 if capture:page.screenshot(path=str(Path(capture)/f"drive-picker-{width}.png"),full_page=True)
                 page.get_by_role("button",name="Choose a file").click()
                 expect(page.locator("#selection")).to_have_text("sample.ipynb")
+                page.get_by_role("button",name="Clear selection").click()
+                expect(page.get_by_role("button",name="Import to private Space")).to_be_disabled();assert not downloads
+                page.get_by_role("button",name="Choose a file").click()
+                if capture:page.screenshot(path=str(Path(capture)/f"drive-picker-selected-{width}.png"),full_page=True)
+                page.get_by_role("button",name="Import to private Space").click()
+                expect(page.get_by_role("status")).to_contain_text("was not downloaded")
+                expect(page.get_by_role("button",name="Import to private Space")).to_be_enabled();assert not downloads
+                consent["accepted"]=True
                 page.get_by_role("button",name="Import to private Space").click()
                 expect(page.get_by_role("status")).to_contain_text("Imported into private Space.",timeout=20000)
+                assert len(downloads)==1
                 page.get_by_role("button",name="Disconnect Google Drive").click()
                 expect(page.get_by_role("button",name="Choose a file")).to_be_disabled()
                 expect(page.get_by_role("status")).to_contain_text("Disconnected")

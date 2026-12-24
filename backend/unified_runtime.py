@@ -199,8 +199,9 @@ def configured_entry(root, accounts, env=None):
         raise RuntimeError("Guest research build and runtime configuration must match.")
     guest_api = GuestAPI(origin, provider=GroqAdapter(key), images=images, search=search,
         research=research, synthesis=synthesis,
-        mic=(MIN_BODY, MAX_BODY, MAX_DRAFT_BODY, lambda body, interim: transcribe(body,key,draft=interim)),
-        draft_enabled=True, files_enabled=files_enabled, trusted_https_proxy=env.get("RENDER")=="true")
+        mic=(MIN_BODY, MAX_BODY, MAX_DRAFT_BODY, lambda body, interim, language="auto": transcribe(body,key,draft=interim,language=language)),
+        draft_enabled=True, files_enabled=files_enabled, trusted_https_proxy=env.get("RENDER")=="true",
+        workspace_dictation=env.get("OXYGEN_GROQ_FREE_PLAN_REVIEWED")=="1")
 
     login = root / "guest/unified-auth-ui"
     page = {

@@ -21,7 +21,13 @@ function closeBrowserPane() {
     let state = {}, timer, pending = false, sequence = Promise.resolve(), queued = 0;
     let lastError = "", observed = false, pollError = false, addressDirty = false, loading = false, ending = false, revision = 0, sessionEpoch = 0;
     let frameUrl = "", framePending = false, frameError = false, frameVersion = 0, paneEpoch = 0;
-    let searchView = null, searching = false;
+    let searchView = null, searching = false, submitPending = false;
+    let searchRetryUntil = 0, searchRetryTimer;
+    const waitingForSearch = () => Date.now() < searchRetryUntil;
+    const retryHint = () => {
+        const seconds = Math.max(1, Math.ceil((searchRetryUntil-Date.now())/1000));
+        return "Try searching again in about " + (seconds>60 ? Math.ceil(seconds/60)+" minutes" : seconds+" seconds") + ".";
+    };
     const searchButton = document.createElement("button");
     searchButton.type = "submit"; searchButton.id = "browser-search-submit"; searchButton.textContent = "Search";
     form.append(searchButton);
@@ -63,17 +69,19 @@ function closeBrowserPane() {
     const resultsPanel=document.createElement("section");
     resultsPanel.id="browser-search-results";resultsPanel.hidden=true;
     resultsPanel.setAttribute("aria-label","Web search results");
+    status.setAttribute("aria-atomic", "true");
     wrap.append(resultsPanel);
     form.after(searchHelp);
     function clearSearch() {searchView=null;resultsPanel.replaceChildren();}
     function showResults(view) {
         const heading=document.createElement("h3");
         heading.textContent="Search results for "+view.query;
+        heading.tabIndex=-1;
         const source=document.createElement("p");
         source.textContent=(typeof view.source==="string"?view.source:"Configured web search")+" · Public results are not independently verified.";
         const back=document.createElement("button");
         back.type="button";back.textContent="Return to browser page";
-        back.onclick=()=>{clearSearch();addressDirty=false;address.value=state.active?state.url:"";render();void refreshFrame();};
+        back.onclick=()=>{clearSearch();addressDirty=false;address.value=state.active?state.url:"";render();address.focus();void refreshFrame();};
         resultsPanel.replaceChildren(heading,source,back);
         if(!view.results.length) {
             const empty=document.createElement("p");
@@ -93,7 +101,8 @@ function closeBrowserPane() {
             } else row.append(title,url,detail);
             if(result.browserAllowed) {
                 const open=document.createElement("button");
-                open.type="button";open.textContent="Open in Dot browser";
+                open.type="button";open.textContent="Open in TOD browser";
+                open.setAttribute("aria-describedby", url.id="browser-result-url-"+resultsPanel.childElementCount);
                 open.onclick=()=>{address.value=result.url;addressDirty=false;command("navigate",{url:result.url,manual:manual()});};
                 row.append(open);
             } else {
@@ -171,8 +180,11 @@ function closeBrowserPane() {
         resultsPanel.hidden = !resultsVisible;
         wrap.classList.toggle("browser-show-results",resultsVisible);
         searchHelp.hidden = connecting || ending || pollError;
-        searchButton.disabled = searching || loading || ending;
-        form.querySelector('button[type="submit"]:not(#browser-search-submit)').disabled=searching || loading || ending;
+        const submitBusy = searching || loading || ending || submitPending;
+        form.setAttribute("aria-busy",String(submitBusy));
+        searchButton.disabled = submitBusy || waitingForSearch();
+        searchButton.title = waitingForSearch() ? retryHint() : "Search public sources";
+        form.querySelector('button[type="submit"]:not(#browser-search-submit)').disabled=submitBusy;
         form.hidden = connecting || ending || pollError;
         frameNote.hidden = resultsVisible || searching || !active || connecting || ending || (!frameError && Boolean(frameUrl));
         frameNote.textContent = frameError ? "Browser image unavailable. Retrying while this pane is open." : "Loading browser image…";
@@ -191,11 +203,13 @@ function closeBrowserPane() {
             el("external").hidden = false;
             if (!addressDirty && !resultsVisible && !searching) address.value = state.url;
         } else { el("external").removeAttribute("href"); el("external").hidden = true; }
-        status.hidden = !ending && !connecting && !lastError && !searching;
-        status.textContent = ending ? "Ending browser session…" : searching ? "Searching…" : lastError || "Connecting to browser…";
+        status.hidden = !ending && !connecting && !lastError && !searching && !waitingForSearch();
+        const statusText = ending ? "Ending browser session…" : searching ? "Searching…" :
+            (waitingForSearch() ? [lastError,retryHint()].filter(Boolean).join(" ") : lastError || "Connecting to browser…");
+        if (status.textContent !== statusText) status.textContent = statusText;
         retry.hidden = !pollError || pending || ending;
         button.disabled = queued > 0 || pollError || connecting;
-        help.textContent = loading || ending ? "" : pollError ? "The browser connection is unavailable. Retry to reconnect." : active && !frameUrl ? "Browser page opened; waiting for its image." :  "This separate Oxygen browser does not control your computer or personal tabs. " + (state.restricted
+        help.textContent = loading || ending ? "" : pollError ? "The browser connection is unavailable. Retry to reconnect." : active && !frameUrl ? "Browser page opened; waiting for its image." :  "This separate ChatTPG browser does not control your computer or personal tabs. " + (state.restricted
             ? "Hosted mode disables scripts and sign-in."
             : "Enter an address or search above.");
         pane.classList.toggle("browser-loading", connecting && !pollError);
@@ -224,7 +238,7 @@ function closeBrowserPane() {
             } catch (e) {
                 if (epoch !== revision || ending) return;
                 clearFrame();
-                lastError = "Could not connect to the Oxygen browser. " + e.message;
+                lastError = "Could not connect to the ChatTPG browser. " + e.message;
                 observed = true;
                 pollError = true;
             } finally {
@@ -235,7 +249,11 @@ function closeBrowserPane() {
         if (!pollError) schedule(manual() ? 420 : 1250);
     }
     function command(action, body = {}) {
-        if (ending || (action !== "close" && queued >= 64)) return;
+        const submitted = action === "search" || action === "navigate";
+        if (ending || (action !== "close" && queued >= 64) || (submitted && submitPending)) return;
+        if (action === "search" && waitingForSearch()) {render();return;}
+        // Fence repeated Enter/click events before the queued promise begins.
+        if (submitted) {submitPending=true;render();}
         if (["navigate","back","forward","reload","close"].includes(action)) clearSearch();
         if (action === "close") {
             ending = true; sessionEpoch++; type.value = ""; address.value = ""; addressDirty = false;
@@ -246,7 +264,7 @@ function closeBrowserPane() {
         revision++;
         queued++;
         sequence = sequence.then(async () => {
-            if (epoch !== sessionEpoch || (action==="search" && (opening!==paneEpoch || !browserOpen || workspaceSessionBlocked))) { queued--; schedule(30); return; }
+            if (epoch !== sessionEpoch || (action==="search" && (opening!==paneEpoch || !browserOpen || workspaceSessionBlocked))) { if(submitted) submitPending=false; queued--; render(); schedule(30); return; }
             if (["navigate","back","forward","reload","close"].includes(action)) clearSearch();
             lastError = "";
             searching = action === "search";
@@ -258,8 +276,15 @@ function closeBrowserPane() {
                 const response = await sendBrowser(action, body);
                 if (epoch !== sessionEpoch || (action==="search" && (opening!==paneEpoch || !browserOpen || workspaceSessionBlocked))) return;
                 if(action==="search") {
-                    searchView=response.search;
+                    const result=response?.search;
+                    if (!result || typeof result.query!=="string" || !Array.isArray(result.results))
+                        throw new Error("The configured search provider could not return valid results.");
+                    searchView=result;
                     showResults(searchView);
+                    // Reveal the new region before moving keyboard focus.
+                    render();
+                    if (pane.contains(document.activeElement) || document.activeElement===document.body)
+                        resultsPanel.querySelector("h3")?.focus();
                 }
                 state = response;
                 observed = true;
@@ -270,11 +295,22 @@ function closeBrowserPane() {
                     type.value = "";
                 }
             } catch (e) {
-                if(action!=="search" || (opening===paneEpoch && browserOpen && !workspaceSessionBlocked)) lastError = e.message;
+                if(action!=="search" || (opening===paneEpoch && browserOpen && !workspaceSessionBlocked)) {
+                    lastError = e.message;
+                    if (action==="search" && e.status===429 && Number.isInteger(e.retryAfter) && e.retryAfter>0 && e.retryAfter<=86400) {
+                        searchRetryUntil = Date.now()+e.retryAfter*1000;
+                        clearTimeout(searchRetryTimer);
+                        searchRetryTimer = setTimeout(()=>{
+                            searchRetryUntil=0;
+                            render();
+                        }, Math.max(1000,searchRetryUntil-Date.now()));
+                    }
+                }
             } finally {
                 if (action === "close") ending = false;
                 loading = false;
                 searching = false;
+                if (submitted) submitPending=false;
                 queued--;
                 render();
                 schedule(30);
@@ -301,7 +337,7 @@ function closeBrowserPane() {
     const menu = document.getElementById("assistant-menu");
     const openComputer = document.createElement("button");
     openComputer.type = "button"; openComputer.id = "assistant-computer";
-    openComputer.innerHTML = '<svg class="ui-icon" aria-hidden="true"><use href="#icon-site"/></svg><span>Dot browser</span>';
+    openComputer.innerHTML = '<svg class="ui-icon" aria-hidden="true"><use href="#icon-site"/></svg><span>TOD browser</span>';
     openComputer.onclick = () => { menu.open = false; show(); };
     menu.querySelector(".theme-options").prepend(openComputer);
     el("close").title = "Close pane without ending the browser session";
@@ -369,10 +405,15 @@ function closeBrowserPane() {
     form.onsubmit = event => {
         event.preventDefault();
         const url = address.value.trim();
-        if (!url || searching || loading || ending) return;
+        if (!url || submitPending || searching || loading || ending) return;
         const isAddress = /^[a-z][a-z0-9+.-]*:/i.test(url) || /^(?:[\w-]+\.)+[\w-]+(?::[0-9]{1,5})?(?:[/?#][^\s]*)?$/u.test(url);
         if (event.submitter===searchButton || !isAddress) {
             addressDirty=true;
+            if ([...url].length>160 || /[\u0000-\u001f\u007f-\u009f]/u.test(address.value)) {
+                lastError="Enter a search query of 1–160 characters without control characters.";
+                render();address.focus();return;
+            }
+            if (waitingForSearch()) {render();return;}
             command("search",{query:url,manual:manual()});
         } else {
             addressDirty=false;

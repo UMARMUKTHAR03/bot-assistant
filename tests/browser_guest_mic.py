@@ -66,6 +66,12 @@ def exercise(page):
             mic.click()
             page.locator("#guest-mic-permission-ok").click()
         expect(box).to_have_attribute("data-phase","recording")
+        expect(page.locator("#public-mic-live-label")).to_have_text("Live draft")
+        expect(wave).to_have_attribute("aria-pressed","false")
+        for ctl in (wave,stop,cancel):
+            rect=ctl.bounding_box()
+            assert rect and rect["height"] >= 44 and rect["x"] >= 0
+            assert rect["x"]+rect["width"] <= page.viewport_size["width"]+1
     def finish():
         stop.click()
         ev("sim.flush()")
@@ -98,6 +104,7 @@ def exercise(page):
     # A full buffer is queued to the UI and the encoder owns a partial buffer.
     ev("sim.audio(5200*3,-.75)")
     wave.click()
+    expect(page.locator("#public-mic-live-label")).to_have_text("Live draft on")
     ev("sim.ack()")  # capture the first opt-in marker, but do not deliver it.
     wave.click()     # opt-out must invalidate that marker.
     ev("sim.audio(45000*3+1,-.75)")  # includes a fractional 48k -> 16k interval.
@@ -141,6 +148,7 @@ def exercise(page):
     assert n()==9
     ev("sim.reply(-1,'part')")
     expect(wave).to_be_disabled()
+    expect(page.locator("#public-mic-live-label")).to_have_text("Limit reached")
     ev("sim.audio(650000*3,.25);sim.deliver();sim.flush()")
     expect(box).to_have_attribute("data-phase","capped")
     assert n()==9  # Recording limit alone cannot send the final clip.

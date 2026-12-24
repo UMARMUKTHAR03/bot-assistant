@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<meta name="description" content="Private Oxygen Chat and microphone pilot. No real account flows.">
+<meta name="description" content="Private ChatTPG Chat and microphone pilot. No real account flows.">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; media-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
-<title>Oxygen Preview</title>
+<title>ChatTPG Preview</title>
 <link rel="icon" href="./assets/oxygen-mark.svg">
 <link rel="stylesheet" href="./styles/oxygen.css">
 </head>
@@ -18,17 +18,17 @@
       <button type="button" class="icon-button rail-toggle" id="rail-open" aria-controls="sidebar" aria-expanded="false" aria-label="Open sidebar" title="Open sidebar">
         <img src="./assets/oxygen-mark.svg" alt="" width="24" height="24"><svg class="rail-expand-glyph" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M9 5v14"/></svg>
       </button>
-      <nav id="rail-shortcuts" aria-label="Oxygen shortcuts"></nav>
+      <nav id="rail-shortcuts" aria-label="ChatTPG shortcuts"></nav>
     </div>
   <aside class="sidebar" id="sidebar" aria-label="Sidebar" inert>
     <header class="sidebar-head">
-      <a class="brand" href="#home" aria-label="Oxygen home"><img src="./assets/oxygen-mark.svg" alt="" width="24" height="24"> Oxygen</a>
+      <a class="brand" href="#home" aria-label="ChatTPG home"><img src="./assets/oxygen-mark.svg" alt="" width="24" height="24"> ChatTPG</a>
       <a class="icon-button round" id="iphone-sidebar-search" href="#login?view=chat-search" aria-haspopup="dialog" aria-label="Search chats" title="Search chats">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 5 5"/></svg>
       </a>
       <button class="icon-button" type="button" data-icon="panel" id="close-sidebar" aria-label="Close sidebar" title="Close sidebar"></button>
     </header>
-    <nav aria-label="Oxygen">
+    <nav aria-label="ChatTPG">
       <button type="button" class="nav-item" id="new-chat"><i data-icon="sidebar-edit"></i><span data-oxygen-text="New chat">New chat</span></button>
       <a class="nav-item" href="#?panel=images" data-panel="images"><i data-icon="sidebar-image"></i><span data-oxygen-text="Images">Images</span></a>
       <a class="nav-item" href="#?panel=plugins&amp;category=ref%3Aall" data-panel="plugins"><i data-icon="sidebar-plugin"></i><span data-oxygen-text="Plugins">Plugins</span></a>
@@ -37,8 +37,8 @@
       <button type="button" class="nav-item" data-sidebar-research aria-haspopup="dialog" aria-controls="sidebar-research-popover" aria-expanded="false"><i data-icon="sidebar-research"></i><span data-oxygen-text="Deep research">Deep research</span></button>
       <a class="nav-item" href="#?panel=settings" data-panel="settings"><i data-icon="sidebar-settings"></i><span data-oxygen-text="Settings">Settings</span></a>
     </nav>
-    <section class="sidebar-account" id="demo-sidebar-account" aria-label="Oxygen account">
-      <h2><span data-oxygen-text="Make Oxygen yours">Make Oxygen yours</span></h2>
+    <section class="sidebar-account" id="demo-sidebar-account" aria-label="ChatTPG account">
+      <h2><span data-oxygen-text="Make ChatTPG yours">Make ChatTPG yours</span></h2>
       <p><span data-oxygen-text="Try a sample workspace without creating an account.">Try a sample workspace without creating an account.</span></p>
       <a class="pill" href="#login"><span data-oxygen-text="Log in">Log in</span></a>
       <a class="pill" id="mobile-home-signup" href="#signup"><span data-oxygen-text="Sign up for free">Sign up for free</span></a>
@@ -54,7 +54,7 @@
     <header class="topbar">
       <div class="top-start">
         <button class="icon-button" type="button" data-icon="panel" id="open-sidebar" aria-controls="sidebar" aria-expanded="false" aria-label="Open sidebar" title="Open sidebar"></button>
-        <a class="brand compact-brand" href="#home" aria-label="Oxygen home"><img src="./assets/oxygen-mark.svg" alt="" width="23" height="23"> Oxygen</a>
+        <a class="brand compact-brand" href="#home" aria-label="ChatTPG home"><img src="./assets/oxygen-mark.svg" alt="" width="23" height="23"> ChatTPG</a>
       </div>
       <span class="preview-badge"><span data-oxygen-text="Private test · Chat &amp; Mic">Private test · Chat &amp; Mic</span></span><div class="account-actions" id="demo-account-actions"><a class="pill primary" href="#login"><span data-oxygen-text="Log in">Log in</span></a><a class="pill" href="#signup"><span data-oxygen-text="Sign up for free">Sign up for free</span></a></div>
     </header>
@@ -66,7 +66,7 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14m-5-5 5 5 5-5"/></svg>
           </button>
           <h1 id="welcome"><span data-oxygen-text="Where should we begin?">Where should we begin?</span></h1>
-          <form class="composer" id="composer" aria-label="Ask Oxygen">
+          <form class="composer" id="composer" aria-label="Ask ChatTPG">
             <div class="attachment" id="attachment" hidden>
               <button class="photo-button" type="button" id="view-photo" aria-label="View selected photo" title="View selected photo">
                 <img id="photo-preview" width="38" height="38" alt="">
@@ -74,7 +74,7 @@
               <span id="photo-name"></span>
               <button type="button" class="icon-button" id="remove-photo" data-icon="close" aria-label="Remove photo"></button>
             </div>
-            <label class="sr-only" for="prompt"><span data-oxygen-text="Message Oxygen">Message Oxygen</span></label>
+            <label class="sr-only" for="prompt"><span data-oxygen-text="Message ChatTPG">Message ChatTPG</span></label>
             <textarea id="prompt" name="message" dir="auto" rows="1" maxlength="500" placeholder="Ask anything" autocomplete="off"></textarea>
             <div class="composer-actions">
               <div class="tools">
@@ -127,9 +127,9 @@
       </section>
       <section class="panel" id="panel" aria-labelledby="panel-title" hidden></section>
     </main>
-    <footer class="footer" aria-label="Oxygen information">
+    <footer class="footer" aria-label="ChatTPG information">
       <span id="landing-disclosure"><span>Private test. Use public test messages only.</span></span>
-      <span id="conversation-disclosure" data-oxygen-text="Oxygen can make mistakes. These replies are simulated.">Oxygen can make mistakes. These replies are simulated.</span>
+      <span id="conversation-disclosure" data-oxygen-text="ChatTPG can make mistakes. These replies are simulated.">ChatTPG can make mistakes. These replies are simulated.</span>
       <span class="legal-links"><a href="#?panel=terms" data-panel="terms"><span data-oxygen-text="Terms">Terms</span></a><a href="#?panel=privacy" data-panel="privacy"><span data-oxygen-text="Privacy">Privacy</span></a><a href="#?panel=data-use" data-panel="data-use"><span data-oxygen-text="Learn more about preview data">Learn more about preview data</span></a></span>
     </footer>
   </div>
@@ -137,7 +137,7 @@
 <dialog id="demo-auth" class="demo-auth demo-auth--pilot" aria-labelledby="demo-auth-title" aria-describedby="demo-auth-copy">
   <div class="demo-auth-close-rail"><button type="button" id="demo-auth-close" class="icon-button" data-icon="close" aria-label="Close login preview"></button></div>
   <section class="demo-auth-card">
-    <span class="preview-badge demo-auth-badge"><span data-oxygen-text="Oxygen preview · Demo only">Oxygen preview · Demo only</span></span>
+    <span class="preview-badge demo-auth-badge"><span data-oxygen-text="ChatTPG preview · Demo only">ChatTPG preview · Demo only</span></span>
     <h1 id="demo-auth-title" tabindex="-1"></h1>
     <p id="demo-auth-copy"><span data-oxygen-text="Try the sign-in flow without entering real account details.">Try the sign-in flow without entering real account details.</span></p>
     <div id="demo-auth-choice" class="demo-auth-choice">

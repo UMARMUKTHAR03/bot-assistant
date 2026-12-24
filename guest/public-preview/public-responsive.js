@@ -10,13 +10,13 @@
     if(infoOnly){
       voice.disabled=false;
       voice.dataset.voiceInfo="true";
-      voice.dataset.oxygenAria=voice.dataset.oxygenTitle="About Oxygen Voice";
-      voice.setAttribute("aria-label",uiText("About Oxygen Voice"));
-      voice.title=uiText("About Oxygen Voice");
+      voice.dataset.oxygenAria=voice.dataset.oxygenTitle="About ChatTPG Voice";
+      voice.setAttribute("aria-label",uiText("About ChatTPG Voice"));
+      voice.title=uiText("About ChatTPG Voice");
       voice.setAttribute("aria-haspopup","dialog");
       voice.onclick=()=>presentDialog({
         glyph:"voice",
-        title:"Voice in Oxygen",
+        title:"Voice in ChatTPG",
         text:"Voice could not start in this browser. Check microphone availability, or type a message. No microphone is accessed from this screen."
       });
     }
@@ -34,6 +34,38 @@
     if(label && document.body.dataset.guestSearch!=="tavily-basic"){
       label.dataset.oxygenText="Search preview (not connected)"; label.textContent=uiText("Search preview (not connected)");
     }
+    // Use the existing genuine guest actions. Do not advertise signed-in
+    // files, personal plugins, or a configured provider when unavailable.
+    const menu=document.getElementById("tools-menu");
+    const photo=document.getElementById("attach");
+    const files=document.getElementById("guest-file-pick");
+    const create=menu?.querySelector('[data-dialog="create"]');
+    const research=menu?.querySelector('[data-dialog="research"]');
+    const signInFiles=menu?.querySelector('[data-dialog="files"]');
+    if (photo && files) photo.after(files);
+    if (create && document.body.dataset.guestImages==="cloudflare-free" && search) search.before(create);
+    const addDescription=(row,description)=>{
+      if(!row)return;
+      const title=row.querySelector("span[data-oxygen-text]");
+      if(!title)return;
+      // Keep the visible action as the accessible name and expose the
+      // capability explanation independently, not duplicated in the name.
+      title.id=title.id||"guest-tool-title-"+(row.id||row.dataset.dialog);
+      const desc=document.createElement("span");
+      desc.className="guest-tool-description";
+      desc.id=title.id+"-description";
+      desc.dataset.oxygenText=description;
+      desc.textContent=uiText(description);
+      row.setAttribute("aria-labelledby",title.id);
+      row.setAttribute("aria-describedby",desc.id);
+      title.after(desc);
+    };
+    addDescription(photo,"Choose an image on this device");
+    addDescription(files,document.body.dataset.guestFiles==="bounded"?"Select a supported document":"Preview locally");
+    addDescription(search,document.body.dataset.guestSearch==="tavily-basic"?"Search public web sources":"No live search in this build");
+    addDescription(create,document.body.dataset.guestImages==="cloudflare-free"?"Generate from a description":"Sign in to create");
+    addDescription(research,"Sign in for workspace research");
+    addDescription(signInFiles,"Sign in to use workspace files");
   }
   const viewport=window.visualViewport, root=document.documentElement;
   const field=document.getElementById("prompt");

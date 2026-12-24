@@ -14,13 +14,13 @@
     window.addEventListener("appinstalled",() => {install = null;});
     if (isSecureContext && "serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(()=>{});
     window.openInstall = () => {
-        const dialog = prefDialog("Install Oxygen");
+        const dialog = prefDialog("Install ChatTPG");
         const details = prefNode("p");
-        details.textContent = root.classList.contains("installed") ? "Oxygen is already running as an app."
+        details.textContent = root.classList.contains("installed") ? "ChatTPG is already running as an app."
             : ios ? "In Safari, tap Share, choose Add to Home Screen and turn on Open as Web App if shown."
             : android ? "In Chrome, open the menu, tap Add to Home screen and choose Install."
             : mac ? "In Safari, choose File → Add to Dock. In Chrome, use the install icon in the address bar."
-            : "Open the browser menu in Edge or Chrome and choose Apps → Install Oxygen or Install page as app.";
+            : "Open the browser menu in Edge or Chrome and choose Apps → Install ChatTPG or Install page as app.";
         dialog.append(details, prefNode("p","Chats and calls need a connection. Keep the app open for microphone access."));
         if (install) dialog.append(prefButton("Install", async () => {
             const prompt = install;

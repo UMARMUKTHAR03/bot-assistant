@@ -15,11 +15,13 @@ def run():
         for width,height in [(1363,936),(500,850),(390,844),(320,568)]:
             ctx=b.new_context(viewport={"width":width,"height":height},is_mobile=width<500,has_touch=width<500,service_workers="block")
             nav=[]; errors=[]; unexpected=[]
-            cfg={"enabled":True,"signupEnabled":True,"googleEnabled":True,"qrEnabled":True}
+            cfg={"enabled":True,"expectedOrigin":HOST,"signupEnabled":True,"googleEnabled":True,"qrEnabled":True}
             def route(r):
                 u=urlsplit(r.request.url)
                 if u.netloc=="oxygen.test" and r.request.method=="GET":
                     if u.path=="/auth/firebase/config": return r.fulfill(json=cfg)
+                    if u.path=="/auth/firebase/art/google-g.png":
+                        return r.fulfill(path=ROOT/"guest/unified-auth-ui/provider-art/google-g.png",content_type="image/png")
                     if u.path=="/auth/firebase/login" and r.request.is_navigation_request():
                         nav.append(u.path);return r.fulfill(content_type="text/html",body="<h1>Secure route fixture</h1>")
                     key=u.path.removeprefix("/oxygen-app/") or "index.html"
@@ -32,13 +34,22 @@ def run():
             p.goto(APP,wait_until="domcontentloaded")
             trigger=p.locator("#demo-account-actions a:visible").first
             trigger.click();d=p.locator("#info.guest-auth-chooser");expect(d).to_be_visible()
-            expect(d).to_contain_text("Chat TPG is independent")
+            expect(d).to_contain_text("ChatTPG is independent")
             d.get_by_role("link",name="Log in",exact=True).click()
             expect(d.locator('a[data-auth-method="google"]')).to_be_visible()
             expect(d.locator('a[data-auth-method="qr"]')).to_be_visible()
             expect(d.locator('a[data-auth-method="email"]')).to_be_visible()
             assert not nav and p.url==APP and d.locator("input,textarea").count()==0
             assert d.bounding_box()["width"]<=width and d.bounding_box()["height"]<=height
+            expect(d.locator('a[data-auth-method="google"] img')).to_have_attribute("src","/auth/firebase/art/google-g.png")
+            expect(d.locator('a[data-auth-method="google"]')).to_have_accessible_name("Continue with Google")
+            expect(d.locator('a[data-auth-method="email"] svg')).to_be_visible()
+            expect(d.locator('a[data-auth-method="qr"] svg')).to_be_visible()
+            expect(d.locator('[role="status"]')).to_be_empty()
+            for row in d.locator('[data-auth-method]').all():
+                box=row.bounding_box()
+                assert box["height"]>=44 and box["x"]>=0 and box["x"]+box["width"]<=width,box
+            assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
             for method in ("apple","phone"):
                 d.locator('button[data-auth-method="'+method+'"]').click(force=True)
                 expect(d.locator('[role="status"]')).to_contain_text("Service unavailable")
@@ -55,6 +66,23 @@ def run():
             assert len(nav)==1
             marker=p.evaluate("JSON.parse(sessionStorage.getItem('oxygen.auth.method.v1'))")
             assert marker["method"]=="email" and not marker["signup"]
+            if width==390:
+                # Config is not an authority for a different host. Fail closed
+                # before navigation and never show an active provider logo.
+                cfg["expectedOrigin"]="https://incorrect.invalid"
+                p.goto(APP);trigger.click();d.get_by_role("link",name="Log in",exact=True).click()
+                expect(d.locator('[role="status"]')).to_have_text("Sign-in is currently unavailable.")
+                expect(d.locator('a[data-auth-method]')).to_have_count(0)
+                expect(d.locator('[data-auth-method="google"] img')).to_have_count(0)
+                expect(d.locator('[data-auth-method="email"]')).to_have_attribute("aria-disabled","true")
+                assert len(nav)==1
+                # Optional providers only become real-route choices when the
+                # real server configuration advertises them.
+                cfg.update(expectedOrigin=HOST,appleEnabled=True,phoneEnabled=True)
+                p.goto(APP);trigger.click();d.get_by_role("link",name="Log in",exact=True).click()
+                expect(d.locator('a[data-auth-method="apple"]')).to_have_attribute("href","/auth/firebase/login")
+                expect(d.locator('a[data-auth-method="phone"]')).to_have_attribute("href","/auth/firebase/login")
+                assert len(nav)==1
             assert not errors,errors
             assert not unexpected,unexpected
             ctx.close()

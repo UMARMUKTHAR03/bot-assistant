@@ -39,7 +39,7 @@
     const body = node("div", null, "sky-body");
     const tabs = node("div", null, "sky-tabs");
     const ask = prefButton("Guide me", () => mode(false));
-    const act = prefButton("Oxygen actions", () => mode(true));
+    const act = prefButton("ChatTPG actions", () => mode(true));
     tabs.append(ask, act);
     const choices = node("div", null, "sky-sources");
     let pendingPicker;
@@ -241,13 +241,13 @@
         field.placeholder = photo
             ? "Ask about this frame"
             : perform
-              ? "What should I do in Oxygen?"
+              ? "What should I do in ChatTPG?"
               : "What would you like to find?";
         foot.textContent = photo
             ? "Select and review one frame. Send shares that frame with " +
-              (provider ? "Oxygen and " + provider.model : "Oxygen for text recognition") +
+              (provider ? "ChatTPG and " + provider.model : "ChatTPG for text recognition") +
               ". Other apps are guidance only. Avoid sensitive information."
-            :  "Actions work only inside Oxygen. Review before running an action. Share a frame for help with other apps. " +
+            :  "Actions work only inside ChatTPG. Review before running an action. Share a frame for help with other apps. " +
               (matchMedia("(pointer:coarse)").matches ? "Tap Stop to stop." : "Choose Stop or press Esc twice to stop.");
     }
     function mode(value) {
@@ -453,7 +453,7 @@
             () => window.searchChats(),
         ],
         [/\bnew chat\b/i, "New chat", "#new-chat-btn", () => newChatBtn.click()],
-        [/\b(?:dot|dod)\b/i, "DOD", "#dot-mode-btn", () => $("#dot-mode-btn").click()],
+        [/\b(?:dot|dod|tod)\b/i, "TOD", "#dot-mode-btn", () => $("#dot-mode-btn").click()],
         [/\b(attach|upload)\b/i, "Add photos & files", "#attach-files", () => attachmentPicker.click()],
     ];
     async function local(question) {
@@ -462,7 +462,7 @@
         else if (!/^(?:yes|go ahead|do (?:it|that)(?: for me)?)[.!]?$/i.test(question)) lastAction = null;
         if (!lastAction) {
             show(
-                "I can open Oxygen tools and change the theme. Choose Screen, Camera, or Image or video to ask about another app.",
+                "I can open ChatTPG tools and change the theme. Choose Screen, Camera, or Image or video to ask about another app.",
             );
             return;
         }
@@ -474,7 +474,7 @@
             show(title + " · Done");
             if (!document.querySelector("dialog[open]")) collapse(true);
         };
-        // The action tab is a request to propose an Oxygen action, not to
+        // The action tab is a request to propose a ChatTPG action, not to
         // execute any matched string. Only a visible review button can run it.
         const proposed = lastAction;
         const target = $(selector);

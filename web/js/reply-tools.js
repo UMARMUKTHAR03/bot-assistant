@@ -1,4 +1,4 @@
-// Signed-in Oxygen: work with an excerpt and navigate a long conversation.
+// Signed-in ChatTPG: work with an excerpt and navigate a long conversation.
 // Nothing is retained outside this page unless the user explicitly saves a file.
 (() => {
     "use strict";
@@ -168,7 +168,7 @@
         for(const el of [prompt,reply])el.className="prompt-version-excerpt";
         const apply=button("Restore this version"), close=button("Close");
         nav.append(prev,next);
-        dlg.append(heading,hint,status,nav,node("h3","Your prompt"),prompt,node("h3","Oxygen’s reply"),reply,apply,close);
+        dlg.append(heading,hint,status,nav,node("h3","Your prompt"),prompt,node("h3","ChatTPG’s reply"),reply,apply,close);
         let current=null, restoring=false, seq=0;
         const alive=()=>dlg.open && activeThreadId===tid && threadEpoch===epoch;
         function controls(busy) {

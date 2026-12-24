@@ -132,7 +132,7 @@ class Accounts:
                 context[0] != workspace_context(token)):
             return sign_in_required()
         if unified and path == "/auth/register" and h.command == "POST":
-            h._json(410, {"error": "Use Oxygen sign up from the start page."})
+            h._json(410, {"error": "Use ChatTPG sign up from the start page."})
             return False
         with closing(storage.connect(self.db)) as db, db:
             if path in ("/auth/register","/auth/login","/auth/logout") and h.command == "POST":

@@ -8,9 +8,9 @@ const initialSidebarAccount = demoSidebarAccount.innerHTML;
 function demoReply(message, prior, searching) {
   if (searching) return "Search mode demonstration only. This preview did not search the web or fetch live information. Turn off Search to try a sample chat reply.";
   if (/^what can you do\??$/i.test(message) || message === oxygenDictionary["What can you do?"]) return "I can demonstrate a guest chat, the photo picker, plugin browsing, settings, and the demo sign-in flow. No real model or account is connected.";
-  if (/^(hi|hello|hey|vanakkam|வணக்கம்|சலாம்)[!. ]*$/i.test(message)) return "Hi! You’re using the Oxygen preview. Send another message to try a follow-up.";
+  if (/^(hi|hello|hey|vanakkam|வணக்கம்|சலாம்)[!. ]*$/i.test(message)) return "Hi! You’re using the ChatTPG preview. Send another message to try a follow-up.";
   if (prior.length) return "This sample reply represents a follow-up in the same chat. The messages stay in this tab; this is not an AI-generated answer.";
-  return "This is a sample Oxygen reply. The message was not sent to a model. Try “Hi” or “What can you do?” to explore the preview.";
+  return "This is a sample ChatTPG reply. The message was not sent to a model. Try “Hi” or “What can you do?” to explore the preview.";
 }
 function setDemoState(signed) {
   demoAccount = signed;
@@ -36,8 +36,8 @@ function setDemoState(signed) {
   }
 }
 const authMethods = Object.freeze({
-  Google: ["Google sign-in demo","Oxygen did not open Google or use a Google account."],
-  Apple: ["Apple sign-in demo","Oxygen did not open Apple or use an Apple account."],
+  Google: ["Google sign-in demo","ChatTPG did not open Google or use a Google account."],
+  Apple: ["Apple sign-in demo","ChatTPG did not open Apple or use an Apple account."],
   phone: ["Phone sign-in demo","No phone number is requested and no SMS is sent."],
   qr: ["QR sign-in demo","No code is generated. This preview is not connected to any other device."],
   email: ["Demo email selected","This reserved sample address only illustrates the next step. No email or verification code is sent."]
@@ -134,7 +134,7 @@ function paintPreviewRoute(focus=true) {
     const authView = new URLSearchParams(location.hash.split("?")[1]).get("view");
     const stagedEmail = !!demoAuth.querySelector('a[href="/oxygen-account/login"]');
     const badge = stagedEmail && demoAuth.querySelector(".demo-auth-badge");
-    if (badge) badge.textContent = "Oxygen preview · Email staging";
+    if (badge) badge.textContent = "ChatTPG preview · Email staging";
     $("demo-auth-copy").textContent = stagedEmail
       ? "Use the email links with your designated test account. All other sign-in methods here are demos."
       : uiText(authView === "chat-search"
@@ -184,7 +184,7 @@ $("demo-auth-enter").onclick = () => {
   const isImage = new URLSearchParams(location.hash.split("?")[1]).get("view") === "images";
   messages.hidden = false;
   chat.classList.add("has-messages");
-  addMessage("assistant","Welcome to your sample Oxygen workspace. No real account has been created, and no service is connected.");
+  addMessage("assistant","Welcome to your sample ChatTPG workspace. No real account has been created, and no service is connected.");
   if (isImage && previewDraft.trim()) prompt.value = previewDraft.trim();
   previewDraft = "";
   controls();

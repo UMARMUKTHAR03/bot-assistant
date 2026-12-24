@@ -99,9 +99,38 @@ def run():
 
             field = page.locator("#prompt")
             field.fill("Keep this local draft")
+            expect(field).to_have_css("outline-style", "none")
+            expect(field).to_have_css("background-color", "rgba(0, 0, 0, 0)")
+            # The public guest tool panel aligns to the whole composer, rather
+            # than a fixed 244px popover. It must remain inside the actual stage
+            # and preserve the user's draft and keyboard path at every width.
             plus = page.locator("#more")
             plus.click()
             expect(plus).to_have_attribute("aria-expanded", "true")
+            menu = page.locator("#tools-menu")
+            expect(menu).to_be_visible()
+            panel = menu.bounding_box()
+            composer = page.locator("#composer").bounding_box()
+            stage = page.locator("#stage").bounding_box()
+            assert panel and composer and stage
+            assert abs(panel["width"] - composer["width"]) <= 2, (width,panel,composer)
+            assert abs(panel["x"] - composer["x"]) <= 2, (width,panel,composer)
+            assert panel["y"] >= stage["y"] - 1
+            assert panel["y"]+panel["height"] <= min(height,stage["y"]+stage["height"])+1
+            expect(page.locator("#attach")).to_be_focused()
+            expect(page.locator("#attach")).to_have_accessible_name("Add photos")
+            expect(page.locator("#attach")).to_have_accessible_description("Choose an image on this device")
+            expect(page.locator("#search-mode")).to_have_accessible_description("No live search in this build")
+            page.keyboard.press("ArrowDown")
+            expect(page.locator("#guest-file-pick")).to_be_focused()
+            page.keyboard.press("End")
+            focused_in_menu = menu.evaluate("""e => {
+              const r=document.activeElement.getBoundingClientRect(), m=e.getBoundingClientRect();
+              return e.contains(document.activeElement) && r.top >= m.top-1 && r.bottom <= m.bottom+1;
+            }""")
+            assert focused_in_menu, "End must scroll the last menu item into view"
+            if os.getenv("OXYGEN_GUEST_SIDEBAR_CAPTURE") and width in {320,390,1363}:
+                page.screenshot(path=str(Path(os.environ["OXYGEN_GUEST_SIDEBAR_CAPTURE"])/f"guest-composer-plus-{width}.png"))
             page.keyboard.press("Escape")
             expect(plus).to_have_attribute("aria-expanded", "false")
             if width < 768:
@@ -112,14 +141,14 @@ def run():
                 expect(sidebar.locator("#iphone-sidebar-search")).to_be_visible()
                 expect(sidebar.locator("#iphone-sidebar-search")).to_have_attribute("href", "/auth/firebase/login")
                 assert abs(sidebar.bounding_box()["width"] - min(310, width*.82)) <= 1
-                for item in sidebar.locator('nav[aria-label="Oxygen"] .nav-item').all():
+                for item in sidebar.locator('nav[aria-label="ChatTPG"] .nav-item').all():
                     assert item.bounding_box()["height"] >= 44
                     expect(item).to_have_css("font-size", "15px")
                 expect(sidebar.locator(".sidebar-account h2")).to_be_hidden()
                 expect(sidebar.locator(".sidebar-account .pill").first).to_be_visible()
                 expect(sidebar.locator(".sidebar-account .pill").first).to_have_attribute("href", "/auth/firebase/login")
                 if width==390:
-                    report_geometry(page,"390x844 drawer","#sidebar,#sidebar .sidebar-head,#sidebar .brand,#iphone-sidebar-search,#close-sidebar,#sidebar nav[aria-label='Oxygen'] .nav-item,#sidebar .sidebar-account .pill")
+                    report_geometry(page,"390x844 drawer","#sidebar,#sidebar .sidebar-head,#sidebar .brand,#iphone-sidebar-search,#close-sidebar,#sidebar nav[aria-label='ChatTPG'] .nav-item,#sidebar .sidebar-account .pill")
                 if os.getenv("OXYGEN_GUEST_SIDEBAR_CAPTURE") and width==390:
                     page.screenshot(path=str(Path(os.environ["OXYGEN_GUEST_SIDEBAR_CAPTURE"])/"guest-drawer-390.png"))
                 page.keyboard.press("Escape")
@@ -135,13 +164,13 @@ def run():
                 page.keyboard.press("Enter")
                 expect(close).to_be_focused()
                 expect(rail).to_be_hidden()
-                for item in sidebar.locator('nav[aria-label="Oxygen"] .nav-item').all():
+                for item in sidebar.locator('nav[aria-label="ChatTPG"] .nav-item').all():
                     box=item.bounding_box()
                     assert box and box["height"] >= (44 if touch else 36)
                     expect(item).to_have_css("font-size", "14px")
                 expect(sidebar.locator(".sidebar-account h2")).to_be_hidden()
                 if width==1363:
-                    report_geometry(page,"1363x936 expanded sidebar","#sidebar,#sidebar .sidebar-head,#sidebar .brand,#close-sidebar,#sidebar nav[aria-label='Oxygen'] .nav-item,#sidebar .sidebar-account .pill")
+                    report_geometry(page,"1363x936 expanded sidebar","#sidebar,#sidebar .sidebar-head,#sidebar .brand,#close-sidebar,#sidebar nav[aria-label='ChatTPG'] .nav-item,#sidebar .sidebar-account .pill")
                 if os.getenv("OXYGEN_GUEST_SIDEBAR_CAPTURE") and width==1363:
                     page.screenshot(path=str(Path(os.environ["OXYGEN_GUEST_SIDEBAR_CAPTURE"])/"guest-drawer-desktop.png"))
             expect(field).to_have_value("Keep this local draft")

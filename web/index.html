@@ -6,7 +6,7 @@
     <meta name="color-scheme" content="light dark">
     <meta name="theme-color" content="#ffffff">
     <link rel="icon" type="image/svg+xml" href="/favicon.ico">
-    <title>Chat TPG · DOD</title>
+    <title>ChatTPG · TOD</title>
     <link rel="manifest" href="/manifest.webmanifest">
     <link rel="stylesheet" href="/styles.css">
     <link rel="stylesheet" href="/profile.css">
@@ -195,7 +195,7 @@
     <div class="app-shell">
         <aside id="sidebar" class="sidebar" aria-label="Conversations">
             <div class="sidebar-top">
-                <div class="sidebar-brand-wrap"><span class="sidebar-brand">Chat TPG</span><small class="sidebar-brand-independence">Independent AI workspace</small></div>
+                <div class="sidebar-brand-wrap"><span class="sidebar-brand">ChatTPG</span></div>
                 <div class="sidebar-top-icons">
                     <button id="sidebar-search-btn" class="icon-btn" type="button" aria-label="Search chats" title="Search chats">
                         <svg class="ui-icon" aria-hidden="true"><use href="#icon-search"/></svg>
@@ -208,14 +208,14 @@
             <div id="sidebar-search-wrap" class="sidebar-search-wrap" hidden>
                 <input id="sidebar-search-input" type="search" placeholder="Search recent chats…" aria-label="Search recent chats">
             </div>
-            <nav class="sidebar-nav" aria-label="Chat TPG navigation">
+            <nav class="sidebar-nav" aria-label="ChatTPG navigation">
                 <button id="new-chat-btn" class="sidebar-item" type="button">
                     <svg class="ui-icon" aria-hidden="true"><use href="#icon-newchat"/></svg>
                     <span>New chat</span>
                 </button>
                 <button id="dot-mode-btn" class="sidebar-item is-active" type="button">
                     <svg class="ui-icon sidebar-dot-icon" aria-hidden="true"><use href="#icon-dod-launcher"/></svg>
-                    <span data-assistant-name>DOD</span>
+                    <span data-assistant-name>TOD</span>
                     <span id="sidebar-call-dot" class="sidebar-call-dot" hidden role="status" aria-live="polite" title="Call in progress"><svg class="ui-icon" aria-hidden="true"><use href="#icon-phone"/></svg><span class="sidebar-call-label">In call</span></span>
                 </button>
                 <button id="sidebar-space-btn" class="sidebar-item" type="button">
@@ -297,8 +297,9 @@
                 <div class="sidebar-account-row">
                     <button id="account-menu-trigger" type="button" aria-label="Account menu" aria-expanded="false">
                         <span class="user-monogram" aria-hidden="true">O</span>
-                        <span class="user-meta"><strong>Chat TPG</strong></span>
+                        <span class="user-meta"><strong>ChatTPG</strong></span>
                     </button>
+                    <button id="sidebar-usage-btn" class="icon-btn" type="button" aria-label="Usage" title="View workspace usage"><svg class="ui-icon" aria-hidden="true"><use href="#icon-settings-usage"/></svg></button>
                     <button id="sky-open" class="icon-btn" type="button" aria-label="Skydive" title="Skydive · Screen and camera help · Ctrl+Space"><svg class="ui-icon" aria-hidden="true"><use href="#icon-skydive"/></svg></button>
                     <button id="settings-open" class="icon-btn" type="button" aria-label="Settings and models" title="Settings & Models">
                         <svg class="ui-icon" aria-hidden="true"><use href="#icon-gear"/></svg>
@@ -314,11 +315,11 @@
         <div id="sidebar-backdrop" class="sidebar-backdrop" hidden></div>
 
         <main class="workspace">
-            <section class="chat" aria-label="DOD chat">
+            <section class="chat" aria-label="TOD chat">
                 <div id="call-bar" class="call-bar" hidden>
                     <button id="call-restore" type="button" aria-label="Expand call">
                         <svg class="cloud-avatar" aria-hidden="true"><use data-assistant-avatar href="#icon-cloud"/></svg>
-                        <span><strong><span data-assistant-name class="dot-call-name">DOD</span><span class="standard-voice-name" hidden>Voice</span></strong><time id="bar-timer">0:00</time>
+                        <span><strong><span data-assistant-name class="dot-call-name">TOD</span><span class="standard-voice-name" hidden>Voice</span></strong><time id="bar-timer">0:00</time>
                             <span class="assistant-thinking" hidden><svg class="ui-icon" aria-hidden="true"><use href="#icon-bulb"/></svg>Thinking…</span>
                         </span>
                     </button>
@@ -343,9 +344,9 @@
                         </div>
                         <div class="assistant-heading">
                             <div class="center-identity-wrap">
-                                <button id="profile-identity" type="button" class="avatar-picker" aria-label="Open DOD profile" aria-controls="call-panel" aria-expanded="false">
+                                <button id="profile-identity" type="button" class="avatar-picker" aria-label="Open TOD profile" aria-controls="call-panel" aria-expanded="false">
                                     <svg class="cloud-avatar" aria-hidden="true"><use data-assistant-avatar href="#icon-cloud"/></svg>
-                                    <span class="slash-name-pill" data-assistant-name>DOD</span>
+                                    <span class="slash-name-pill" data-assistant-name>TOD</span>
                                 </button>
                                 <button id="identity-pencil-btn" class="identity-pencil-btn" type="button" data-avatar-picker aria-label="Edit avatar and name" title="Edit avatar and name">
                                     <svg class="ui-icon" aria-hidden="true"><use href="#icon-edit"/></svg>
@@ -356,7 +357,7 @@
                         </div>
                         <div class="header-actions">
                             <details id="assistant-menu" class="theme-menu">
-                                <summary aria-label="Assistant actions" title="More actions"><svg class="ui-icon" aria-hidden="true"><use href="#icon-settings"/></svg></summary>
+                                <summary aria-label="More assistant actions" title="More"><svg class="ui-icon" aria-hidden="true"><use href="#icon-settings"/></svg></summary>
                                 <div class="theme-options" role="group" aria-label="Assistant actions">
                                     <button id="pause-action" type="button" data-assistant-action="pause"><svg class="ui-icon" aria-hidden="true"><use href="#icon-pause-assistant"/></svg><span>Pause</span></button>
                                     <button type="button" class="assistant-menu-disclosure" aria-expanded="false" aria-controls="assistant-menu-advanced"><svg class="ui-icon" aria-hidden="true"><use href="#icon-gear"/></svg><span>Advanced</span><svg class="ui-icon menu-chevron" aria-hidden="true"><use href="#icon-chevron-right"/></svg></button>
@@ -381,12 +382,12 @@
 
                 <section class="conversation" aria-label="Conversation" role="log" id="conversation">
                     <div id="home-hero" class="home-hero" hidden>
-                        <h1 id="home-hero-title">What's on your mind today?</h1>
+                        <h1 id="home-hero-title">Where should we begin?</h1>
                         <p id="home-hero-sub" class="profile-meta" hidden></p>
                     </div>
-                    <p class="empty" id="empty">Your conversation with DOD will appear here.</p>
+                    <p class="empty" id="empty">Your conversation with TOD will appear here.</p>
                     <section id="dot-intro" hidden>
-                        <h1>Meet <span data-assistant-name>DOD</span></h1>
+                        <h1>Meet <span data-assistant-name>TOD</span></h1>
                         <p>Start a conversation or tell me how you like to work.</p>
                         <div>
                             <button type="button" id="dot-talk"><svg class="ui-icon" aria-hidden="true"><use href="#icon-phone"/></svg>Start a call</button>
@@ -434,6 +435,7 @@
                                     <button id="dictation-cancel" class="composer-icon dictation-control" type="button" aria-label="Cancel dictation" title="Cancel dictation">
                                         <svg class="ui-icon" aria-hidden="true"><use href="#icon-close"/></svg>
                                     </button>
+                                    <span id="dictation-preview-state" class="dictation-preview-state" aria-hidden="true">Live draft</span>
                                     <canvas id="dictation-wave" width="320" height="32" role="button" tabindex="0" aria-label="Live dictation waveform. Click to toggle live transcription" title="Click waveform to toggle live transcription"></canvas>
                                     <button id="dictation-confirm" class="composer-icon dictation-control" type="button" aria-label="Stop recording and transcribe" title="Stop recording and transcribe">
                                         <svg class="ui-icon" aria-hidden="true"><use href="#icon-stop"/></svg>
@@ -461,7 +463,7 @@
                             <button type="button" data-suggest="Generate an image of a futuristic ocean sunrise poster.">Create a visual</button>
                         </div>
                     </form>
-                    <p class="accuracy-note">Chat TPG can make mistakes. Check important information.</p>
+                    <p class="accuracy-note">ChatTPG can make mistakes. Check important information.</p>
                 </div>
             </section>
 
@@ -534,7 +536,7 @@
                     </div>
                 </div>
                 <form id="coding-task-form" class="coding-task-form">
-                    <textarea id="coding-task-input" rows="3" placeholder="Ask Chat TPG to explain code, write a function, or review a file…"></textarea>
+                    <textarea id="coding-task-input" rows="3" placeholder="Ask ChatTPG to explain code, write a function, or review a file…"></textarea>
                     <div class="space-header-actions">
                         <button type="submit">Send to Coding Chat</button>
                     </div>
@@ -568,21 +570,11 @@
                                 <span class="voice-orb" aria-hidden="true" hidden></span>
                             </button>
                             <div class="call-identity-text">
-                                <h2 id="call-title" tabindex="-1"><span data-assistant-name class="dot-call-name">DOD</span><span class="standard-voice-name" hidden>Voice</span></h2>
+                                <h2 id="call-title" tabindex="-1"><span data-assistant-name class="dot-call-name">TOD</span><span class="standard-voice-name" hidden>Voice</span></h2>
                                 <time id="call-timer" hidden>0:00</time>
                                 <p id="profile-last-active" class="profile-meta" hidden></p>
                                 <span class="assistant-thinking" hidden><svg class="ui-icon" aria-hidden="true"><use href="#icon-bulb"/></svg>Thinking…</span>
                             </div>
-                        </div>
-                        <div class="profile-quick-actions" id="profile-quick-actions" hidden>
-                            <button id="profile-call" type="button">
-                                <svg class="ui-icon" aria-hidden="true"><use href="#icon-phone"/></svg>
-                                <span>Call</span>
-                            </button>
-                            <button id="profile-slack" type="button">
-                                <svg class="ui-icon" aria-hidden="true"><use href="#icon-slack"/></svg>
-                                <span>Slack</span>
-                            </button>
                         </div>
                         <div class="call-state">
                             <p id="call-status" role="status" aria-live="polite"></p>
@@ -606,7 +598,7 @@
                         <button id="voice-open-chat" type="button" hidden>Send a message in chat</button>
                         <p id="call-output" class="audio-guidance" role="status" hidden></p>
                         <section id="profile-details" hidden>
-                            <button id="browser-entry" type="button" aria-controls="browser-pane" aria-expanded="false">Your DOD's browser</button>
+                            <button id="browser-entry" type="button" hidden aria-controls="browser-pane" aria-expanded="false">TOD browser</button>
                             <div class="profile-tabs" role="tablist" aria-label="Profile sections">
                                 <button type="button" role="tab" id="profile-tab-button-activity" data-profile-tab="activity" aria-controls="profile-tab-activity" tabindex="0" aria-selected="true" class="is-active">Activity</button>
                                 <button type="button" role="tab" id="profile-tab-button-files" data-profile-tab="files" aria-controls="profile-tab-files" tabindex="-1" aria-selected="false">Files</button>
@@ -646,7 +638,7 @@
                 <aside id="browser-pane" class="side-pane" aria-labelledby="browser-title" hidden>
                     <div class="side-pane-header">
                         <span class="side-pane-title-wrap">
-                            <h2 id="browser-title">Your DOD's browser</h2>
+                            <h2 id="browser-title">Your TOD's browser</h2>
                         </span>
                         <div class="side-pane-actions">
                             <button id="browser-expand" class="icon-btn" type="button" aria-label="Expand browser"><svg class="ui-icon" aria-hidden="true"><use href="#icon-expand"/></svg></button>
@@ -666,7 +658,7 @@
                         <img id="browser-live-img" alt="Live assistant browser view" width="1024" height="640">
                     </div>
                     <div class="browser-control-bar" id="browser-control-bar" hidden>
-                        <span id="browser-control-label">DOD has control</span>
+                        <span id="browser-control-label">TOD has control</span>
                         <button id="browser-takeover" type="button">Take over</button>
                         <form id="browser-type-form" class="browser-type-form" hidden>
                             <input id="browser-type-input" type="text" placeholder="Type text and press Enter">
@@ -680,12 +672,11 @@
 
     <dialog id="mobile-profile" class="settings-dialog" aria-labelledby="mobile-profile-title">
         <div class="mobile-profile-toolbar">
-            <button type="button" id="mobile-profile-actions" class="icon-btn" aria-label="Assistant actions"><svg class="ui-icon" aria-hidden="true"><use href="#icon-settings"/></svg></button>
             <form method="dialog"><button class="icon-btn" aria-label="Close"><svg class="ui-icon" aria-hidden="true"><use href="#icon-close"/></svg></button></form>
         </div>
         <div class="call-identity">
             <button type="button" class="avatar-picker" data-avatar-picker aria-label="Edit avatar and name"><svg class="cloud-avatar" aria-hidden="true"><use data-assistant-avatar href="#icon-cloud"/></svg></button>
-            <h2 id="mobile-profile-title" data-assistant-name>DOD</h2>
+            <h2 id="mobile-profile-title" data-assistant-name>TOD</h2>
             <p class="profile-session-label profile-meta" data-profile-status></p>
         </div>
         <div class="assistant-dialog-actions" hidden></div>
@@ -704,12 +695,12 @@
             <input id="assistant-edit" type="text" hidden>
             <label id="instructions-label" for="assistant-instructions" hidden>Instructions</label>
             <textarea id="assistant-instructions" rows="10" maxlength="35000" placeholder="e.g. &quot;ask before sending emails&quot;, &quot;answer in concise Tamil and English&quot;" hidden></textarea>
-            <p id="instructions-hint" class="profile-meta" hidden>These instructions build on the Chat TPG defaults. DOD applies them across chat and calls.</p>
+            <p id="instructions-hint" class="profile-meta" hidden>These instructions build on the ChatTPG defaults. TOD applies them across chat and calls.</p>
             <div id="avatar-options" role="group" aria-label="Assistant avatar" hidden>
                 <div class="avatar-preview" aria-label="Avatar preview">
                     <svg class="cloud-avatar" aria-hidden="true"><use id="avatar-preview-icon" href="#icon-cloud"/></svg>
                     <label class="sr-only" for="avatar-name-input">Assistant name</label>
-                    <input id="avatar-name-input" type="text" maxlength="40" placeholder="DOD">
+                    <input id="avatar-name-input" type="text" maxlength="40" placeholder="TOD">
                 </div>
                 <div class="avatar-grid">
                     <button type="button" id="avatar-add" aria-label="Upload custom avatar image" title="Upload custom image"><svg class="ui-icon" aria-hidden="true"><use href="#icon-plus"/></svg></button>
@@ -749,13 +740,13 @@
         <button class="icon-btn contact-close-x" type="button" id="contact-close-x" aria-label="Close"><svg class="ui-icon" aria-hidden="true"><use href="#icon-close"/></svg></button>
         <div class="contact-center">
             <svg class="cloud-avatar contact-avatar" aria-hidden="true"><use data-assistant-avatar href="#icon-cloud"/></svg>
-            <h2 id="contact-title">Contact <span data-assistant-name>DOD</span> anywhere</h2>
+            <h2 id="contact-title">Contact <span data-assistant-name>TOD</span> anywhere</h2>
             <div class="contact-quick-circles">
                 <button type="button" id="contact-call-btn" class="circle-action circle-blue" aria-label="Call"><svg class="ui-icon" aria-hidden="true"><use href="#icon-phone"/></svg></button>
                 <button type="button" id="contact-slack-btn" class="circle-action circle-dark" aria-label="Slack"><svg class="ui-icon" aria-hidden="true"><use href="#icon-slack"/></svg></button>
             </div>
             <p class="profile-meta" id="contact-url-note">Open this URL on mobile or PC when hosted online for the responsive mobile/desktop layout.</p>
-            <button type="button" id="contact-cta-btn" class="contact-cta">Call your DOD</button>
+            <button type="button" id="contact-cta-btn" class="contact-cta">Call your TOD</button>
         </div>
     </dialog>
 
@@ -777,7 +768,7 @@
     <!-- local-provider-dialog:start -->
     <dialog id="settings-dialog" class="settings-dialog settings-wide" aria-labelledby="settings-title">
         <h2 id="settings-title">Hosted model</h2>
-        <p>This site uses its operator’s configured model. To use your own API key, run a local Chat TPG workspace or your own Chat TPG server. This shared site does not accept personal keys.</p>
+        <p>This site uses its operator’s configured model. To use your own API key, run a local ChatTPG workspace or your own ChatTPG server. This shared site does not accept personal keys.</p>
         <button type="button" id="settings-close-btn">Close</button>
     </dialog>
     <!-- local-provider-dialog:end -->
@@ -787,7 +778,7 @@
             <h2 id="plugins-title">Connected Tools &amp; Plugins</h2>
             <button id="plugins-close-x" class="icon-btn" type="button" aria-label="Close"><svg class="ui-icon" aria-hidden="true"><use href="#icon-close"/></svg></button>
         </div>
-        <p class="profile-meta">Live status of Chat TPG's built-in and API-backed capabilities.</p>
+        <p class="profile-meta">Live status of ChatTPG's built-in and API-backed capabilities.</p>
         <ul id="plugins-status-list" class="plugins-list"></ul>
         <div class="assistant-dialog-actions">
             <button type="button" id="plugins-close-btn">Close</button>
@@ -796,7 +787,7 @@
 
     <dialog id="tasks-dialog" class="settings-dialog" aria-labelledby="tasks-title">
         <div class="tasks-heading"><h2 id="tasks-title">Scheduled</h2><button id="tasks-add-btn" type="button" aria-label="Add scheduled task" aria-controls="tasks-form" aria-expanded="false">＋</button><button id="tasks-close-btn" type="button">Close</button></div>
-        <p class="profile-meta">Results appear in DOD while the server is running. Times use your device’s time zone.</p>
+        <p class="profile-meta">Results appear in TOD while the server is running. Times use your device’s time zone.</p>
         <nav id="tasks-filters" aria-label="Filter scheduled tasks">
             <button type="button" data-task-filter="All" aria-pressed="true">All</button>
             <button type="button" data-task-filter="Active" aria-pressed="false">Active</button>
@@ -813,7 +804,7 @@
             <label>Task type
                 <select id="task-kind">
                     <option value="reminder">Reminder</option>
-                    <option value="summary">Summarize recent DOD messages</option>
+                    <option value="summary">Summarize recent TOD messages</option>
                     <option value="research">Research a topic online</option>
                     <option value="monitor">Monitor new search results</option>
                 </select>
@@ -834,7 +825,7 @@
 
     <dialog id="memory-dialog" class="settings-dialog" aria-labelledby="memory-title">
         <h2 id="memory-title">Memory</h2>
-        <p>Save notes you want <span data-assistant-name>DOD</span> to use in future replies. Memory is saved in your Chat TPG workspace, separately from chat history.</p>
+        <p>Save notes you want <span data-assistant-name>TOD</span> to use in future replies. Memory is saved in your ChatTPG workspace, separately from chat history.</p>
         <ul id="memory-list" aria-label="Saved memory"></ul>
         <form id="memory-form">
             <label for="memory-note">Memory note</label>

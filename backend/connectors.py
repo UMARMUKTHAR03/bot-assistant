@@ -76,7 +76,7 @@ def plugin_catalog(config, *, scheduler_count=0, browser_active=False, tts_caps=
         {
             "id": "scheduler",
             "name": "Reminders & Background Tasks",
-            "description": f"{scheduler_count} scheduled task(s) saved in your Oxygen workspace",
+            "description": f"{scheduler_count} scheduled task(s) saved in your ChatTPG workspace",
             "connected": True,
             "kind": "local",
         },

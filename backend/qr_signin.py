@@ -126,7 +126,7 @@ class QRSignIn:
         if (h.command!="POST" or h.path!=path or h.headers.get_all("Host")!=[self.origin.removeprefix("https://")]
             or h.headers.get_all("Origin")!=[self.origin] or h.headers.get_all("X-Oxygen-Auth")!=["1"]
             or h.headers.get_all("Sec-Fetch-Site") not in (None,["same-origin"])):
-            return h._json(403,{"error":"Open Oxygen at its own address."})
+            return h._json(403,{"error":"Open ChatTPG at its own address."})
         operation=path.rsplit("/",1)[-1]
         limits={"create":4,"status":8,"grant":6,"decline":6,"redeem":60,"cancel":8}
         if operation not in limits:return h._json(404,{"error":"QR unavailable."})
