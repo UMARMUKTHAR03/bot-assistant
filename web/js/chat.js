@@ -2460,6 +2460,7 @@ function openThreadContextMenu(conv, anchorRow) {
     const lockLabel = threadContextMenu.querySelector("[data-ctx-lock-label]");
     if (pinLabel) {
         pinLabel.textContent = conv.pinned ? "Unpin" : "Pin";
+        threadContextMenu.querySelector('[data-ctx="pin"] use')?.setAttribute("href",conv.pinned?"#icon-unpin":"#icon-pin");
     }
     if (lockLabel) {
         lockLabel.textContent = conv.locked ? "Unlock" : "Lock";
@@ -2471,15 +2472,24 @@ function openThreadContextMenu(conv, anchorRow) {
     threadContextMenu.querySelector('[data-ctx="archive"] span').textContent = conv.archived ? "Restore" : "Archive";
     const isCurrentHeader = conv.id === activeThreadId && (anchorRow === threadHeaderTitle || anchorRow?.id === "phone-chat-more");
     for (const action of threadContextMenu.querySelectorAll("[data-current-chat]")) action.hidden = !isCurrentHeader;
-    const rect = anchorRow.getBoundingClientRect();
+    const trigger = anchorRow.querySelector?.(".thread-more-btn") || anchorRow;
+    const rect = trigger.getBoundingClientRect();
     threadContextMenu.hidden = false;
     if(anchorRow?.id==="phone-chat-more")anchorRow.setAttribute("aria-expanded","true");
+    threadContextMenu.querySelector("button:not([hidden]):not(:disabled)")?.focus({preventScroll:true});
     const menuRect = threadContextMenu.getBoundingClientRect();
     const viewportW = window.visualViewport?.width || innerWidth;
     const viewportH = window.visualViewport?.height || innerHeight;
     threadContextMenu.style.top = Math.max(6, Math.min(viewportH - menuRect.height - 6, rect.bottom + 4)) + "px";
     threadContextMenu.style.left = Math.max(6, Math.min(viewportW - menuRect.width - 6, anchorRow === threadHeaderTitle ? rect.left : anchorRow?.id === "phone-chat-more" ? rect.right-menuRect.width : rect.right - 24)) + "px";
 }
+
+threadContextMenu?.addEventListener("keydown",event=>{
+    if(event.key!=="Escape")return;
+    const trigger=contextTargetRow?.querySelector?.(".thread-more-btn") || contextTargetRow;
+    event.preventDefault();event.stopPropagation();closeSidebarPopovers();
+    trigger?.focus({preventScroll:true});
+});
 
 function confirmChatDeletion(conv) {
     return new Promise(resolve => {
@@ -2923,8 +2933,8 @@ dotModeBtn?.addEventListener("click", () => {
 document.querySelector("#menu-create-image")?.addEventListener("click", () => {
     setAttachmentMenu(false);
     if (input) {
-        if (!input.value.trim()) {
-            input.value = "Generate an image of ";
+        if (!/^Generate an image of\s/i.test(input.value)) {
+            input.value = "Generate an image of " + input.value.trimStart();
         }
         resizeComposer();
         syncSendButton();

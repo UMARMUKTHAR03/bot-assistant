@@ -457,3 +457,18 @@
     #full-settings-content .settings-row:has(> .settings-static-value) {display:grid;grid-template-columns:minmax(0,1fr);gap:.45rem}
     #full-settings-content .settings-static-value {max-width:none;width:100%;text-align:start}
 }
+
+.pref-menu {max-height:calc(100dvh - 7rem);overflow:auto;padding:5px;background:var(--surface);box-shadow:0 8px 26px #0002}
+.pref-menu button {display:flex;align-items:center;gap:.65rem;min-height:36px;font-size:.875rem;line-height:1.25;padding:.42rem .58rem;font-weight:450;text-align:start}
+.pref-menu button:first-child,.pref-menu button:nth-child(4) {padding-block:.65rem;border-bottom:0}
+.pref-menu button:first-child {border-bottom:1px solid var(--line);border-radius:.55rem .55rem 0 0}
+.pref-menu button:last-child {border-top:1px solid var(--line)}
+.pref-menu .ui-icon {width:17px;height:17px;flex:none}
+.account-menu-label {min-width:0;overflow-wrap:anywhere}
+.account-menu-detail {display:block;color:var(--muted);font-size:.75rem;margin-top:.15rem}
+@media(pointer:coarse){.pref-menu button {min-height:44px}}
+
+#account-menu-trigger {display:flex;align-items:center;justify-content:flex-start;gap:.55rem;flex:1;min-width:0;min-height:40px;padding:0;background:transparent;border:0;color:inherit;text-align:start;border-radius:.55rem}
+#account-menu-trigger:hover {background:var(--hover-bg)}
+#account-menu-trigger .user-meta {text-align:start}
+@media(pointer:coarse){#account-menu-trigger {min-height:44px}}

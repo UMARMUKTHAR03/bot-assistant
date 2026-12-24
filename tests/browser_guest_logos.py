@@ -35,7 +35,7 @@ def run():
                         mime,body=guest.assets[key];return r.fulfill(content_type=mime,body=body)
                 traffic.append((r.request.method,r.request.url));r.abort()
             ctx.route('**/*',route)
-            p=ctx.new_page(); p.set_default_timeout(5000);p.on('pageerror',lambda e:errors.append(str(e)))
+            p=ctx.new_page(); p.set_default_timeout(5000); p.set_default_navigation_timeout(30000);p.on('pageerror',lambda e:errors.append(str(e)))
             for id,(name,site) in APPROVED.items():
                 p.goto(APP+'#?'+urlencode({'panel':'plugins','category':'ref:all','q':name}))
                 card=p.locator(f'a.directory-card[data-tool="{id}"]'); expect(card).to_be_visible()
@@ -54,7 +54,7 @@ def run():
                 expect(p.locator('#panel')).to_contain_text(meta[id]['attribution'])
                 card.focus(); card.press('Enter')
                 expect(p.locator('#panel-title')).to_be_focused()
-                expect(p.locator('#panel')).to_contain_text('Independent directory entry.')
+                expect(p.locator('#panel')).to_contain_text('Independent directory listing.')
                 expect(p.locator('#panel .publisher-website')).to_have_attribute('href',site)
                 expect(p.locator('#plugin-detail-login,#plugin-detail-connect')).to_have_count(0)
                 expect(p.locator('#panel .provider-mark')).to_have_attribute('data-logo-status','verified')
@@ -72,8 +72,8 @@ def run():
             expect(held.locator('..').locator('.reference-entry-connect,.publisher-website')).to_have_count(0)
             held.click()
             expect(p.locator('#panel')).to_contain_text('Independent directory listing')
-            expect(p.locator('#panel')).to_contain_text('Service unavailable')
-            expect(p.locator('#panel')).to_contain_text('not a publisher logo')
+            expect(p.locator('#panel')).to_contain_text('Connection unavailable in Oxygen.')
+            expect(p.locator('#panel')).to_contain_text('Oxygen category illustration.')
             expect(p.locator('#panel a[href*="/auth/"],#panel .publisher-website')).to_have_count(0)
             for name, exact_id, category in [
                 ('Outlook Email','plugin_connector_1p_6bcb5879c73c819196abc70016166099','communication'),

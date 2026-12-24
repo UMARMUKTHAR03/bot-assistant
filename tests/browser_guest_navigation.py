@@ -100,6 +100,15 @@ def fixture(guest, browser, touch, enabled):
     else:
         expect(p.locator("#guest-settings-more-toggle")).to_be_hidden()
         expect(p.locator("#guest-interface-language")).to_be_visible()
+    expect(p.locator("#guest-language")).to_have_count(0)
+    expect(p.locator("#guest-theme")).to_have_value("light")
+    p.emulate_media(color_scheme="dark")
+    expect(p.locator("html")).to_have_attribute("data-theme", "light")
+    assert p.locator("html").evaluate("e=>getComputedStyle(e).getPropertyValue('--bg').trim()")=="#fff"
+    p.locator("#guest-theme").select_option("system")
+    assert p.locator("html").get_attribute("data-theme") is None
+    p.locator("#guest-theme").select_option("black")
+    expect(p.locator("html")).to_have_attribute("data-theme","black")
     p.locator("#guest-theme").select_option("dark")
     p.locator("#guest-interface-language").select_option("ta")
     expect(p.locator("html")).to_have_attribute("lang", "ta")
@@ -148,13 +157,11 @@ def fixture(guest, browser, touch, enabled):
     else:
         expect(choice).to_be_hidden()
     p.locator("#voice").click()
-    expect(p.locator("#dialog-title")).to_have_text("Voice in Oxygen")
-    linked_signup=p.locator("#dialog-actions a").last
-    if enabled:
-        gate(linked_signup, signup=True)
-    else:
-        expect(linked_signup).to_be_hidden()
-        gate(p.locator("#dialog-actions a").first)
+    voice=p.locator("#guest-voice")
+    expect(voice).to_be_visible();expect(voice).to_contain_text("Tap to talk")
+    expect(voice.locator('a[href*="login"]')).to_have_count(0)
+    p.keyboard.press("Escape")
+    expect(p.locator("#voice")).to_be_focused()
     p.goto(APP)
     if touch:
         p.locator("#open-sidebar").click()

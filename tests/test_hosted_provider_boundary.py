@@ -1,10 +1,22 @@
 """Hosted credential UI/route boundary; isolated local requests, no real provider or user."""
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 from app import local_personal_keys_allowed
 from tests import test_accounts
 
 class RuntimeSelection(unittest.TestCase):
+    def test_operator_only_environment_is_explicit_in_compose(self):
+        root=Path(__file__).resolve().parents[1]
+        compose=(root/"compose.yaml").read_text()
+        example=(root/".env.example").read_text()
+        self.assertIn("BOT_PROVIDER: ${BOT_PROVIDER:-ollama}",compose)
+        for variable in ("BOT_OPENAI_API_KEY","BOT_OPENAI_MODEL","BOT_OPENAI_BASE_URL","BOT_GEMINI_API_KEY","BOT_GEMINI_MODEL"):
+            self.assertIn(f"{variable}: ${{{variable}:-}}",compose)
+            self.assertIn(variable+"=\n",example)
+        self.assertIn('127.0.0.1:3000:3000',compose)
+        self.assertFalse(local_personal_keys_allowed("0.0.0.0",{"BOT_ORIGIN":"https://oxygen.example","BOT_PROVIDER":"openai","BOT_OPENAI_API_KEY":"fixture-only"}))
+
     def test_private_native_and_loopback_compose(self):
         self.assertTrue(local_personal_keys_allowed("127.0.0.1", {}))
         self.assertTrue(local_personal_keys_allowed("0.0.0.0", {"BOT_ORIGIN":"http://127.0.0.1:3000"}))

@@ -1,5 +1,10 @@
 import {createOxygenFirebaseBridge} from "/auth/firebase/bridge.mjs";
 import {authPostReferrer,mountNativeFirebaseForm,showLoginFailure,showResetCooldown,RESET_WAIT_MS} from "/auth/firebase/flow.mjs";
+// Honor explicit guest theme choices; fresh accounts start in light mode.
+try {
+  const theme=localStorage.getItem("oxygen-preview-theme");
+  if(["light","dark","black","system"].includes(theme))document.documentElement.dataset.authTheme=theme;
+} catch {}
 const form=document.querySelector("form"), status=document.querySelector("#status");
 try {
   const response=await fetch("/auth/firebase/config",{credentials:"same-origin",cache:"no-store",redirect:"error"});
@@ -8,7 +13,7 @@ try {
   const qrPhone=["#qr-phone","#qr-phone-signup"].includes(location.hash);
   if(qrPhone)document.querySelector("#qr-phone-instructions").hidden=false;
   const signupMode=["#signup","#qr-phone-signup"].includes(location.hash) && typeof flow?.signup==="function";
-  if(signupMode){document.querySelector("#auth-title").textContent="Create your Oxygen account";const login=document.querySelector("#return-login");login.hidden=false;
+  if(signupMode){document.title="Create your Oxygen account";document.querySelector("#auth-title").textContent="Create your Oxygen account";document.querySelector("#auth-email-mode").textContent="Create an Oxygen email account";const login=document.querySelector("#return-login");login.hidden=false;
     login.addEventListener("click",event=>{event.preventDefault();history.replaceState(null,"",qrPhone?"/auth/firebase/login#qr-phone":"/auth/firebase/login");location.reload();});
     form.querySelector("button[type=submit]").textContent="Create account";form.setAttribute("aria-label","Create your Oxygen account");form.elements.password.autocomplete="new-password";document.querySelector("#signup-notice").hidden=false;}
   const passwordToggle=document.querySelector("#auth-password-toggle");

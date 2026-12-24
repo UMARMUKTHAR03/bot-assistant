@@ -57,9 +57,10 @@ function setOxygenLocale(value, reset=false) {
 
 const oxygenThemeKey = "oxygen-preview-theme";
 const oxygenThemes = [["system","System"],["light","Light"],["dark","Dark"],["black","Black"]];
-let oxygenThemePreference = "system";
+const oxygenDefaultTheme=document.body.dataset.guestAuth ? "light" : "system";
+let oxygenThemePreference = oxygenDefaultTheme;
 function applyShade(value) {
-  oxygenThemePreference = oxygenThemes.some(([key]) => key === value) ? value : "system";
+  oxygenThemePreference = oxygenThemes.some(([key]) => key === value) ? value : oxygenDefaultTheme;
   // Without an explicit override, CSS follows the current OS setting, including live changes.
   if (oxygenThemePreference === "system") delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = oxygenThemePreference;
@@ -75,7 +76,7 @@ try {
   applyShade(localStorage.getItem(oxygenThemeKey));
   const saved = localStorage.getItem("oxygen-preview-dictation-language");
   if (languages.some(([value]) => value === saved)) dictationLanguage = saved;
-} catch {}
+} catch {applyShade(null);}
 function savePreference(name, value) {
   try { localStorage.setItem(name,value); return true; } catch { return false; }
 }
@@ -167,7 +168,7 @@ function guestSettings(panel) {
     details.push("Clearing this tab cannot recall data already sent. Oxygen has no model-training switch here.");
     processing = details.join(" ");
   }
-  about.append(textNode("h3",uiText(publicText || publicMic ? "Privacy and model processing" : "Privacy and model training")),textNode("p",uiText(processing)));
+  if(!document.body.dataset.guestAuth) about.append(textNode("h3",uiText(publicText || publicMic ? "Privacy and model processing" : "Privacy and model training")),textNode("p",uiText(processing)));
   const privacy = buttonLink("Privacy","#?panel=privacy");
   privacy.id="guest-settings-privacy";
   privacy.onclick = event => {
@@ -186,5 +187,6 @@ function guestSettings(panel) {
   more.open=!guestSettingsCompact.matches || guestSettingsMoreOpen || history.state?.oxygenGuestSettingsReturn==="privacy";
   summary.addEventListener("click",()=>{if(guestSettingsCompact.matches)guestSettingsMoreOpen=!more.open;});
   more.append(summary,general.querySelector("#guest-interface-language").closest(".settings-row"),general.querySelector("#guest-language").closest(".settings-row"),resetLocale,localeStatus,controls,account);
+  if(document.body.dataset.guestAuth && more.querySelector("#guest-language")?.disabled) more.querySelector("#guest-language").closest(".settings-row").remove();
   panel.append(more);
 }

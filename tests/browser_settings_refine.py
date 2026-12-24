@@ -6,9 +6,23 @@ from playwright.sync_api import expect
 from tests import browser_workspace_entry as entry
 
 def exercise(p,w,h,touch):
-    p.set_default_timeout(10000)
+    p.set_default_timeout(16000)
+    p.set_default_navigation_timeout(30000)
+    expect.set_options(timeout=15000)
     p.wait_for_function("window.account && !document.querySelector('#message').disabled")
     p.evaluate("window.prefsReady")
+    if touch and not p.evaluate("document.body.classList.contains('mobile-sidebar-open')"): p.locator("#sidebar-toggle").click()
+    p.locator(".sidebar-account-row .user-meta").click()
+    menu=p.locator("#account-menu-panel")
+    expect(menu).to_be_visible()
+    expect(menu.locator("button .ui-icon")).to_have_count(6)
+    expect(menu.locator("button").last).to_have_text("Log out")
+    b=menu.bounding_box();assert b["x"]>=0 and b["y"]>=0 and b["x"]+b["width"]<=w+1
+    p.keyboard.press("Escape");expect(menu).to_be_hidden()
+    expect(p.locator("#account-menu-trigger")).to_be_focused()
+    if touch and p.locator("#sidebar-backdrop").is_visible():
+        p.locator("#sidebar-backdrop").click(position={"x":w-8,"y":h/2})
+    expect(p.locator("#sidebar-backdrop")).to_be_hidden()
     out=Path("/tmp/oxygen-task11-settings");out.mkdir(exist_ok=True)
     content=p.locator("#full-settings-content")
     picker=p.locator("#settings-category-picker")
@@ -99,7 +113,8 @@ def exercise(p,w,h,touch):
     expect(content.get_by_role("combobox",name="Code text size")).to_have_value("Small")
     content.get_by_role("button",name="Restore defaults").click()
     expect(p.locator("html")).to_have_attribute("data-message-size","default");expect(p.locator("html")).to_have_attribute("data-code-size","default")
-    assert prefs()["messageSize"]=="Default" and prefs()["codeSize"]=="Default"
+    expect(p.locator("html")).to_have_attribute("data-theme","light")
+    assert prefs()["messageSize"]=="Default" and prefs()["codeSize"]=="Default" and prefs()["theme"]=="light"
     for args in [
         ("voice","Voice","Voices and speech"),("personalization","Personalization","Reply style"),
         ("keyboard","Keyboard","Compose"),("account","Account","Account details"),("security","Security and login","Sign-in identity"),

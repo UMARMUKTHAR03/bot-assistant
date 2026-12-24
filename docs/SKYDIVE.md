@@ -10,11 +10,11 @@ Oxygen implements a browser screen guide and a separate local desktop helper. Op
 4. Ask “Find Email” to locate a visible label. The host uses English text recognition. For questions about objects, controls without text, or the next step in a workflow, connect an OpenAI or Gemini model with image support in **Model & API**. The selected model can return up to four numbered pins. Use **Enlarge → Actual size** to inspect the marked frame. Check annotations before acting.
 5. Drag the header to reposition the guide. **Stop**, closing, minimizing or pressing **Escape** twice in the guide releases capture. Stop does not recall an already submitted frame. To inspect another moment from a video, choose **Choose another moment**.
 
-![Numbered marker on a test login page](screens/skydive.webp)
+The screen marker is an Oxygen guidance overlay; it is not autonomous control of an external desktop app.
 
 ## In a voice call
 
-Use the video button and choose a camera or a screen. Check the local preview. Oxygen sends one still frame with each spoken question while sharing is on. For a question about current news, weather or another live source, **Stop sharing** first. A shared frame switches that turn to visual guidance. The model cannot continuously watch a video or hear its soundtrack from these frames.
+In a Dot call, open Options and choose a camera or a screen. Check the local preview. Oxygen sends one still frame with each spoken question while sharing is on. For a question about current news, weather or another live source, **Stop sharing** first. A shared frame switches that turn to visual guidance. The model cannot continuously watch a video or hear its soundtrack from these frames.
 
 **Mute** pauses new spoken questions. **Stop sharing** releases the camera or screen while conversation continues. Minimizing on mobile, ending the call or leaving the page also releases the video track. If a browser or OS blocks access, use HTTPS, allow the requested permission and retry. A mobile OS may suspend the tab when you switch apps.
 

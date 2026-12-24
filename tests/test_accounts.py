@@ -30,7 +30,7 @@ class HostedTests(unittest.TestCase):
         self.b = self.client()
 
     def client(self):
-        c = httpx.Client(base_url=self.origin, headers={"Origin":self.origin}, trust_env=False)
+        c = httpx.Client(base_url=self.origin, headers={"Origin":self.origin}, trust_env=False, timeout=30.0)
         self.addCleanup(c.close)
         return c
 

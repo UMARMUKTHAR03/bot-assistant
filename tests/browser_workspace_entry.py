@@ -156,7 +156,7 @@ def run(viewports=((1363,936,False),(500,744,True),(320,568,True))):
             browser=pw.chromium.launch(executable_path=os.getenv("OXYGEN_TEST_CHROMIUM"),args=["--disable-background-networking"])
             for width,height,touch in viewports:
                 ctx=browser.new_context(viewport={"width":width,"height":height},has_touch=touch,is_mobile=touch,
-                                        reduced_motion="reduce",locale="en-US",service_workers="block")
+                                        reduced_motion="reduce",locale="en-US",service_workers="block",color_scheme="dark")
                 blocked=[]
                 def guard(r):
                     if r.request.url.startswith(origin+"/"): return r.continue_()

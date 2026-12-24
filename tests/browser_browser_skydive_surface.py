@@ -79,7 +79,7 @@ def exercise(browser,origin,width,height):
     go(loc("#browser-takeover"));expect(loc("#browser-control-label")).to_have_text("You have control")
     expect(loc("#browser-mode-note")).to_be_visible();expect(loc("#browser-type-form")).to_be_hidden()
     proof("browser-hosted-control")
-    go(loc("#browser-takeover"));expect(loc("#browser-control-label")).to_contain_text("has control")
+    go(loc("#browser-takeover"));expect(loc("#browser-control-label")).to_have_text("Assistant mode")
     # A capable local fixture may expose text entry only while the owner has
     # control. Hosted reading restrictions above remain unchanged.
     page.evaluate("fx.state.restricted=false")
@@ -114,6 +114,8 @@ def exercise(browser,origin,width,height):
     page.evaluate("fx.grants[0]()");ready(page,"fx.streams.length===1 && fx.streams[0].stops===1")
     go(sky.get_by_role("button",name="Expand Skydive"))
     expect(sky.locator(".sky-result")).to_contain_text("microphone are off")
+    expect(sky.get_by_role("button",name="Guide me")).to_be_visible()
+    expect(sky.get_by_role("button",name="Oxygen actions")).to_be_visible()
     field=sky.get_by_label("Ask Skydive")
     go(sky.get_by_role("button",name="Speak to Skydive"))
     ready(page,"fx.micStarts===1")

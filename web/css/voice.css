@@ -231,8 +231,8 @@
 @media(max-width:42rem) {
     /* Phone-style surface: character and timer above, familiar Audio/End/Mute. */
     body.call-active #side-rail #call-panel[data-mode="dot"] {
-        color:#fff;background:radial-gradient(ellipse at 38% 0%,#30abdf66,transparent 45%),linear-gradient(160deg,#176b9c,#123d82 80%);
-        --call-control:#ffffff24;--ink:#fff;--muted:#d9edff;--page:#164f8b;
+        color:#fff;background:#0a0b0c;
+        --call-control:#28282d;--ink:#fff;--muted:#c9c9ca;--page:#0a0b0c;
     }
     body.call-active #call-panel[data-mode="dot"] .call-identity .cloud-avatar {width:min(5rem,18dvh)}
     body.call-active #call-panel[data-mode="dot"] #call-timer {font-size:clamp(1.65rem,7vw,2.4rem)}
@@ -240,8 +240,8 @@
     #call-panel[data-mode="dot"] .call-controls #call-end {order:1}
     #call-panel[data-mode="dot"] .call-controls #call-mute {order:2}
     #call-panel[data-mode="dot"] .call-controls #call-end .call-control-icon {background:#d92e46}
-    #call-panel[data-mode="dot"] #call-status {color:#e2f2ff}
-    #call-panel[data-mode="dot"] #call-cc[aria-pressed=true] {color:#144681}
+    #call-panel[data-mode="dot"] #call-status {color:#c9c9ca}
+    #call-panel[data-mode="dot"] #call-cc[aria-pressed=true] {color:#fff;background:#38383a}
     /* Standard Voice: dark canvas, animated-by-real-mic orb, text remains in
        its own thread. Sharing stays explicit and the same safe browser picker. */
     body.call-active #side-rail #call-panel[data-mode="voice"] {
@@ -352,3 +352,12 @@
   #call-bar #call-restore:hover {background:var(--subtle)}
 }
 #call-bar #bar-mute[aria-pressed=true] {background:var(--ink);color:var(--page)}
+
+/* Compact Dot calls keep only key controls visible; captions and deliberate
+   camera sharing live under one accessible options toggle. */
+.call-options {display:flex;align-items:center;justify-content:center;gap:.35rem}
+.call-options[hidden] {display:none!important}
+#call-options-toggle {font-size:.8rem;min-width:2rem;min-height:2rem;padding:.25rem .5rem;border-radius:1rem;background:var(--call-control);color:var(--ink)}
+#call-panel[data-mode=dot] #call-options-toggle[aria-expanded=false] ~ :is(#call-video,#call-cc) {display:none!important}
+#call-panel[data-mode=dot] .call-options :is(#call-video,#call-cc) {position:static!important;inset:auto!important}
+@media(max-width:42rem){#call-panel[data-mode=dot] #call-options-toggle {min-height:44px}}

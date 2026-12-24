@@ -6,9 +6,8 @@ These instructions describe the account workspace, **not** the public guest scre
 
 Open **Skydive** beside your profile, in the composer **+** menu or in **More** on a phone. Press **Ctrl + Space** to open it from the keyboard. Try “Find voice settings”, then choose **Do it**. Share a screenshot, camera, screen or paused video frame to locate a visible label. Connect a vision model for scene analysis.
 
-![Skydive locating an email field on a sample screenshot](screens/skydive.webp)
 
-- **Dot tasks** turn “Remind me to stretch in 15 minutes every day” into a [schedule you can review](screens/review-task.webp). Schedule summaries and public research, check activity or export a calendar event.
+- **Dot tasks** turn “Remind me to stretch in 15 minutes every day” into a schedule you can review. Schedule summaries and public research, check activity or export a calendar event.
 - **Email** accepts an uploaded `.eml` message for analysis. Choose **Draft email** under a reply to edit it and download a draft. You choose when to send from your email client.
 - **Desktop helper** can find a visible label locally and click it once after confirmation. It runs separately from the website.
 
@@ -29,7 +28,7 @@ Model calls can send conversation context, selected memory, instructions and att
 
 Ask “What’s the weather in Chennai?” or “Convert 100 USD to INR”. Without a personal key, enable **Online research** first. The built-in tools can retrieve weather estimates, dated exchange rates, BBC headlines, Wikipedia summaries and scholarly results. For broader coverage, choose a search-capable API model or configure a search service. Check source links, timestamps and location before relying on an answer.
 
-[Dot welcome](screens/dot.webp) · [API setup](screens/api.webp) · [Sourced weather response](screens/weather.webp) · [Voice transcript with source](screens/call-sources.webp) · [Sign-in and registration](screens/registration.webp)
+See the [current fixture screenshot gallery](screens/README.md).
 
 ## Get around
 
@@ -39,23 +38,23 @@ Ask “What’s the weather in Chennai?” or “Convert 100 USD to INR”. With
 | Press **Ctrl / ⌘ + K** to search actions, chat titles and message text. Use **Ctrl / ⌘ + Shift + S** to collapse the sidebar. | Hold a tool in **More** to pin it. Keep up to two extra tabs. Hold a pinned tab to replace or unpin it. |
 | Select **Instant** beside the microphone to adjust response effort. The **Oxygen** menu can restore the separate **Chat** and **Work** tabs. | Tap **Ask anything** to expand the composer and reveal effort, voice and temporary chat controls. |
 
-| Phone home | More tools | Voice call |
-| --- | --- | --- |
-| ![Home](screens/mobile.webp) | ![Tools and search](screens/more.webp) | ![Full-screen voice call](screens/mobile-call.webp) |
+| Phone home | Dot call |
+| --- | --- |
+| ![Home](screens/native-phone-home.webp) | ![Dot call UI with synthetic microphone](screens/native-phone-call.webp) |
 
 ## Talk to Dot
 
 1. Open Oxygen on HTTPS or localhost. Choose the **waveform** to start a voice chat, or select **Dot → Call**. Give your browser microphone access.
-2. Speak when **Listening** appears. After a pause, Oxygen transcribes your speech, streams a reply and plays it aloud. **Settings → Voice** controls language, input and output devices, pause duration and optional interruption by speaking. Headphones help prevent feedback.
+2. Speak when **Mic on** (Dot) or **Listening** (Voice) appears. After a pause, Oxygen transcribes your speech, streams a reply and plays it aloud. **Settings → Voice** controls language, input and output devices, pause duration and optional interruption by speaking. Headphones help prevent feedback.
 3. Use **Mute** to release microphone input or **Interrupt** to stop a reply. Drag the desktop call card by its header, or minimize and restore it on a phone.
-4. The video button shares a camera or screen when supported. Each spoken question sends one frame to Oxygen and any connected vision provider. Avoid sensitive screens. **Stop sharing** returns to ordinary conversation and web research.
-5. Toggle **CC** for captions. Open **Call transcript** for live text and source links. **End Call** saves a call card in the conversation. Reopen it to read or download the transcript. Switching to another chat ends the call.
+4. In a Dot call, open Options to choose explicit camera or screen sharing when supported. Each spoken question sends one frame to Oxygen and any connected vision provider. Avoid sensitive screens. **Stop sharing** returns to ordinary conversation and web research.
+5. Open Options and toggle captions for live text. Open **Call transcript** for live text and source links. **End Call** saves a call card in the conversation. Reopen it to read or download the transcript. Switching to another chat ends the call.
 
 If Dot mishears a name or place, check the transcript and repeat the question with a clear city name. For English with the embedded workspace speech decoder, select **Settings → Voice → Speech language → English** to enable an English vocabulary hint. Verify locations against the linked source.
 
 The **microphone** beside the composer is for dictation. Confirm a recording to insert text, check the words, then send it. Calls require a saved chat because they keep a transcript.
 
-![Desktop call card and transcript from a simulated microphone test](screens/transcript.webp)
+[Call screenshot](screens/native-phone-call.webp) (synthetic media fixture).
 
 ## Work with messages and files
 
@@ -65,17 +64,4 @@ The **microphone** beside the composer is for dictation. Confirm a recording to 
 - **Space** organizes uploaded and generated files, including PDFs, Office documents, slides and spreadsheets. **Coding workspace** supports local project files, Git diffs and sandboxed JavaScript checks.
 - **Settings** includes appearance, instructions, memory, voice, usage, storage, privacy and account security. The usage chart counts user messages over seven UTC days.
 
-<details>
-<summary>Explore the workspace screenshots</summary>
-
-| Tools | Separate Work layout |
-| --- | --- |
-| ![Composer tools](screens/tools.webp) | ![Work](screens/work.webp) |
-| **Space** | **Plugins** |
-| ![Space files](screens/space.webp) | ![Plugin directory](screens/plugins.webp) |
-| **Settings** | **Usage** |
-| ![Settings](screens/settings.webp) | ![Activity chart](screens/usage.webp) |
-
-[Voice settings](screens/voice.webp) · [Mobile settings](screens/mobile-settings.webp) · [Search](screens/search.webp)
-
-</details>
+[Desktop workspace](screens/native-desktop-home.webp) · [Composer tools](screens/native-desktop-tools.webp) · [Example output](screens/native-desktop-output.webp)

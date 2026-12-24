@@ -747,7 +747,10 @@
             if (epoch === threadEpoch && thread === activeThreadId) addFiles([file]);
         }) : sidebarSpaceBtn.click();
     };
-    const prefix = value => setInput(value + input.value);
+    const prefix = value => {
+        const draft=input.value.replace(/^(?:Deep research: |Search online: )+/i,"");
+        setInput(value+draft);
+    };
     const research = deep => {
         prefix(deep ? "Deep research: " : "Search online: ");
         if (window.personalProvider ? window.personalProvider.search === "off" : !profile?.onlineResearch) openResearchSettings();
@@ -778,7 +781,6 @@
     window.syncAttachmentChoices();
     window.addEventListener("threadchange", window.syncAttachmentChoices);
     window.addEventListener("resize", window.syncAttachmentChoices);
-    tool("Skydive", "Get help with your screen", "skydive", () => window.openSkydive());
     tool("Add Space files", "Browse your account library", "space", pick);
     const projectFileTool = tool("Project files", "Link, remove or attach files in this project", "space", () => {
         const project=activeProject(), epoch=threadEpoch, thread=activeThreadId;
@@ -817,6 +819,7 @@
     tool("Work in a project", "Start a chat in a project", "space", chooseProject);
     tool("Deep research", "Prepare a research question", "bulb", () => research(true));
     tool("Sketch", "Draw and attach an image", "edit", showSketch);
+    tool("Skydive", "Get help with your screen", "skydive", () => window.openSkydive());
     // Saved chats keep one boolean in their owner's workspace. Temporary and unsent
     // drafts keep it in memory only; never put study topics in browser storage here.
     let ephemeralStudy = false, studyPending = false;
@@ -1284,7 +1287,7 @@
         await window.prefsReady;
         document.body.classList.toggle("sidebar-collapsed", !!read("collapsed", false));
         renderPins();
-        if (!savedTheme && !window.prefs?.theme) applyTheme("black");
+        if (!savedTheme && !window.prefs?.theme) applyTheme("light");
         syncShell();
         try {showModel(await request("/api/settings"));} catch { /* The model menu reports provider errors. */ }
     });

@@ -17,8 +17,7 @@
 #public-mic-wave{width:100%;display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--muted);padding-inline:12px;transition:background-color .15s ease,border-color .15s ease,color .15s ease}
 #public-mic-wave:hover:not(:disabled){background:var(--hover);color:var(--fg)}
 #public-mic-wave span{display:flex;justify-content:center;align-items:center;gap:4px}
-#public-mic-wave[aria-pressed="true"]{background:var(--chip);color:var(--chip-text);border-color:#5a87d9;box-shadow:0 0 0 1px color-mix(in srgb,#5a87d9 35%,transparent);font-weight:600}
-#public-mic-wave[aria-pressed="true"]::after{content:"Live ON";font-size:.72rem;line-height:1;letter-spacing:.01em;white-space:nowrap}
+#public-mic-wave[aria-pressed="true"]{background:var(--chip);color:var(--chip-text);border-color:var(--fg);box-shadow:inset 0 0 0 1px var(--fg);font-weight:600}
 #public-mic-wave i{width:3.5px;height:14px;background:currentColor;border-radius:999px;transform:scaleY(.35);opacity:.65}
 #public-mic-wave[aria-pressed="true"] i{opacity:1}
 /* Wave animates ONLY while live draft is explicitly ON, so ON stays visually ON until Stop or OFF. */
@@ -30,3 +29,15 @@
 #public-mic-transcript{margin:.3rem 0 .5rem;border:1px solid var(--line);border-radius:12px;max-width:100%;overflow-wrap:anywhere}
 @keyframes public-mic-bars {from{transform:scaleY(.35)}to{transform:scaleY(1.1)}}
 @media(prefers-reduced-motion:reduce){#public-mic-wave i{animation:none!important}}
+#guest-mic-permission {background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:18px;padding:20px;max-width:min(360px,90vw)}
+#guest-mic-permission::backdrop {background:#0006}
+#guest-mic-permission h2 {margin:0;font-size:1.25rem}
+#guest-mic-permission p {margin:.75rem 0 1.25rem}
+#guest-mic-permission .dialog-actions {display:flex;gap:.5rem;justify-content:flex-end}
+#guest-voice {width:min(395px,92vw);max-height:90dvh;overflow:auto;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:22px;padding:24px}
+#guest-voice::backdrop {background:#0006}
+#guest-voice h2 {margin:0 0 .5rem}
+#guest-voice #guest-voice-privacy,#guest-voice label {color:var(--muted);font-size:.9rem}
+#guest-voice p:empty {display:none}
+#guest-voice .dialog-actions {display:flex;gap:8px;align-items:center;margin-top:18px}
+#guest-voice button {min-height:44px}

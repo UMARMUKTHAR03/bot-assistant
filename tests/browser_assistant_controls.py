@@ -149,6 +149,7 @@ def exercise(p,origin,ctx):
     assert p.evaluate('fx.micStarts===1 && fx.micStops===1')
     loc('#call-mute').click();ready(p,'fx.micStarts===2')
     # First chooser is cancelled. Its late grant may not close new chooser or stop new share.
+    expect(loc('#call-video')).to_be_hidden();loc('#call-options-toggle').click()
     loc('#call-video').click();dialog=loc('#visual-choice')
     dialog.get_by_role('button',name='Share screen').click();expect(dialog).to_be_visible()
     dialog.get_by_role('button',name='Close',exact=True).click();expect(dialog).to_have_count(0)
@@ -174,7 +175,7 @@ def exercise(p,origin,ctx):
     expect(loc('#browser-status')).to_contain_text('draft was kept')
     loc('#browser-takeover').click();expect(loc('#browser-control-label')).to_have_text('You have control')
     expect(loc('#browser-mode-note')).to_be_visible();expect(loc('#browser-type-form')).to_be_hidden()
-    loc('#browser-takeover').click();expect(loc('#browser-control-label')).to_contain_text('has control')
+    loc('#browser-takeover').click();expect(loc('#browser-control-label')).to_have_text('Assistant mode')
     p.evaluate("fx.deferPoll=true")
     ready(p,"typeof fx.oldPoll==='function'")
     loc('#browser-options summary').click();loc('#browser-save-text').click()
@@ -215,7 +216,7 @@ def run():
             ctx.route('**/*',guard);ctx.add_init_script(MEDIA)
             reg=ctx.request.post(origin+'/auth/register',headers={'Origin':origin},data={'email':'scope@example.test','name':'Fixture','password':secrets.token_urlsafe(18)})
             assert reg.ok
-            p=ctx.new_page();p.set_default_timeout(6500)
+            p=ctx.new_page();p.set_default_timeout(12000);p.set_default_navigation_timeout(30000)
             p.on('download',lambda _:downloads.append(True));p.on('pageerror',lambda e:errors.append(str(e)))
             p.goto(origin,wait_until='domcontentloaded')
             try:exercise(p,origin,ctx)

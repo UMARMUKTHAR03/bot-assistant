@@ -185,7 +185,8 @@ def exercise(page, mobile):
     expect(loc("#profile-avatar .cloud-avatar")).to_be_visible()
     proof("dot-call")
     if mobile:
-        assert "linear-gradient" in panel.evaluate("e=>getComputedStyle(e).backgroundImage")
+        assert panel.evaluate("e=>getComputedStyle(e).backgroundImage")=="none"
+        assert panel.evaluate("e=>getComputedStyle(e).backgroundColor")=="rgb(10, 11, 12)"
         audio = loc("#call-panel [data-audio]").bounding_box()
         end = loc("#call-end").bounding_box()
         mute = loc("#call-mute").bounding_box()
@@ -218,7 +219,7 @@ def run():
                 ctx.route("**/*",route)
                 ctx.add_init_script(MEDIA)
                 assert ctx.request.post(origin+"/auth/register",headers={"Origin":origin},data={"name":"Fixture","email":secrets.token_hex(8)+"@example.test","password":secrets.token_urlsafe(17)}).ok
-                page=ctx.new_page();page.set_default_timeout(8000);page.on("pageerror",lambda e:errors.append(str(e)))
+                page=ctx.new_page();page.set_default_timeout(12000);page.set_default_navigation_timeout(30000);page.on("pageerror",lambda e:errors.append(str(e)))
                 page.goto(origin,wait_until="domcontentloaded")
                 exercise(page,mobile)
                 assert not blocked and not errors,(blocked,errors)

@@ -289,7 +289,7 @@
       const pickIcon = document.createElement("i");
       if (typeof icon === "function") pickIcon.innerHTML = icon("clip");
       const pickText = document.createElement("span");
-      const rawLabel = filesEndpoint() ? "Parse file (2 MB max)" : "Preview file (2 MB max)";
+      const rawLabel = filesEndpoint() ? "Add files" : "Preview a document";
       pickText.dataset.oxygenText = rawLabel;
       pickText.textContent = typeof uiText === "function" ? uiText(rawLabel) : rawLabel;
       localBtn.append(pickIcon, pickText);
@@ -297,11 +297,13 @@
         if (typeof setMenu === "function") setMenu(false, true);
         input.click();
       };
+      if (filesEndpoint() && document.body.dataset.guestAuth) filesMenuBtn.hidden=true;
       if (loginHeading) loginHeading.before(localBtn);
       else filesMenuBtn.before(localBtn);
     }
     const privacyMenuLink = document.getElementById("public-data-use");
-    if (privacyMenuLink && toolsMenu.contains(privacyMenuLink)) {
+    if (privacyMenuLink && document.body.dataset.guestAuth) privacyMenuLink.remove(); // Already reachable from the persistent footer.
+    else if (privacyMenuLink && toolsMenu.contains(privacyMenuLink)) {
       const privIcon = document.createElement("i");
       if (typeof icon === "function") privIcon.innerHTML = icon("help");
       const privLabel = privacyMenuLink.textContent.trim();
@@ -388,7 +390,7 @@
     const note = document.getElementById("image-help");
     note.removeAttribute("data-oxygen-text");
     note.textContent = imageEndpoint
-      ? "Generate sends only this description to Cloudflare Workers AI. Photos and chat history are not sent. Image size is chosen by the model."
+      ? "Only your description is sent to Cloudflare Workers AI."
       : "Local image fixture only. No live generation.";
     const sendBtn = form.querySelector("#image-send");
     sendBtn.title = imageEndpoint ? "Generate image" : "Generate fixture";
@@ -621,16 +623,16 @@
   if (popover && document.body.dataset.guestResearch==="brief" && searchEndpoint) {
     const summaryOn=document.body.dataset.guestSynthesis==="groq-snippets";
     const el=(tag,id,text)=>{const n=document.createElement(tag);if(id)n.id=id;if(text)n.textContent=text;return n;};
-    const opener=el("button","guest-brief-open","Open evidence brief");opener.type="button";opener.className="pill primary";
-    $("sidebar-research-copy").textContent="Collect excerpts from up to two web searches. Full source pages are not reviewed.";
+    const opener=el("button","guest-brief-open","Start research");opener.type="button";opener.className="pill primary";
+    $("sidebar-research-copy").textContent="Search web excerpts, not full pages.";
     popover.querySelector(".research-popover-actions").prepend(opener);
-    const dlg=el("dialog","guest-brief-dialog"), form=el("form","guest-brief-form"), title=el("h2","guest-brief-title","Research evidence brief");
+    const dlg=el("dialog","guest-brief-dialog"), form=el("form","guest-brief-form"), title=el("h2","guest-brief-title","Deep research");
     dlg.setAttribute("aria-labelledby",title.id);
     const question=el("textarea","guest-brief-query"), label=el("label",null,"Research question");
     label.htmlFor=question.id; question.required=true;question.maxLength=300;question.rows=3;
     const choice=el("input","guest-brief-opt-in");choice.type="checkbox";choice.autocomplete="off";
-    const opt=el("label");opt.className="guest-brief-consent";opt.append(choice,document.createTextNode(" Also send this question and up to five numbered excerpts to Groq for an unverified interpretation, for this run only."));opt.hidden=!summaryOn;
-    const info=el("p",null,"Run sends only this question and possibly a primary-source variation to Tavily. No chat history or files are included. Stop only stops waiting; an authorized run can still finish and use quota.");
+    const opt=el("label");opt.className="guest-brief-consent";opt.append(choice,document.createTextNode(" Also summarize the question and up to five excerpts with Groq."));opt.hidden=!summaryOn;
+    const info=el("p",null,"Run shares your question with Tavily for up to two searches. Stopping does not cancel a submitted search.");
     info.className="guest-brief-info";
     const actions=el("div");actions.className="research-popover-actions";
     const run=el("button","guest-research-run","Run brief"), stop=el("button","guest-research-cancel","Stop waiting"), close=el("button","guest-brief-close","Close");

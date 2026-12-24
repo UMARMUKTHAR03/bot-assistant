@@ -13,13 +13,14 @@ Oxygen is an independent, responsive AI workspace for chat, voice, research, fil
 - **Local-first option:** Ollama and Whisper on your own machine, or a personal OpenAI / Google Gemini API key in the local workspace.
 - **Responsive design:** desktop and compact mobile-web layouts with keyboard, touch and accessible navigation. Oxygen is a website, not the native ChatGPT iOS/Android app. See the [mobile web behavior and platform boundaries](docs/MOBILE_WEB.md).
 
-[**Launch Oxygen ↗**](https://bot-assistant-umarmukthar03.onrender.com/) · [GitHub source](https://github.com/UMARMUKTHAR03/bot-assistant)
-
 | Choose this | What you need | Who processes the request? |
 | --- | --- | --- |
 | **[Hosted guest](https://bot-assistant-umarmukthar03.onrender.com/)** | A browser. Some actions require sign-in; enabled services and quotas vary. | Oxygen's server and the provider for the selected tool. No operator key is distributed to visitors. |
+| **[Your own deployed server](docs/DEPLOYMENT.md#provider-hosting)** | Operate an independent HTTPS Oxygen instance and configure your own model key privately as the operator. | Your server and configured provider; each service uses its own quota and billing. |
 | **[Local workspace](docs/LOCAL_RUNTIME.md)** | Docker Compose or the Python setup below; a first download of the models. | Ollama handles chat and Whisper handles dictation on your computer. There is no cloud per-message quota for local inference. |
 | **Local workspace + your API key** | A local account and your own supported OpenAI or Google Gemini key. | Your local server forwards selected data to **your** provider. That provider's usage limits and charges apply. |
+
+The shared hosted demo does not accept visitor API keys. Your own server uses private operator environment settings; local personal connections are scoped to your login and device.
 
 ### What to try
 
@@ -32,37 +33,23 @@ Oxygen is an independent, responsive AI workspace for chat, voice, research, fil
 
 These are actual rendered Oxygen web screens, captured using disposable local fixtures; the phone examples are responsive Chromium browser viewports, not a physical phone or the native app. Inference and call media in the examples are synthetic. No production credentials or personal conversations are included.
 
-### Guest and authentication
-
-| Desktop guest | Phone login | Tablet tools |
-| --- | --- | --- |
-| ![Desktop guest workspace](docs/screens/release-desktop-home.webp) | ![Phone-sized Oxygen sign-in](docs/screens/release-phone-login.webp) | ![Tablet-sized guest tools catalog](docs/screens/release-tablet-plugins.webp) |
-
-### Signed-in workspace
-
-| Desktop workspace | Example generated chat response |
+| Guest home | Phone-sized sign-in |
 | --- | --- |
-| ![Desktop Oxygen workspace](docs/screens/native-desktop-home.webp) | ![A sample release checklist rendered in Oxygen chat](docs/screens/native-desktop-output.webp) |
+| ![Oxygen guest home](docs/screens/release-desktop-home.webp) | ![Oxygen independent sign-in](docs/screens/release-phone-login.webp) |
 
-| Phone workspace | Phone tools | Phone settings |
-| --- | --- | --- |
-| ![Compact Oxygen home](docs/screens/native-phone-home.webp) | ![Compact Oxygen More navigation](docs/screens/native-phone-more.webp) | ![Compact settings](docs/screens/native-phone-settings.webp) |
+| Desktop workspace | Phone workspace |
+| --- | --- |
+| ![Desktop Oxygen workspace](docs/screens/native-desktop-home.webp) | ![Compact Oxygen workspace](docs/screens/native-phone-home.webp) |
 
-### Dot, voice and calls
+[Composer tools](docs/screens/native-desktop-tools.webp) · [Sample response](docs/screens/native-desktop-output.webp) · [Dot call](docs/screens/native-phone-call.webp)
 
-| Desktop Dot | Phone Dot | Phone call |
-| --- | --- | --- |
-| ![Dot overview on desktop](docs/screens/native-desktop-dot.webp) | ![Dot overview on a phone-sized viewport](docs/screens/native-phone-dot.webp) | ![Dot call UI with simulated microphone](docs/screens/native-phone-call.webp) |
-
-More screenshots: [attachment controls](docs/screens/native-phone-tools.webp) · [standard Voice](docs/screens/native-phone-voice.webp) · [Dot profile](docs/screens/native-phone-profile.webp) · [minimized call](docs/screens/native-phone-call-minimized.webp) · [Skydive example](docs/screens/skydive.webp) · [signed-in Plugins](docs/screens/plugins.webp) · [Space](docs/screens/space.webp) · [source-backed output](docs/screens/weather.webp) (historical result, not today's weather).
-
-[Current screenshot capture procedure](docs/screens/README.md) · [Workspace guide](docs/WORKSPACE.md).
+See [screenshot provenance and recreation](docs/screens/README.md).
 
 ## Features and limits
 
 | Feature in this source tree | Scope / current verification boundary |
 | --- | --- |
-| Hosted chat and dictation | Groq-backed guest chat and speech have separate request limits. Fixture tests cover conversation isolation and an editable final transcript. A simulated microphone is not a physical-device test. |
+| Hosted chat and dictation | Groq-backed guest chat and speech have separate limits. Explicit guest Voice offers one recorded turn at a time without sign-in; it is not full-duplex calling. Fixture tests cover conversation isolation, editable transcripts, and Voice cancellation. Physical microphones and live providers still require verification. |
 | Guest search and research | Optional Tavily Basic provides links and snippets; an evidence brief can make a second search and return partial results. Groq interpretation is separate and requires explicit selection. A working source link does not prove every result is fresh. |
 | Guest images | Optional Cloudflare Workers AI generates from a prompt. Unavailable, quota and retry states are separate from success. Fixture output does not verify today's live image generation or download. |
 | Guest files | Optional stateless parser handles UTF-8 TXT/MD/CSV/JSON and text-bearing PDF, up to **2 MiB**. The bounded PDF worker uses POSIX resource controls. It does not run files, store guest uploads, send them to a model, or extract text from a scanned PDF via OCR. |

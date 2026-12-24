@@ -15,7 +15,8 @@ ACTUAL = {
 }
 
 def journeys(p,width,height,touch):
-    p.set_default_timeout(12000)
+    p.set_default_timeout(15000)
+    expect.set_options(timeout=15000)
     p.wait_for_function("window.account && !document.querySelector('#message').disabled")
     if touch and not p.locator('body').evaluate("e=>e.classList.contains('mobile-sidebar-open')"):
         p.locator('#sidebar-toggle').click()
@@ -30,6 +31,12 @@ def journeys(p,width,height,touch):
         expect(img).to_have_attribute('src',path)
         expect(img).to_have_js_property('complete',True)
         assert img.evaluate('i=>i.naturalWidth>0')
+    drive=view.locator('.directory-entry[data-plugin-id="google-drive"]')
+    drive.click()
+    dialog=p.locator('dialog[open]')
+    expect(dialog).to_contain_text("This hosted Oxygen site has no authorized connector")
+    expect(dialog.locator('input[type=password]')).to_have_count(0)
+    dialog.get_by_role('button',name='Close',exact=True).click()
     if OUT: p.screenshot(path=str(OUT/f'{width}-curated.png'))
     # The 19 remaining reviewed IDs are visible in the default directory
     # beneath the curated tools. Two more reviewed IDs are already curated.

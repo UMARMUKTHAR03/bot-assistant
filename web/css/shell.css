@@ -518,3 +518,13 @@ body.chat-thread-mode .composer-stack:has(#message:focus-visible) {
   .work-home #home-suggestions .home-suggestion-row {width:48%}
   #home-suggestions .suggestion-dismiss {min-width:44px;min-height:44px}
 }
+
+.thread-context-menu button {min-height:36px;font-size:.875rem;font-weight:450}
+.thread-context-menu button .ui-icon {width:17px;height:17px;flex:none}
+.thread-context-menu button.danger-text {color:var(--error)}
+@media(pointer:coarse){.thread-context-menu button {min-height:44px}}
+
+/* A single visible focus indicator on the shell in Chat and Dot. */
+.composer-stack #message:focus-visible {outline:none}
+.composer-stack:has(#message:focus-visible) {outline:1px solid var(--muted);outline-offset:1px}
+@media(forced-colors:active){.composer-stack:has(#message:focus-visible){outline:2px solid Highlight}}

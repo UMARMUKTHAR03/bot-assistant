@@ -36,6 +36,11 @@ def exercise(page, posts, origin):
     status, submit, remove = [page.locator("#guest-file-" + v) for v in ("status", "submit", "remove")]
     output = page.locator("#guest-file-extracted pre")
     draft = page.locator("#prompt")
+    page.locator("#more").click()
+    expect(page.locator("#guest-file-pick")).to_contain_text("Add files")
+    expect(page.locator('#tools-menu button[data-dialog="files"]')).to_be_hidden()
+    expect(page.locator("#tools-menu")).not_to_contain_text("2 MB max")
+    page.keyboard.press("Escape")
     draft.fill("Keep this draft")
     page.context.add_cookies([{"name": "fixture", "value": "omit", "url": origin}])
 

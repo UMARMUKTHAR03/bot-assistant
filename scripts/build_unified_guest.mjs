@@ -43,19 +43,26 @@ replaceOnce("index.html",'<script src="./scripts/demo-auth.js"></script>',
 replaceOnce("index.html",'<script src="./scripts/chooser-preview.js"></script>',"");
 copyFileSync(join(root,"guest/public-preview/unified-guest-router.js"),join(guest,"scripts/unified-guest-router.js"));
 for (const file of ["demo-auth.js","chooser-preview.js"]) unlinkSync(join(guest,"scripts",file));
+// The standalone preview badge describes the offline build, not this site.
+replaceOnce("index.html",'<span class="preview-badge">Public demo</span>',"");
+replaceOnce("index.html","<title>Oxygen · Public demo</title>","<title>Oxygen</title>");
+copyFileSync(join(root,"guest/public-preview/guest-voice.js"),join(guest,"scripts/guest-voice.js"));
+replaceOnce("index.html",'<script src="./scripts/public-responsive.js"></script>', '<script src="./scripts/guest-voice.js"></script>\n<script src="./scripts/public-responsive.js"></script>');
 const markup=readFileSync(entryPage,"utf8");
 if (!markup.includes('href="#login"')) throw Error("Missing released login links");
 // Resolve literal gates in the HTML too: users can activate links before JS runs
 // or open them in another tab. Only the opt-in signup runtime unhides signup.
 writeFileSync(entryPage,markup
+  .replace('<html lang="en">', '<html lang="en" data-theme="light">')
   .replace('<body class="sidebar-closed"', '<body class="sidebar-closed" data-guest-auth="login"')
   .replaceAll('href="#login"','href="/auth/firebase/login"')
   .replace('href="#login?view=chat-search" aria-haspopup="dialog"','href="/auth/firebase/login"')
   .replaceAll('href="#signup"','hidden data-signup-gate href="/auth/firebase/login"')
   .replaceAll("Try the demo sign-in flow. This preview does not browse, compare sources or save research reports.","Guest research briefs are off in this build. Signing in does not run research.")
+  .replaceAll("Learn more about preview data","Data use")
   .replaceAll("Try a sample workspace without creating an account.","Sign in to open your Oxygen workspace.")
   .replace("Public Oxygen Chat and dictation preview. Accounts and search are off.","Public Oxygen guest chat, dictation and account sign-in.")
-  .replace("Limited public Chat and dictation. Voice calls, web search and accounts are off.",'Independent Oxygen demo by Umar Mukthar. <a href="https://github.com/UMARMUKTHAR03/bot-assistant" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">About this project</a>. See Help for guest features.'));
+  .replace("Limited public Chat and dictation. Voice calls, web search and accounts are off.",'<a href="https://github.com/UMARMUKTHAR03/bot-assistant" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Oxygen</a> · Not an OpenAI service.'));
 
 
 // Public ownership proof supplied by this deployment's owner. The unified guest

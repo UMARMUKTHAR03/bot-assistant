@@ -58,6 +58,13 @@ def exercise(page):
     ev=page.evaluate
     def start():
         mic.click()
+        if page.locator("#guest-mic-permission").is_visible():
+            expect(page.locator("#guest-mic-permission")).to_contain_text("Groq")
+            assert not ev("sim.calls.length")
+            page.locator("#guest-mic-permission-cancel").click()
+            expect(box).to_be_hidden()
+            mic.click()
+            page.locator("#guest-mic-permission-ok").click()
         expect(box).to_have_attribute("data-phase","recording")
     def finish():
         stop.click()
@@ -208,6 +215,39 @@ def transport_preview(page, observed):
     expect(page.locator("#prompt")).to_have_value("Typed: Hello. How are you? I am fine. Next level. I am the best. Transport final")
 
 
+def voice_turns(page):
+    # All audio, models and responses synthetic. Nothing uses a physical device.
+    page.locator("#prompt").fill("")
+    page.evaluate("""window.voiceCalls=[];window.voiceMicFetch=window.fetch;
+      window.fetch=(url,o)=>url==='/v1/text'?new Promise(resolve=>voiceCalls.push({o,resolve})):voiceMicFetch(url,o); void 0""")
+    start=page.locator("#guest-voice-talk"); leave=page.locator("#guest-voice-end")
+    page.locator("#voice").click()
+    expect(start).to_have_text("Tap to talk")
+    assert not page.evaluate("voiceCalls.length")
+    def complete_turn():
+        start.click();expect(start).to_have_text("Finish & reply")
+        page.evaluate("sim.audio(48000,.25);sim.deliver()")
+        start.click();page.evaluate("sim.flush()")
+    complete_turn()
+    expect(start).to_have_text("Waiting for reply…"); assert page.evaluate("voiceCalls.length")==1
+    assert page.evaluate("""JSON.parse(voiceCalls[0].o.body).context.length===0 &&
+      voiceCalls[0].o.credentials==='omit' && voiceCalls[0].o.redirect==='error'""")
+    page.evaluate("voiceCalls[0].resolve(new Response(JSON.stringify({reply:'Fixture answer'})))")
+    expect(page.locator("#guest-voice-reply")).to_have_text("Fixture answer")
+    expect(start).to_have_text("Tap to talk")
+    complete_turn()
+    expect(start).to_have_text("Waiting for reply…"); assert page.evaluate("voiceCalls.length")==2
+    assert page.evaluate("JSON.parse(voiceCalls[1].o.body).context.length===2")
+    leave.click();assert page.evaluate("voiceCalls[1].o.signal.aborted")
+    page.evaluate("voiceCalls[1].resolve(new Response(JSON.stringify({reply:'STALE'})))")
+    page.locator("#voice").click()
+    expect(page.locator("#guest-voice-reply")).to_have_text("")
+    start.click();expect(start).to_have_text("Finish & reply")
+    leave.click()
+    expect(page.locator("#guest-voice")).to_be_hidden()
+    expect(page.locator("#prompt")).to_have_value("")
+    assert not page.locator("#messages .assistant").count()
+
 def run():
     with TemporaryDirectory() as tmp, sync_playwright() as pw:
         work=Path(tmp)
@@ -246,6 +286,7 @@ def run():
             exercise(page)
             continuous_preview(page)
             transport_preview(page,observed)
+            voice_turns(page)
             assert not errors,errors
             assert not denied,denied
             ctx.close()

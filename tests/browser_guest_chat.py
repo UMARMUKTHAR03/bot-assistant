@@ -32,6 +32,13 @@ window.fetch = (url, options) => {
 
 def exercise(page):
     field, stop, retry = (page.locator("#"+name) for name in ("prompt", "stop", "retry-sample"))
+    field.click()
+    expect(field).to_have_css("outline-style", "none")
+    expect(page.locator("#composer")).not_to_have_css("box-shadow", "none")
+    field.press("Tab")
+    page.keyboard.press("Shift+Tab")
+    expect(field).to_be_focused()
+    expect(page.locator("#composer")).not_to_have_css("box-shadow", "none")
     last = page.locator(".assistant .message-text").last
     def send(text):
         field.fill(text)

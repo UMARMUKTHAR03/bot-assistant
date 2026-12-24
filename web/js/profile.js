@@ -1243,7 +1243,7 @@ const prefPost = (path, values) => request(path, {
     method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(values),
 });
 window.prefs = {
-    skyKey:"Space",skyRules:"",skySpeech:false,classicTabs:false, autoEffort:true, turnPause:"Natural", handsFree:false, suggestions:true, sendShortcut:"Enter", workspace:"Chat", theme:matchMedia("(max-width:42rem)").matches ? "light" : "black", accent:"Blue",
+    skyKey:"Space",skyRules:"",skySpeech:false,classicTabs:false, autoEffort:true, turnPause:"Natural", handsFree:false, suggestions:true, sendShortcut:"Enter", workspace:"Chat", theme:validTheme(savedTheme)?savedTheme:"light", accent:"Blue",
     language:"", voice:"", dotVoice:"", activityOrder:"status", nickname:"", speechLanguage:"", dictation:true, liveTranscript:true, microphone:"", speaker:"",
     contrast:"System", background:"", foreground:"", typeface:"System", motion:true, messageSize:"Default", codeSize:"Default", memory:true, personality:"Default", communication:"Default", replyLanguage:"Auto detect", skills:[], mobileTabs:null, compactMobileTabs:true, hideProjectRecents:false, temporaryPersonalized:false, customInstructionsEnabled:true, warmth:"Default", enthusiasm:"Default", structure:"Default", emojis:"Default",
 };
@@ -1271,6 +1271,7 @@ function applySavedPreferences(saved) {
     for (const key of Object.keys(window.prefs)) {
         if (typeof saved[key] === typeof window.prefs[key]) window.prefs[key] = saved[key];
     }
+    if(!validTheme(window.prefs.theme))window.prefs.theme="light";
     // In older accounts the Chat voice setting applied to Dot as well.
     // An explicitly empty Dot voice is independent System default.
     if (!Object.hasOwn(saved,"dotVoice")) {
@@ -1348,10 +1349,11 @@ function navigationPrefRow(key, name, detail) {
 }
 function referenceCatalogLink() {
     if (window.account?.referenceCatalog !== true) return null;
-    const a = prefNode("a", "Browse reference catalog (new tab)", "reference-catalog-link");
-    a.href = "/oxygen-app/#?panel=plugins&category=ref%3Aall";
-    a.target = "_blank"; a.rel = "noopener noreferrer"; a.referrerPolicy = "no-referrer";
-    return a;
+    return prefButton("Browse plugin directory",async()=>{
+        document.querySelector('[data-plugin-tab="plugins"]')?.click(); pluginFilter.value="reference"; referenceCategory.value="all";
+        referencePage=1;
+        await openPluginsView();pluginFilter.focus({preventScroll:true});
+    },"reference-catalog-link");
 }
 let settingsHintSerial=0;
 function prefRow(name, control, description) {
@@ -1390,14 +1392,15 @@ function localizePreferences() {
     }
 }
 const prefAccountRow = document.querySelector(".sidebar-account-row");
+const prefAccountTrigger = document.querySelector("#account-menu-trigger");
 const prefMenu = prefNode("div",null,"pref-menu");
 prefMenu.hidden = true;
 prefMenu.id = "account-menu-panel";
 function setAccountMenu(open,restore=false) {
     prefMenu.hidden = !open;
-    prefAccountRow.setAttribute("aria-expanded",String(open));
+    prefAccountTrigger.setAttribute("aria-expanded",String(open));
     if (open) prefMenu.querySelector("button")?.focus({preventScroll:true});
-    else if (restore) prefAccountRow.focus({preventScroll:true});
+    else if (restore) prefAccountTrigger.focus({preventScroll:true});
 }
 const prefUser = () => window.account?.name || "Local user";
 function showPreferences(category) {
@@ -1416,14 +1419,24 @@ function accountIdentity() {
     const name = prefUser();
     prefAccountRow.querySelector(".user-monogram").textContent = name.slice(0,2).toUpperCase();
     prefAccountRow.querySelector(".user-meta").replaceChildren(prefNode("strong",name),prefNode("small",window.account ? "Personal":"Local"));
+    function menuItem(label, icon, action, detail="") {
+        const button=prefButton("",action);
+        const glyph=document.createElementNS("http://www.w3.org/2000/svg","svg");
+        glyph.classList.add("ui-icon");glyph.setAttribute("aria-hidden","true");
+        const use=document.createElementNS(glyph.namespaceURI,"use");use.setAttribute("href","#icon-"+icon);glyph.append(use);
+        const text=prefNode("span",label,"account-menu-label");
+        if(detail)text.append(prefNode("small",detail,"account-menu-detail"));
+        button.append(glyph,text);
+        return button;
+    }
     prefMenu.replaceChildren(
-        prefButton(name + "   ›", () => showPreferences("account")),
-        prefButton("Personalization", () => showPreferences("personalization")),
-        prefButton("Profile", () => showPreferences("profile")),
-        prefButton("Settings", () => showPreferences("general")),
-        prefButton("Help", () => showPreferences("help")),
+        menuItem(name,"settings-person",()=>showPreferences("account"),window.account?"Personal":"Local"),
+        menuItem("Personalization","sliders",()=>showPreferences("personalization")),
+        menuItem("Profile","settings-person",()=>showPreferences("profile")),
+        menuItem("Settings","gear",()=>showPreferences("general")),
+        menuItem("Help","bulb",()=>showPreferences("help"))
     );
-    if (window.account) prefMenu.append(prefButton("Log out",logoutAccount));
+    if (window.account) prefMenu.append(menuItem("Log out","exit",logoutAccount));
 }
 async function logoutAccount() {
     const res = await workspaceFetch("/auth/logout", {method:"POST", headers:{"Content-Type":"application/json"},body:"{}"});
@@ -1431,17 +1444,11 @@ async function logoutAccount() {
     else prefDialog("Log out failed").append("Please try again.");
 }
 prefAccountRow.before(prefMenu);
-prefAccountRow.tabIndex = 0;
-prefAccountRow.setAttribute("role","button");
-prefAccountRow.setAttribute("aria-label","Account menu");
-prefAccountRow.setAttribute("aria-controls",prefMenu.id);
-prefAccountRow.setAttribute("aria-expanded","false");
-prefAccountRow.onclick = e => {
-    if (e.target.closest("#settings-open,#sky-open")) return;
+prefAccountTrigger.setAttribute("aria-controls",prefMenu.id);
+prefAccountTrigger.onclick = () => {
     accountIdentity();
     setAccountMenu(prefMenu.hidden);
 };
-prefAccountRow.onkeydown = e => {if (e.target === prefAccountRow && ["Enter"," "].includes(e.key)) {e.preventDefault();prefAccountRow.click();}};
 document.addEventListener("pointerdown", e => {
     if (!prefMenu.contains(e.target) && !prefAccountRow.contains(e.target)) setAccountMenu(false);
 });
@@ -1795,7 +1802,7 @@ async function renderFullSettings(cat = activeSettingsCat) {
                 prefRow("Animations",prefSwitch("motion")));
             page.append(advanced);
             row("Restore defaults",link("Reset",async()=>{
-                await savePreferences({theme:"black",accent:"Blue",background:"",foreground:"",motion:true,typeface:"System",contrast:"System",messageSize:"Default",codeSize:"Default"});
+                await savePreferences({theme:"light",accent:"Blue",background:"",foreground:"",motion:true,typeface:"System",contrast:"System",messageSize:"Default",codeSize:"Default"});
                 renderFullSettings("appearance");
             }));
         } else if (cat === "voice") {
@@ -1898,7 +1905,7 @@ async function renderFullSettings(cat = activeSettingsCat) {
             group("Directory");
             row("Plugins and skills",link("Manage",()=>openPluginsView()));
             const browse = referenceCatalogLink();
-            if (browse) row("Reference catalog (new tab)",browse,"Browse informational publisher listings and reviewed marks. Catalog listings do not connect accounts.");
+            if (browse) row("Plugin directory",browse,"Listings do not connect accounts.");
             group("Available workspace tools");
             for (const p of (await request("/api/settings")).plugins) row(p.name,p.connected?"Available":"Not configured",p.description);
         } else if (cat === "security" || cat === "account") {
@@ -2102,11 +2109,11 @@ function showWorkspaceReferenceDetail(item) {
     const heading=prefNode("div",null,"directory-detail-art");
     heading.append(site?workspaceReferencePublisherLink(item,mark):mark);
     if (site) heading.append(prefNode("span","Publisher website ↗"));
-    dlg.append(heading,prefNode("p","Service unavailable · Independent directory listing, not an Oxygen integration or partnership."));
+    dlg.append(heading,prefNode("p","Service unavailable. Independent listing, not an Oxygen integration."));
     if (site) {
-        dlg.append(prefNode("p","The publisher image is an explicit external website link. No account can be connected here."));
+        dlg.append(prefNode("p","Visit the publisher website. No account can be connected here."));
     } else {
-        if (!asset) dlg.append(prefNode("p","Illustration: original Oxygen category image, not a publisher logo."));
+        if (!asset) dlg.append(prefNode("p","Oxygen category illustration."));
         if (item.referenceSummary) dlg.append(prefNode("p",item.referenceSummary));
         if(item.referenceDesktopOnly) dlg.append(prefNode("p","The saved reference marked this listing desktop only."));
         const local=Object.values(directoryGroups).flat().find(row=>row[4]===item.id && connectorSpecs[row[0]]);
@@ -2115,7 +2122,7 @@ function showWorkspaceReferenceDetail(item) {
     }
     const notice=workspaceReferenceNotice(asset);
     if(notice) dlg.append(prefNode("p",notice,"profile-meta"));
-    dlg.append(prefNode("p","Saved reference snapshot, not a live provider directory.","profile-meta"));
+    dlg.append(prefNode("p","Directory information only.","profile-meta"));
 }
 const manualConnectorsAllowed = () => !!document.querySelector('#settings-form[data-local-personal-keys="true"]');
 function openConnector(name) {
@@ -2126,7 +2133,7 @@ function openConnector(name) {
         return;
     }
     if (!manualConnectorsAllowed()) {
-        dlg.append("Service unavailable on this hosted site. Manual connections are available only in a local Oxygen installation. Do not enter provider access tokens on this site.");
+        dlg.append("Not connected. This hosted Oxygen site has no authorized connector for this service. Manual connections are available only in a local Oxygen installation. Never paste provider tokens here.");
         return;
     }
     const [scope,url,extract] = spec;
@@ -2235,10 +2242,10 @@ pluginFilter.add(new Option("All","all"));
 pluginFilter.add(new Option("Available","available"));
 pluginFilter.add(new Option("Connected","connected"));
 pluginFilter.add(new Option("Installed skills","installed"));
-pluginFilter.add(new Option("Recorded reference catalog","reference"));
+pluginFilter.add(new Option("Directory","reference"));
 const referenceCategory=prefNode("select");
-referenceCategory.setAttribute("aria-label","Reference category");
-referenceCategory.add(new Option("All reference categories","all"));
+referenceCategory.setAttribute("aria-label","Directory category");
+referenceCategory.add(new Option("All categories","all"));
 referenceCategory.hidden=true;
 referenceCategory.onchange=()=>{referencePage=1;renderPluginsDirectory();};
 pluginFilter.onchange = ()=>{referencePage=1;renderPluginsDirectory();};
@@ -2246,7 +2253,7 @@ pluginTools.append(prefButton("Manage",()=>showPreferences("plugins")),pluginFil
 pluginHeading.after(prefNode("p","Directory listings describe external services. Only enabled workspace features and explicitly configured local connections can access data.","directory-disclaimer"));
 const catalogNav = referenceCatalogLink();
 if (catalogNav) {
-    const explanation = prefNode("p","Reference listings are informational, not installed or connected services.","directory-disclaimer");
+    const explanation = prefNode("p","Browse listings without connecting accounts.","directory-disclaimer");
     const region = prefNode("div",null,"reference-catalog-entry");
     region.append(catalogNav,explanation);
     pluginTools.after(region);
@@ -2309,7 +2316,7 @@ function renderPluginsDirectory() {
     }
     if (!skills && (referenceOnly || pluginFilter.value==="all")) {
         const section=prefNode("li",null,"directory-reference-section");
-        const top=prefNode("h3","Recorded plugin catalog");
+        const top=prefNode("h3","Plugin directory");
         section.append(top);
         if (!workspaceReference) {
             section.append(prefNode("p",referenceFailed?"Recorded listings are temporarily unavailable. Workspace tools are separate.":"Loading recorded listings…","directory-reference-note"));
@@ -2319,7 +2326,7 @@ function renderPluginsDirectory() {
                 pluginFilter.value=referenceOnly?"all":"reference"; referencePage=1; renderPluginsDirectory();
                 pluginFilter.focus();
             },"directory-reference-toggle");
-            section.append(showAll,prefNode("p",marks.size+" publisher marks; all other listings use original category illustrations. Saved directory, not live. Connections unavailable.","directory-reference-note"));
+            section.append(showAll,prefNode("p","Directory listings do not connect your accounts.","directory-reference-note"));
             let ordered;
             if (referenceOnly) {
                 const cat=manifest.categories.find(c=>c.slug===referenceCategory.value);

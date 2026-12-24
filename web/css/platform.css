@@ -16,11 +16,10 @@
 .api-panel button.primary:hover {background:var(--ink);opacity:.85}
 .api-panel [role=status] {margin-bottom:0}
 body:not(.chat-thread-mode) .chat-header {
-    background:radial-gradient(ellipse 75% 120% at 55% -38%, light-dark(#b6d9ffba,#445a9877),transparent),
-        linear-gradient(180deg,var(--chat-backdrop),transparent);
+    background:linear-gradient(180deg,var(--chat-backdrop),transparent);
     padding-bottom:1.45rem;
 }
-#profile-identity .cloud-avatar {width:3.2rem;height:3.2rem;filter:drop-shadow(0 4px 7px #4367c93b)}
+#profile-identity .cloud-avatar {width:3.2rem;height:3.2rem;filter:drop-shadow(0 3px 6px #0002)}
 #profile-identity [data-assistant-name] {margin-top:.1rem;padding:.09rem .65rem;font-size:.82rem;font-weight:550}
 body:not(.chat-thread-mode) .conversation {padding-top:6.65rem}
 body:not(.chat-thread-mode) .header-actions {gap:.38rem}

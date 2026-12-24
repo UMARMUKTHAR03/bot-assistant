@@ -4,7 +4,7 @@
                 <button type="button" class="icon-button" id="public-mic-wave" aria-label="Enable live draft" aria-pressed="false" title="Enable live draft"><span aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></button>
                 <button type="button" class="icon-button round primary" id="public-mic-stop" aria-label="Stop and transcribe" title="Stop and transcribe"><span aria-hidden="true"></span></button>
               </div>
-              <div id="public-mic-consent" hidden>
+              <div id="public-mic-consent" class="sr-only" hidden>
                 <p id="public-mic-consent-short" aria-hidden="true"></p>
                 <p id="public-mic-consent-text" class="sr-only"></p>
               </div>
@@ -16,3 +16,8 @@
               </div>
             </section>
             <p id="public-mic-announcer" class="sr-only" role="status" aria-atomic="true"></p>
+            <dialog id="guest-mic-permission" aria-labelledby="guest-mic-permission-title" aria-describedby="guest-mic-permission-copy">
+              <h2 id="guest-mic-permission-title">Use dictation?</h2>
+              <p id="guest-mic-permission-copy">Stop sends your recording to Groq for transcription. Live draft shares short clips only when you turn it on. You can edit the transcript before sending.</p>
+              <div class="dialog-actions"><button type="button" class="pill" id="guest-mic-permission-cancel">Not now</button><button type="button" class="pill primary" id="guest-mic-permission-ok">Continue</button></div>
+            </dialog>

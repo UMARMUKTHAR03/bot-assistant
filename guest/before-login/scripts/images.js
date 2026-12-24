@@ -33,6 +33,7 @@ function imageComposer(panel) {
   ratio.onchange = () => { imageAspectRatio = ratio.value; };
   const options = document.createElement("p"); options.className = "panel-note";
   options.append(ratioLabel, " ", ratio);
+  options.hidden=unified;
   const actions = document.createElement("div"); actions.className = "composer-actions";
   const left = document.createElement("div"), right = document.createElement("div");
   left.className = right.className = "tools";
@@ -48,6 +49,7 @@ function imageComposer(panel) {
   menu.append(attach); details.append(plus,menu); left.append(details,file);
   const microphone = iconButton("image-dictate","mic","Dictate image description");
   microphone.disabled = true;
+  microphone.hidden = unified;
   microphone.setAttribute("aria-label","Image dictation unavailable in this preview");
   microphone.title = "Image dictation unavailable in this preview";
   const send = iconButton("image-send","arrow",unified?"Continue to sign in":"Continue to demo sign-in"); send.classList.add("round","primary"); send.type = "submit";
@@ -210,8 +212,8 @@ function imageComposer(panel) {
     };
     grid.append(card);
   }
-  examples.append(exHead, exNote, grid, undo);
+  examples.append(exHead, exNote, grid);
   form.append(attachment,label,field,actions);
-  panel.append(form,options,status,note,examples);
+  panel.append(form,undo,options,status,note,examples);
   update(); refreshPhoto();
 }

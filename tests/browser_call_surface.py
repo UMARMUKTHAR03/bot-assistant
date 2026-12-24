@@ -85,6 +85,11 @@ def run():
                 loc("#message").fill("");loc("#message").blur()
                 # Call is distinct from dictation, and starting does not submit a draft.
                 act(loc("#call-open"));ready(page,"activeCall?.phase==='Listening'")
+                expect(loc("#call-video")).to_be_hidden()
+                expect(loc("#call-cc")).to_be_hidden()
+                expect(loc("#call-status")).to_have_text("Mic on")
+                loc("#call-options-toggle").click();expect(loc("#call-video")).to_be_visible()
+                loc("#call-options-toggle").click();expect(loc("#call-video")).to_be_hidden()
                 panel=loc("#call-panel")
                 expect(panel).to_be_visible();expect(panel).to_have_attribute("data-mode","dot");inside(panel.bounding_box())
                 expect(loc("#call-mute")).to_have_attribute("aria-pressed","false")

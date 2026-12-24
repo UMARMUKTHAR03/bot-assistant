@@ -37,6 +37,6 @@ The [public deployment](https://bot-assistant-umarmukthar03.onrender.com/) runs 
 | End and reopen | Both messages appeared again with timestamps |
 | Dictation | Confirmed the same question in the composer without sending it |
 
-[Live transcript screenshot](docs/screens/transcript.webp) · [Mobile call screenshot](docs/screens/mobile-call.webp)
+Historical screenshots from this report are preserved in the corresponding repository revision. See the [current fixture gallery](../screens/README.md).
 
 The local test also waited for playback to finish and verified the microphone returned to Listening. To repeat with a disposable account on a Linux QA server, run `QA_URL=http://127.0.0.1:3011 python scripts/voice_check.py`. This needs Chromium, FFmpeg, eSpeak NG and the Python dependencies. It creates an account and checks a specific English phrase. Other utterances can be misrecognized and the small model sometimes gives an irrelevant answer. Hardware playback, accents, Tamil accuracy and real iOS or Android devices were not verified.

@@ -36,6 +36,8 @@ Object.assign(oxygenDictionary,{
   "Clear messages from this tab without changing your saved preferences or account.":"சேமித்த விருப்பங்களையோ கணக்கையோ மாற்றாமல் இந்தத் தாவலில் உள்ள செய்திகளை அழிக்கலாம்.",
   "Privacy and data use":"தனியுரிமை மற்றும் தரவுப் பயன்பாடு",
   "Upload file (2 MB max)":"கோப்பைப் பதிவேற்றவும் (அதிகபட்சம் 2 MB)",
+  "Attach a document":"ஆவணத்தை இணைக்கவும்",
+  "Preview a document":"ஆவணத்தைப் பார்க்கவும்",
   "Parse file (2 MB max)":"கோப்பைப் படி (அதிகபட்சம் 2 MB)",
   "Preview file (2 MB max)":"கோப்பை முன்னோட்டமிடவும் (அதிகபட்சம் 2 MB)",
   "Example prompts":"மாதிரி குறிப்புகள்",

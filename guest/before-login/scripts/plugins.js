@@ -133,15 +133,15 @@ function presentReferenceTool(item) {
   const title = textNode("h1",referenceDisplayName(item)); title.id = "panel-title"; title.tabIndex = -1;
   const availability = textNode("p", oxygen ? "Independent directory listing. Oxygen has a separate tool; this listing does not connect accounts." :
     "Independent directory listing. Not an Oxygen integration or partnership.");
-  if (!oxygen) availability.append(" Service unavailable. Connection unavailable in Oxygen.");
+  if (!oxygen) availability.append(" Connection unavailable in Oxygen.");
   const copy = document.createElement("div"); copy.append(title,availability);
   header.append(copy);
   const details = document.createElement("section"); details.className = "plugin-detail-support";
   if (publisherOnly) {
-    details.append(textNode("h2","Publisher listing"),textNode("p","Independent directory entry. Not an Oxygen integration or partnership. The publisher website opens in a new tab; no account is connected."));
+    details.append(textNode("h2","Publisher listing"),textNode("p","Visit the publisher’s website in a new tab. This does not connect an account."));
   } else {
-    if (!oxygenPluginLogos.has(item.id)) details.append(textNode("p","Illustration: original Oxygen category image, not a publisher logo."));
-    if (item.referenceSummary) details.append(textNode("h2","What the reference lists"), textNode("p",item.referenceSummary));
+    if (!oxygenPluginLogos.has(item.id)) details.append(textNode("p","Oxygen category illustration."));
+    if (item.referenceSummary) details.append(textNode("h2","About this tool"), textNode("p",item.referenceSummary));
     details.append(textNode("h2","Oxygen support"),textNode("p",oxygen ?
       oxygen.summary + " This preview does not connect either service." :
       (item.referenceDesktopOnly ? "The reference marked this item desktop only. " : "") +
@@ -165,7 +165,7 @@ function referenceDirectory(panel) {
   const form = document.createElement("form");
   form.className = "directory-search reference-directory-search";
   form.setAttribute("role","search");
-  const label = textNode("label","Search reference plugins");
+  const label = textNode("label","Search plugins");
   label.className="sr-only"; label.htmlFor="reference-plugins-search";
   const field = document.createElement("input");
   const searchHint = cat ? "Search "+cat.name.toLocaleLowerCase("en")+" plugins" : "Search plugins";
@@ -224,7 +224,7 @@ function referenceDirectory(panel) {
   const overviewActions = document.createElement("nav");
   overviewActions.className = "catalog-overview-actions";
   overviewActions.setAttribute("aria-label","Plugins navigation");
-  const toolsLink = pluginCategoryLink("Oxygen preview tools","", "back-link");
+  const toolsLink = pluginCategoryLink("Oxygen tools","", "back-link");
   const backTop = panel.querySelector(":scope > .back-link");
   if (initialOverview && backTop) {
     overviewActions.append(toolsLink,backTop);
@@ -303,7 +303,7 @@ function referenceDirectory(panel) {
     if(overview) {
       const count = referenceById.size.toLocaleString("en");
       total.textContent=count+" listings in "+referenceTopics.size+" categories. Saved directory, not live.";
-      const coverage = textNode("p",oxygenPluginLogos.size+" publisher marks available; every other listing uses an original Oxygen category PNG (not a publisher logo). Connections are unavailable in this preview.");
+      const coverage = textNode("p","Directory listings do not connect your accounts.");
       coverage.id="reference-coverage-note";
       coverage.className="panel-note";
       (overviewScope.isConnected ? overviewScope : total).after(coverage);
@@ -339,20 +339,9 @@ function referenceDirectory(panel) {
     const start=(active-1)*referencePageSize;
     const shown=matching.slice(start,start+referencePageSize);
     total.textContent=matching.length
-      ? "Showing "+(start+1)+"–"+(start+shown.length)+" of "+matching.length+" recorded reference items."
-      : "No match in this recorded subset. This does not mean the official catalog has no match.";
-    if(snapshot) {
-      total.textContent+=" This is a saved snapshot of the signed-out search, not a live lookup.";
-    } else if(cat?.coverage==="all-visible") {
-      total.textContent+=" This category preserves all cards shown in the audited reference view.";
-    } else if(cat?.coverage==="ordered-prefix") {
-      total.textContent+=" The reference showed "+cat.observedExpanded+" cards. This ordered sample includes only the first "+cat.order.length+".";
-    } else if (cat && cat.observedExpanded > cat.order.length) {
-      total.textContent+=" The reference category displayed "+cat.observedExpanded+" cards in our audit. This sample keeps the overview order and adds verified names; it is not the full expanded list.";
-    } else if (cat && !cat.observedExpanded) {
-      total.textContent+=cat.order.length ? " Saved prefix only; this is not the complete section." : " This section has no saved listing rows yet.";
-    }
-    if(shown.length) renderCards(activeQuery.trim()?"Search results":"Verified category samples",shown);
+      ? "Showing "+(start+1)+"–"+(start+shown.length)+" of "+matching.length+" listings."
+      : "No matching listings.";
+    if(shown.length) renderCards(activeQuery.trim()?"Search results":"Plugins",shown);
     if(last>1) {
       const pager=document.createElement("nav");pager.className="directory-category-links";
       pager.setAttribute("aria-label","Reference catalog pages");

@@ -44,7 +44,7 @@ def exercise(browser,origin,phone):
     else:act(p.locator('#dot-mode-btn'))
     act(p.locator('#phone-voice') if phone and p.locator('#phone-voice').is_visible() else p.locator('#call-open'))
     ready(p,"activeCall?.phase==='Listening'")
-    video=p.locator('#call-video');d=p.locator('#visual-choice');act(video)
+    video=p.locator('#call-video');d=p.locator('#visual-choice');expect(video).to_be_hidden();act(p.locator('#call-options-toggle'));act(video)
     if phone:
         for facing in ('environment',''):
             p.evaluate('(v)=>{fx.facing=v}',facing);act(btn(d,'Front camera'))

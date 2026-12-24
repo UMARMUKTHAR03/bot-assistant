@@ -21,7 +21,8 @@ from backend.transcribe import TestTranscriptionAdapter, TranscriptionJobs
 from tests.browser_assistant_controls import CONTROLS, MEDIA, ready
 from tests.browser_workspace_entry import Quiet
 
-OUT = Path("docs/screens")
+OUT = Path(os.getenv("OXYGEN_SCREENSHOTS_OUT","docs/screens"))
+CURATED = {"native-desktop-home","native-desktop-tools","native-desktop-output","native-phone-home","native-phone-call"}
 ANSWER = """Here is a compact release checklist:
 
 1. **Workspace:** open a new chat and check the available tools.
@@ -64,7 +65,8 @@ def capture(browser, origin, mobile):
     )
     assert account.ok, account.status
     page = ctx.new_page()
-    page.set_default_timeout(9000)
+    page.set_default_timeout(15000)
+    page.set_default_navigation_timeout(30000)
     page.goto(origin, wait_until="domcontentloaded")
     ready(page, "window.account && !document.querySelector('#message').disabled")
     page.evaluate("window.prefsReady")
@@ -76,6 +78,7 @@ def capture(browser, origin, mobile):
         page.evaluate("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))")
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), name
         path = OUT / f"{prefix}-{name}.webp"
+        if f"{prefix}-{name}" not in CURATED: return
         image = page.screenshot(animations="disabled", caret="hide")
         with Image.open(BytesIO(image)) as rendered:
             rendered.convert("RGB").save(path, quality=86, method=6)

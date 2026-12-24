@@ -59,7 +59,12 @@ captionToggle.onclick = () => {
     activeCall.captions = !(activeCall.captions ?? (window.prefs.liveTranscript !== false));
     renderLiveTranscript(activeCall);
 };
-callPanel.querySelector(".call-identity").append(captionToggle,liveTranscriptButton);
+const callOptions=document.createElement("div");callOptions.className="call-options";
+const callOptionsToggle=document.createElement("button");callOptionsToggle.id="call-options-toggle";callOptionsToggle.type="button";callOptionsToggle.textContent="Options";
+callOptionsToggle.setAttribute("aria-expanded","false");
+callOptionsToggle.onclick=()=>callOptionsToggle.setAttribute("aria-expanded",String(callOptionsToggle.getAttribute("aria-expanded")!=="true"));
+callOptions.append(callOptionsToggle,captionToggle);
+callPanel.querySelector(".call-identity").append(callOptions,liveTranscriptButton);
 const interruptButton = document.createElement("button");
 interruptButton.type = "button";
 interruptButton.textContent = "Interrupt";
@@ -178,6 +183,8 @@ function syncCallSurface() {
     }
     callPanel.hidden = !(expanded || (!mobileCall.matches && ((activeCall && !minimized) || fullProfile)));
     const voiceMode = activeCall?.mode === "voice";
+    callOptions.hidden=!activeCall;callOptionsToggle.hidden=voiceMode;
+    if(!activeCall||minimized)callOptionsToggle.setAttribute("aria-expanded","false");
     callPanel.dataset.mode = activeCall?.mode || "dot";
     callBar.dataset.mode = activeCall?.mode || "dot";
     for (const node of document.querySelectorAll(".standard-voice-name,.voice-orb")) node.hidden = !voiceMode;
@@ -318,7 +325,7 @@ function showCall(call, phase, detail = "") {
     renderLiveTranscript(call);
     syncVoiceMonitor(call);
     callPanel.dataset.phase = phase;
-    callStatus.textContent = phase;
+    callStatus.textContent = call.mode==="dot" && phase==="Listening" ? "Mic on" : phase;
     callDetail.textContent = detail || "";
     interruptButton.hidden = !call.work?.abort;
     const ring = document.querySelector("#profile-avatar");
@@ -1317,9 +1324,9 @@ try {
 } catch {
     // Use the OS preference if storage is unavailable.
 }
-const osTheme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-applyTheme(["light", "dark", "black"].includes(savedTheme) ? savedTheme : osTheme);
+const validTheme = value => ["light", "dark", "black", "system"].includes(value);
+applyTheme(validTheme(savedTheme) ? savedTheme : "light");
 
 for (const button of themeChoices) {
-    button.addEventListener("click", () => applyTheme(button.dataset.themeChoice));
+    button.addEventListener("click", () => { const theme=button.dataset.themeChoice; if(window.prefsReady) void savePreferences({theme,background:"",foreground:""}).catch(()=>{}); else applyTheme(theme); });
 }

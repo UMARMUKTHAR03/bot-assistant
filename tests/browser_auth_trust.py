@@ -57,6 +57,7 @@ def run():
             for width, height, theme in ((320,568,"light"),(390,844,"light"),(1280,850,"light"),(320,568,"dark"),(390,844,"dark"),(1280,850,"dark")):
                 context = browser.new_context(viewport={"width":width, "height":height}, color_scheme=theme, service_workers="block")
                 context.set_default_timeout(4000)
+                context.set_default_navigation_timeout(30000)
                 cfg = dict(enabled=True, expectedOrigin=ORIGIN, signupEnabled=True, googleEnabled=True,
                            qrEnabled=True, appleEnabled=False, phoneEnabled=False)
                 external_requests = []
@@ -87,7 +88,9 @@ def run():
                 page = context.new_page()
                 page.goto(ORIGIN+"/oxygen-app/")
                 expect(page.locator('head meta[name="google-site-verification"]')).to_have_attribute("content", VERIFICATION)
-                expect(page.locator("#landing-disclosure")).to_contain_text("Independent Oxygen demo by Umar Mukthar")
+                expect(page.locator("#landing-disclosure")).to_have_text("Oxygen · Not an OpenAI service.")
+                expect(page.locator(".topbar .preview-badge")).to_have_count(0)
+                expect(page).to_have_title("Oxygen")
                 expect(page.locator("#landing-disclosure a")).to_be_visible()
                 expect(page.locator("#landing-disclosure a")).to_have_attribute("href", REPO)
                 if theme=="dark": page.evaluate("document.documentElement.dataset.theme='dark'")

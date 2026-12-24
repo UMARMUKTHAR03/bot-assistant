@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
@@ -132,9 +132,13 @@
         <symbol id="icon-space" viewBox="0 0 24 24"><rect x="5" y="4" width="12" height="14" rx="2"/><path d="M9 8h8a2 2 0 0 1 2 2v10H9a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2Z"/></symbol>
         <symbol id="icon-plugins" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M16 12v1.5a2.5 2.5 0 0 0 5 0V12a9 9 0 1 0-4.5 7.8"/></symbol>
         <symbol id="icon-more" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/></symbol>
+        <symbol id="icon-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 3v7m4-7v7"/></symbol>
+        <symbol id="icon-archive" viewBox="0 0 24 24"><path d="M4 5h16v4H4zm1 4h14v11H5zm5 4h4"/></symbol>
+        <symbol id="icon-unpin" viewBox="0 0 24 24"><path d="m15 4 5 5-3 3v4l-3 3-3.5-3.5L5 21l-.5-.5 5.5-5.5L6.5 11.5l3-3h4M3 3l18 18"/></symbol>
         <symbol id="icon-pin" viewBox="0 0 24 24"><path d="m15 4 5 5-3 3v4l-3 3-3.5-3.5L5 21l-.5-.5 5.5-5.5L6.5 11.5l3-3h4Z"/></symbol>
         <symbol id="icon-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
         <symbol id="icon-sliders" viewBox="0 0 24 24"><path d="M4 7h10m4 0h2M4 17h4m4 0h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></symbol>
+        <symbol id="icon-exit" viewBox="0 0 24 24"><path d="M11 5H4v14h7m4-12 5 5-5 5m-7-5h12"/></symbol>
         <symbol id="icon-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3h.1a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8v.1a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1Z"/></symbol>
         <symbol id="icon-bulb" viewBox="0 0 24 24"><path d="M9 18h6m-5 3h4M8 14a6 6 0 1 1 8 0l-1 2H9Z"/></symbol>
         <symbol id="icon-phone" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2c0 8.8 7.2 16 16 16a2 2 0 0 0 2-2v-3l-5-2-1.5 2.5a13 13 0 0 1-7-7L10 8 8 3Z"/></symbol>
@@ -261,17 +265,17 @@
                 <button type="button" data-ctx="share"><svg class="ui-icon" aria-hidden="true"><use href="#icon-share"/></svg><span>Share</span></button>
                 <button type="button" data-ctx="lock"><svg class="ui-icon" aria-hidden="true"><use href="#icon-lock"/></svg><span data-ctx-lock-label>Lock</span></button>
                 <button type="button" data-ctx="space"><svg class="ui-icon" aria-hidden="true"><use href="#icon-space"/></svg><span>Move to space</span></button>
-                <button type="button" data-ctx="archive"><svg class="ui-icon" aria-hidden="true"><use href="#icon-close"/></svg><span>Close</span></button>
+                <button type="button" data-ctx="archive"><svg class="ui-icon" aria-hidden="true"><use href="#icon-archive"/></svg><span>Close</span></button>
                 <hr class="menu-divider">
-                <button type="button" class="danger-text" data-ctx="delete"><svg class="ui-icon" aria-hidden="true"><use href="#icon-close"/></svg><span>Delete</span></button>
+                <button type="button" class="danger-text" data-ctx="delete"><svg class="ui-icon" aria-hidden="true"><use href="#icon-trash"/></svg><span>Delete</span></button>
             </div>
 
             <div class="sidebar-footer">
                 <div class="sidebar-account-row">
-                    <span class="user-monogram" aria-hidden="true">O</span>
-                    <div class="user-meta">
-                        <strong>Oxygen</strong>
-                    </div>
+                    <button id="account-menu-trigger" type="button" aria-label="Account menu" aria-expanded="false">
+                        <span class="user-monogram" aria-hidden="true">O</span>
+                        <span class="user-meta"><strong>Oxygen</strong></span>
+                    </button>
                     <button id="sky-open" class="icon-btn" type="button" aria-label="Skydive" title="Skydive · Ctrl+Space"><svg class="ui-icon" aria-hidden="true"><use href="#icon-skydive"/></svg></button>
                     <button id="settings-open" class="icon-btn" type="button" aria-label="Settings and models" title="Settings & Models">
                         <svg class="ui-icon" aria-hidden="true"><use href="#icon-gear"/></svg>
@@ -756,7 +760,7 @@
     <!-- local-provider-dialog:start -->
     <dialog id="settings-dialog" class="settings-dialog settings-wide" aria-labelledby="settings-title">
         <h2 id="settings-title">Hosted model</h2>
-        <p>Oxygen provides the model on this site. To use your own API keys, run Oxygen on your computer.</p>
+        <p>This site uses its operator’s configured model. To use your own API key, run a local Oxygen workspace or your own Oxygen server. This shared site does not accept personal keys.</p>
         <button type="button" id="settings-close-btn">Close</button>
     </dialog>
     <!-- local-provider-dialog:end -->
@@ -829,7 +833,7 @@
 
     <dialog id="research-dialog" class="settings-dialog" aria-labelledby="research-title">
         <h2 id="research-title">Online research</h2>
-        <p>When enabled, <span data-assistant-name>Dot</span> checks BBC news and cricket, Wikipedia, OpenAlex, Open-Meteo, ECB rates via Frankfurter or the configured search service. Search terms or a place name can leave this server. For current conditions, ask “What’s the weather in Chennai?” Personal API models use their own search settings.</p>
+        <p>Search terms may be sent to enabled search services to find sources. Review cited results before relying on them. Personal API models use their own search settings.</p>
         <p id="research-status" class="turn-status" role="status"></p>
         <div class="assistant-dialog-actions">
             <form method="dialog"><button>Close</button></form>

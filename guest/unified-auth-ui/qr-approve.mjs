@@ -1,4 +1,9 @@
 import {authPostReferrer} from "/auth/firebase/flow.mjs";
+// Honor explicit guest theme choices; fresh accounts start in light mode.
+try {
+  const theme=localStorage.getItem("oxygen-preview-theme");
+  if(["light","dark","black","system"].includes(theme))document.documentElement.dataset.authTheme=theme;
+} catch {}
 const el=id=>document.getElementById(id);
 // Keep the ticket only in this document's memory, not in a login URL, storage, or an opener.
 const ticket=location.hash.slice(1);

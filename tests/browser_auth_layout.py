@@ -15,7 +15,7 @@ BRIDGE = """export function createOxygenFirebaseBridge(config) {
     return {
         login:async()=> "onboarding_required",
         signup:async()=> "verification_pending",
-        googleLogin:async()=> {throw Error("fixture-only");},
+        ...(config.googleEnabled? {googleLogin:async()=> {throw Error("fixture-only");}}:{}),
         resetPassword:async()=> {},
         checkVerification:async()=> "verification_pending",
         cancelVerification:async()=> {},
@@ -55,7 +55,7 @@ def run():
             for theme in ("light", "dark"):
                 ctx = browser.new_context(viewport={"width": width, "height": height},
                                           color_scheme=theme, service_workers="block")
-                cfg = {"enabled": True, "qrEnabled": True}
+                cfg = {"enabled": True, "qrEnabled": True, "googleEnabled": True}
                 calls = []
                 off_origin = []
                 def route(r):
@@ -93,6 +93,8 @@ def run():
                     if output and theme == "light":
                         page.screenshot(path=str(Path(output) / f"Oxygen-task3-{name}-{width}.png"), full_page=True)
                 compact()
+                assert page.locator("html").evaluate("e=>getComputedStyle(e).colorScheme")=="light"
+                expect(page.locator(".auth-footer")).to_contain_text("Sign-in provided by Firebase.")
                 expect(page.locator("#auth-form")).to_be_visible()
                 for selector in ("#google-login", "#qr-login", "#auth-email", "#auth-password", '#auth-form button[type="submit"]'):
                     box = page.locator(selector).bounding_box()
@@ -159,9 +161,15 @@ def run():
                 expect(page.locator("#auth-form")).to_be_visible()
                 # Unconfigured methods remain completely hidden; no misleading QR button.
                 cfg["qrEnabled"] = False
+                cfg["googleEnabled"] = False
+                page.evaluate("localStorage.setItem('oxygen-preview-theme','dark')")
                 page.reload()
+                expect(page.locator("html")).to_have_attribute("data-auth-theme","dark")
+                assert page.locator("html").evaluate("e=>getComputedStyle(e).colorScheme")=="dark"
                 expect(page.locator("#auth-form")).to_be_visible()
                 expect(page.locator("#qr-login")).to_be_hidden()
+                expect(page.locator(".provider-list")).to_be_hidden()
+                expect(page.locator(".auth-divider")).to_be_hidden()
                 expect(page.locator("#apple-login")).to_be_hidden()
                 expect(page.locator("#phone-login")).to_be_hidden()
                 page.goto(ORIGIN + "/auth/qr/approve#" + "a"*32)

@@ -58,7 +58,7 @@ function closeBrowserPane() {
     const typeForm = el("type-form");
     el("control-bar").after(typeForm);
     const modeNote=document.createElement("p");modeNote.id="browser-mode-note";modeNote.hidden=true;
-    modeNote.textContent="Hosted reading mode · Public navigation only. Text entry and sign-in are unavailable.";
+    modeNote.textContent="Read-only public browsing. Text entry and sign-in are unavailable.";
     el("control-bar").after(modeNote);
     type.maxLength = 900;
     type.autocomplete = "off";
@@ -123,7 +123,7 @@ function closeBrowserPane() {
         modeNote.hidden = !active || loading || !state.restricted;
         el("options").hidden = !active;
         for (const action of ["back", "forward", "reload"]) el(action).disabled = !user;
-        el("control-label").textContent = user ? "You have control" : "Your " + assistantName + " has control";
+        el("control-label").textContent = user ? "You have control" : "Assistant mode";
         button.textContent = user ? "Hand back to " + assistantName : "Take over";
         frame.tabIndex = user ? 0 : -1;
         if (active) {
@@ -135,8 +135,8 @@ function closeBrowserPane() {
         status.textContent = ending ? "Ending browser session…" : lastError || "Connecting to browser…";
         retry.hidden = !pollError || pending || ending;
         button.disabled = queued > 0 || pollError || connecting;
-        help.textContent = loading || ending ? "" : pollError ? "The browser connection is unavailable. Retry to reconnect." : active && !frameUrl ? "Browser page opened; waiting for its image." : "This separate Oxygen browser does not control your computer or personal tabs. " + (state.restricted
-            ? "Hosted reading mode disables scripts and sign-in."
+        help.textContent = loading || ending ? "" : pollError ? "The browser connection is unavailable. Retry to reconnect." : active && !frameUrl ? "Browser page opened; waiting for its image." :  "This separate Oxygen browser does not control your computer or personal tabs. " + (state.restricted
+            ? "Hosted mode disables scripts and sign-in."
             : "Enter an address or search above.");
         pane.classList.toggle("browser-loading", connecting && !pollError);
         pane.classList.toggle("browser-manual", user);

@@ -221,3 +221,16 @@ body.oxygen-auth {
     .oxygen-auth #qr-picture {width:min(100%,184px)}
     .oxygen-auth .qr-challenge {gap:.5rem}
 }
+
+/* Independent account surfaces carry a quiet Oxygen accent. Clear project
+   identity stays above all credential fields; no external service shell. */
+:root:has(body.oxygen-auth) {color-scheme:light}
+:root[data-auth-theme="dark"]:has(body.oxygen-auth),
+:root[data-auth-theme="black"]:has(body.oxygen-auth) {color-scheme:dark}
+:root[data-auth-theme="system"]:has(body.oxygen-auth) {color-scheme:light dark}
+:root[data-auth-theme="black"]:has(body.oxygen-auth) {--bg:#000}
+body.oxygen-auth {--action:light-dark(#214b4d,#b9e6df);--action-ink:light-dark(#fff,#122726)}
+.oxygen-auth .auth-project {background:none;border:0;border-inline-start:3px solid light-dark(#306c68,#8ed0c5);border-radius:0;padding:.12rem 0 .12rem .7rem;text-align:start}
+.oxygen-auth :is(button[type=submit],#qr-approve,#qr-direct-login,#qr-close-tab,#check-verification){background:var(--action);color:var(--action-ink);border-color:transparent}
+.oxygen-auth .auth-footer {display:flex;flex-wrap:wrap;justify-content:center;gap:0 .8rem;margin:0;text-align:center;font-size:.8rem;align-items:center}
+.oxygen-auth .auth-footer a {color:var(--ink);display:inline-flex;align-items:center;min-height:44px;text-underline-offset:.2em}

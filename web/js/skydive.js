@@ -34,8 +34,8 @@
     );
     const body = node("div", null, "sky-body");
     const tabs = node("div", null, "sky-tabs");
-    const ask = prefButton("Show me", () => mode(false));
-    const act = prefButton("Do it", () => mode(true));
+    const ask = prefButton("Guide me", () => mode(false));
+    const act = prefButton("Oxygen actions", () => mode(true));
     tabs.append(ask, act);
     const choices = node("div", null, "sky-sources");
     let pendingPicker;
@@ -230,8 +230,8 @@
         foot.textContent = photo
             ? "Send shares one frame with " +
               (provider ? "Oxygen and " + provider.model : "Oxygen for text recognition") +
-              ". Guidance cannot click or type in another app. Avoid sensitive information."
-            : "Actions work only inside Oxygen. Choose a picture for guidance, not control of another app. " +
+              ". Other apps are guidance only. Avoid sensitive information."
+            :  "Actions work only inside Oxygen. Share a frame for help with other apps. " +
               (matchMedia("(pointer:coarse)").matches ? "Tap Stop to stop." : "Choose Stop or press Esc twice to stop.");
     }
     function mode(value) {
@@ -340,7 +340,7 @@
         if (!allowTranscription()) return;
         cancel();
         const session = (recording = { chunks: [], frames: 0 });
-        result.textContent = "Listening… Tap the microphone again to finish.";
+        result.textContent = "Mic on. Tap again to transcribe.";
         micButton.setAttribute("aria-pressed", "true");
         try {
             await openMicrophone(

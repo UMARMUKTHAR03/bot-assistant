@@ -5,6 +5,13 @@ services:
     ports: ["127.0.0.1:3000:3000"]
     environment:
       BOT_OLLAMA_HOST: ollama
+      # Operator configuration only; never expose these settings in a public form.
+      BOT_PROVIDER: ${BOT_PROVIDER:-ollama}
+      BOT_OPENAI_API_KEY: ${BOT_OPENAI_API_KEY:-}
+      BOT_OPENAI_MODEL: ${BOT_OPENAI_MODEL:-}
+      BOT_OPENAI_BASE_URL: ${BOT_OPENAI_BASE_URL:-}
+      BOT_GEMINI_API_KEY: ${BOT_GEMINI_API_KEY:-}
+      BOT_GEMINI_MODEL: ${BOT_GEMINI_MODEL:-}
       BOT_ORIGIN: ${BOT_ORIGIN:-http://127.0.0.1:3000}
       BOT_ACCOUNT_LIMIT: ${BOT_ACCOUNT_LIMIT:-50}
       BOT_MODELS: qwen3:1.7b,qwen3:0.6b

@@ -2,6 +2,7 @@
 function cardAction(kind, box) {
   if (!kind) return;
   const links = {home:["Try guest chat","#home"],login:["Log in","#login"],signup:["Sign up for free","#signup"],previewHelp:["Preview help","#?panel=help"],previewSettings:["Preview settings","#?panel=settings"],previewData:["Learn more about preview data","#?panel=data-use"]};
+  if(document.body.dataset.guestAuth){links.previewHelp[0]="Help";links.previewSettings[0]="Settings";links.previewData[0]="Privacy";}
   const a = buttonLink(...links[kind]);
   if (kind === "home") a.onclick = (event) => { if (inPage(event)) { event.preventDefault(); navigate(""); prompt.focus(); } };
   box.append(a);
@@ -46,6 +47,11 @@ function guestHelp(panel, baseCards) {
   if (document.body.dataset.guestAuth) {
     topics.push(...unifiedGuestTools(),["Account settings","Sign in to your Oxygen account. Browsing the plugin directory does not connect a service.","login"]);
   }
+  if(document.body.dataset.guestAuth){
+    topics[0]=["Chat","Ask a question. Shift + Enter starts a new line.","home"];
+    topics[1]=["Settings","Change appearance, language or clear this tab’s chat.","previewSettings"];
+    topics[2]=["Privacy","See what stays in this tab and what is sent.","previewData"];
+  }
   const normalize = (value) => value.normalize("NFKC").toLocaleLowerCase();
   const items = topics.map((topic) => {
     const box = panelCard(topic,true);
@@ -85,10 +91,10 @@ function unifiedGuestTools() {
 }
 function unifiedGuestPanel(key) {
   if (!document.body.dataset.guestAuth) return null;
-  if (key==="plans") return {title:"Plans and pricing",intro:"Guest access is free. Oxygen does not sell subscriptions or take payments here.",cards:[
-    ["Guest access","Use guest chat without an account. Provider limits apply; availability is not guaranteed.","home"],
-    ["What is included","Chat and dictation use Groq. See Help for the optional tools enabled in this build.","previewHelp"],
-    ["Account settings","Sign in to open your Oxygen workspace. Signing in does not buy a plan or connect a plugin.","login"]
+  if (key==="plans") return {title:"Plans and pricing",intro:"Oxygen is free to use here. It does not sell subscriptions or take payments.",cards:[
+    ["Guest access","Chat without an account. Usage limits apply.","home"],
+    ["What is included","See the tools available here.","previewHelp"],
+    ["Account settings","Open your Oxygen workspace.","login"]
   ]};
   if (key==="research") return {title:"Deep research",intro:unifiedGuestTools().at(-1)[1],cards:[
     ["Oxygen Help","See how the guest tools work before sharing a question.","previewHelp"]
@@ -96,6 +102,7 @@ function unifiedGuestPanel(key) {
   if (key==="privacy" || key==="data-use") return {title:panels[key].title,intro:"These details apply to the signed-out Oxygen page.",cards:[
     ["Guest messages","Typing stays in the tab. Send shares the message and up to two recent completed chat turns with Groq. Clearing guest chat cannot recall information already sent."],
     ["Mic and dictation","Starting dictation needs microphone access. Stop to transcribe sends audio to Groq; enabling live draft sends short clips while recording. Review the text before sending a chat message."],
+    ["Voice","Finish & reply sends a recorded turn to Groq for transcription. The text and up to two recent voice turns are sent for a reply. Ending Voice clears the turns in this tab."],
     ["Settings","Appearance and interface language can be saved in this browser. They are not account settings."],
     ...unifiedGuestTools()
   ]};
@@ -124,7 +131,8 @@ function showPanel(key, focus=true) {
     if (link.dataset.panel === key) link.setAttribute("aria-current","page");
     else link.removeAttribute("aria-current");
   });
-  document.title = panel ? `${uiText(panel.title)} · ${oxygenLocale()==="en"?"Oxygen Preview":uiText("Oxygen preview")}` : (oxygenLocale()==="en"?"Oxygen Preview":uiText("Oxygen preview"));
+  const brand=document.body.dataset.guestAuth?"Oxygen":uiText("Oxygen preview");
+  document.title=panel ? uiText(panel.title)+" · "+brand : brand;
   if (!panel) return;
   const back = document.createElement("a");
   const backToCatalog = reference && (topic || referenceRoute().query);

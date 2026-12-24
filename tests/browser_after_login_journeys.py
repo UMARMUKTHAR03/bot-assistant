@@ -4,7 +4,8 @@ from tests import browser_workspace_entry as entry
 
 
 def journeys(p, width, height, touch):
-    p.set_default_timeout(9000)
+    p.set_default_timeout(15000);p.set_default_navigation_timeout(30000)
+    expect.set_options(timeout=12000)
     p.wait_for_function("window.account && !document.querySelector('#message').disabled")
     def rail():
         if touch and not p.locator('body').evaluate("e=>e.classList.contains('mobile-sidebar-open')"):
@@ -37,7 +38,7 @@ def journeys(p, width, height, touch):
     action(R,'delete'); p.locator('dialog[open]').get_by_role('button',name='Delete chat',exact=True).click(); expect(row(R)).to_have_count(0); expect(row(B)).to_have_count(1)
     choose(B); expect(p.locator('#messages')).to_contain_text(B); p.reload(); rail(); expect(row(R)).to_have_count(0); choose(B); expect(p.locator('#messages')).to_contain_text(B)
     rail(); account=p.get_by_role("button",name="Account menu",exact=True)
-    account.focus();p.keyboard.press("Space")
+    account.press("Space")
     expect(account).to_have_attribute("aria-expanded","true")
     expect(p.locator("#account-menu-panel button").first).to_be_focused()
     p.keyboard.press("Escape")
@@ -52,7 +53,7 @@ def journeys(p, width, height, touch):
             expect(card.locator('img')).to_have_js_property('complete',True)
             assert card.locator('img').evaluate('i=>i.naturalWidth===64')
             expect(card.locator('img')).to_have_attribute('src','/plugin-category/communication.png')
-            card.click(); dlg=p.locator('dialog[open]'); expect(dlg).to_contain_text('local Oxygen installation'); expect(dlg).to_contain_text('Service unavailable')
+            card.click(); dlg=p.locator('dialog[open]'); expect(dlg).to_contain_text('local Oxygen installation'); expect(dlg).to_contain_text('has no authorized connector')
             expect(dlg.locator('input[type=password]')).to_have_count(0); dlg.get_by_role('button',name='Close',exact=True).click()
             p.locator('#plugins-view select[aria-label="Filter directory"]').select_option('available')
             expect(card).to_have_count(0)

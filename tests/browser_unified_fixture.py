@@ -124,6 +124,10 @@ def run():
                     page.goto(origin)
                     page.wait_for_url(origin+"/oxygen-app/")
                     page.locator('a[href="/auth/firebase/login"]:visible').first.click()
+                    expect(page).to_have_url(origin+"/auth/firebase/login")
+                    assert len(ctx.pages)==1, "Guest login must open in the same tab"
+                    assert page.evaluate("window.opener===null")
+                    expect(page.locator("#auth-project")).to_contain_text("not an OpenAI service")
                     with page.expect_response(lambda r:r.url==origin+"/auth/qr/create") as create:
                         page.locator("#qr-login").click()
                     assert create.value.status==200, "QR creation must pass exact same-origin checks"
@@ -150,16 +154,10 @@ def run():
                     expect(page.locator(".sidebar-account-row .user-meta strong")).to_be_visible()
                     page.locator("#sidebar-plugins-btn").click()
                     ref=page.locator("#plugins-view .reference-catalog-link")
-                    expect(ref).to_have_attribute("href","/oxygen-app/#?panel=plugins&category=ref%3Aall")
-                    expect(ref).to_have_attribute("rel","noopener noreferrer")
-                    with page.expect_popup() as pop:
-                        ref.click()
-                    catalog=pop.value
-                    expect(catalog.locator("#reference-plugins-search")).to_be_visible(timeout=12000)
-                    expect(catalog.locator("#reference-results .reference-entry-connect")).to_have_count(0)
-                    assert catalog.url.startswith(origin+"/oxygen-app/#?panel=plugins")
-                    assert catalog.evaluate("window.opener===null")
-                    catalog.close()
+                    expect(ref).to_have_text("Browse plugin directory")
+                    ref.click()
+                    expect(page.locator("#plugins-view").get_by_label("Filter directory")).to_have_value("reference")
+                    assert len(ctx.pages)==1 and page.url==origin+"/"
                     expect(page.locator("#plugins-view")).to_be_visible()
                     assert page.url==origin+"/"
                     assert page.evaluate("fetch('/auth/logout',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(r=>r.status)") == 200

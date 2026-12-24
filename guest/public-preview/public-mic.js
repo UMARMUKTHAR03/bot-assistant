@@ -15,7 +15,13 @@
     nextDraftBytes=192000, draftLimit=4, speechWait=18000;
   if (location.origin !== frontend || worklet.origin !== frontend) return;
   const Audio = window.AudioContext || window.webkitAudioContext;
-  let session = null;
+  let session = null, permissionAcknowledged=false;
+  const privacyDialog=id("guest-mic-permission");
+  if(mode==="final") id("guest-mic-permission-copy").textContent="Stop sends your recording to Groq for transcription. You can edit the transcript before sending.";
+  id("guest-mic-permission-cancel").onclick=()=>privacyDialog.close();
+  id("guest-mic-permission-ok").onclick=()=>{
+    permissionAcknowledged=true; privacyDialog.close(); mic.click();
+  };
 
   const consentText=id("public-mic-consent-text");
   consentText.textContent=mode==="draft"
@@ -33,6 +39,7 @@
   const baseControls=controls;
   controls=()=>{baseControls();if(session)id("send").disabled=true;};
   function render(phase, message="", routine=false) {
+    if(session?.voice){session.voice.state(phase,message);return;}
     const busy=phase!=="idle";
     box.hidden=!(busy||(!routine&&message)||!id("public-mic-result").hidden);
     box.dataset.phase=phase;
@@ -73,17 +80,19 @@
       s.writing=false;
     }
   }
-  function end(s, message, focus=true, routine=false) {
+  function end(s, message, focus=true, routine=false, voiceText=null) {
     if (session!==s) return;
     session=null;
     clearTimeout(s.holdTimer);
     clearTimeout(s.networkTimer);
     release(s);s.ctrl.abort();s.draftCtrl?.abort();
     s.parts.length=0;
+    if(s.voice){s.voice.finish(voiceText,message);return;}
     render("idle",message,routine);
     if(focus)mic.focus({preventScroll:true});
   }
   function applyTranscript(s, text) {
+    if(s.voice){end(s,"",false,true,text);return;}
     const next=s.base+(s.base&&!/\s$/.test(s.base)?" ":"")+text;
     const changed=s.edited||field.value!==s.applied;
     if(changed || next.length>field.maxLength && field.maxLength>=0) {
@@ -204,7 +213,7 @@
     s.parts.length=0;
     s.phase="transcribing";
     render("transcribing","Transcribing…",true);
-    cancel.focus({preventScroll:true});
+    if(!s.voice)cancel.focus({preventScroll:true});
     s.networkTimer=setTimeout(()=>s.ctrl.abort(),speechWait);
     try{
       s.sentAudio=true;
@@ -236,7 +245,7 @@
     if(s.size<pcmMin){end(s,"No usable audio was recorded.");return;}
     s.phase="capped";
     render("capped","60-second limit reached. Transcribe this recording or cancel.");
-    stop.focus({preventScroll:true});
+    if(!s.voice)stop.focus({preventScroll:true});
     s.holdTimer=setTimeout(()=>{
       revertInterim(s);
       end(s,s.sentAudio?"Recording discarded. Audio already sent cannot be recalled.":"Recording discarded. No audio was sent.",true,true);
@@ -255,7 +264,7 @@
   async function capture(s) {
     if(session!==s)return;
     s.phase="starting";render("starting","Allow microphone access when your browser asks.",true);
-    cancel.focus({preventScroll:true});
+    if(!s.voice)cancel.focus({preventScroll:true});
     s.setupTimer=setTimeout(()=>end(s,"Microphone setup timed out. No audio was sent."),20000);
     try{
       s.ctx=new Audio();
@@ -320,10 +329,25 @@
     if(!window.isSecureContext||!Audio||!window.AudioWorkletNode||!navigator.mediaDevices?.getUserMedia){
       render("idle","Secure microphone recording is unavailable. You can still type.");return;
     }
-    const s=session={phase:"starting",ctrl:new AbortController(),base:field.value,applied:field.value,edited:false,writing:false,parts:[],size:0,
+    if(!permissionAcknowledged){
+      privacyDialog.showModal();id("guest-mic-permission-cancel").focus();return;
+    }
+    beginCapture(null);
+  },true);
+  function beginCapture(voice){
+    const s=session={voice,phase:"starting",ctrl:new AbortController(),base:field.value,applied:field.value,edited:false,writing:false,parts:[],size:0,
       live:false,epoch:0,drafts:0,cursor:null,interim:"",sentAudio:false,draftCtrl:null};
     void capture(s);
-  },true);
+  }
+  if(document.body.dataset.guestAuth){
+    const available=()=>window.isSecureContext && Boolean(Audio&&window.AudioWorkletNode&&navigator.mediaDevices?.getUserMedia);
+    window.oxygenGuestVoiceInput=Object.freeze({
+      available,
+      start(voice){if(!available()||session)return false;beginCapture(voice);return true;},
+      stop(){const s=session;if(!s?.voice)return;if(s.phase==="capped")void transcribe(s);else stopCapture(s);},
+      cancel(){if(session?.voice)end(session,"",false,true);}
+    });
+  }
   cancel.onclick=()=>{
     if(!session)return;
     const s=session;

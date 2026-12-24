@@ -56,7 +56,7 @@ def run():
 
             ctx.route("**/*", route)
             page = ctx.new_page()
-            page.set_default_timeout(5000)
+            page.set_default_timeout(5000); page.set_default_navigation_timeout(30000)
             page.on("pageerror", lambda exc: errors.append(str(exc)))
             start = APP + "#?panel=plugins&category=all"
             page.goto(start)

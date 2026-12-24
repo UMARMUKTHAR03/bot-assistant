@@ -1800,8 +1800,9 @@ button:disabled {
 }
 
 .dictation-bar.has-live-preview {
-    border-color: var(--accent);
+    border-color: var(--border);
 }
+#dictation-wave[aria-pressed=true] {background:var(--subtle);border-radius:.45rem}
 
 .message-version-nav {
     display: inline-flex;

@@ -6,6 +6,15 @@ from tests import browser_workspace_entry as entry
 def exercise(p,w,h,touch):
     p.wait_for_function("window.account && !document.querySelector('#message').disabled && document.body.classList.contains('is-empty-home')")
     p.evaluate("window.prefsReady")
+    expect(p.locator("html")).to_have_attribute("data-theme","light")
+    assert p.locator("html").evaluate("e=>getComputedStyle(e).colorScheme")=="light"
+    p.evaluate("savePreferences({theme:'dark'})")
+    expect(p.locator("html")).to_have_attribute("data-theme","dark")
+    p.reload(wait_until="domcontentloaded")
+    p.evaluate("window.prefsReady")
+    expect(p.locator("html")).to_have_attribute("data-theme","dark")
+    p.evaluate("savePreferences({theme:'light'})")
+    expect(p.locator("html")).to_have_attribute("data-theme","light")
     output=Path("/tmp/oxygen-task4-visual");output.mkdir(exist_ok=True)
     def save(name):
         assert p.evaluate("document.documentElement.scrollWidth<=innerWidth")
@@ -32,6 +41,8 @@ def exercise(p,w,h,touch):
     expect(p.locator("#secondary-composer-tools")).to_be_hidden()
     expect(p.locator("#more-composer-tools")).to_have_attribute("aria-expanded","false")
     expect(menu.get_by_role("button",name="Add photos & files",exact=False)).to_be_focused()
+    ordered=menu.locator(".tool-name").all_text_contents()
+    assert ordered.index("Add Space files")<ordered.index("Create image")<ordered.index("Web search")<ordered.index("Deep research")<ordered.index("Skydive"),ordered
     save("primary-tools")
     p.locator("#more-composer-tools").click()
     expect(p.locator("#secondary-composer-tools")).to_be_visible()
@@ -46,6 +57,17 @@ def exercise(p,w,h,touch):
     p.locator("#more-composer-tools").focus();p.keyboard.press("ArrowDown")
     expect(menu.get_by_role("button",name="Plugins and integrations",exact=False)).to_be_focused()
     p.keyboard.press("Escape")
+    for _ in range(2):
+        plus.click();menu.get_by_role("button",name="Create image",exact=False).click()
+        expect(p.locator("#message")).to_have_value("Generate an image of ")
+    p.locator("#message").fill("Test topic")
+    plus.click();menu.get_by_role("button",name="Web search",exact=False).click()
+    expect(p.locator("#message")).to_have_value("Search online: Test topic")
+    if p.locator("#research-dialog").is_visible():p.locator("#research-dialog").get_by_role("button",name="Close").click()
+    plus.click();menu.get_by_role("button",name="Deep research",exact=False).click()
+    expect(p.locator("#message")).to_have_value("Deep research: Test topic")
+    if p.locator("#research-dialog").is_visible():p.locator("#research-dialog").get_by_role("button",name="Close").click()
+    p.locator("#message").fill("")
     model=p.locator("#composer-model-pill");model.click()
     expect(p.get_by_role("slider",name="Response effort")).to_be_visible()
     expect(p.locator(".model-effort-scale")).to_contain_text("Instant")

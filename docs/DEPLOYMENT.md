@@ -30,6 +30,18 @@ Preserve Host and Origin. Do not expose Ollama, the Docker socket or database fi
 
 ## Provider hosting
 
+Run your own independent Oxygen deployment with your own model credentials. Only the operator sets them in the private server environment; visitors never enter API keys. Supported hosted account providers are Ollama, OpenAI-compatible and Gemini. The unified shared guest endpoints have their own separate provider configuration.
+
+For your own Compose deployment, copy `.env.example` to a private `.env` and choose **one** provider:
+
+| Provider | Private environment variables |
+| --- | --- |
+| Local Ollama | `BOT_PROVIDER=ollama` (default; no API key) |
+| OpenAI-compatible | `BOT_PROVIDER=openai`, `BOT_OPENAI_API_KEY`, `BOT_OPENAI_MODEL`; optional trusted `BOT_OPENAI_BASE_URL` (default official OpenAI) |
+| Gemini | `BOT_PROVIDER=gemini`, `BOT_GEMINI_API_KEY`, `BOT_GEMINI_MODEL` |
+
+Never paste real values into chat, examples, command history or Git. Run `docker compose config -q` (not the expanded-config command that prints values), then `docker compose up -d --build`. This default Compose stack still includes local Ollama downloads even when you select a cloud model. The selected cloud credential is operator-only and the provider's limits, charges and data terms apply. Public deployment requires its own trusted HTTPS origin, persistent isolated data storage, rate limits and security review. Shared Oxygen visitor BYOK is not supported; these settings are for a server you operate. See [local session-scoped personal keys](LOCAL_RUNTIME.md).
+
 A platform needs a persistent volume at /data and a private inference service or explicitly configured cloud provider. Render free web services have ephemeral local filesystems. Do not put enduring user accounts on an ephemeral volume. Set BOT_ORIGIN to the externally assigned HTTPS origin. Configure model variables from INFERENCE.md in the host secret manager. A paid plan or external model subscription needs the operator's approval.
 
 ## Backup
