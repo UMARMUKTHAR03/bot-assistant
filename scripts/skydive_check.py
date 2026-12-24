@@ -24,12 +24,13 @@ def check(browser):
     page.wait_for_selector("#message:enabled")
     page.wait_for_selector("#mic:enabled")
     page.keyboard.press("Control+Space")
+    page.locator("#skydive").get_by_role("button",name="Expand Skydive").click()
     ask = page.locator("#skydive input[type=text]")
     ask.fill("Find voice settings")
     ask.press("Enter")
     expect(page.locator(".sky-result")).to_contain_text("Settings")
     expect(page.locator(".sky-point")).to_have_count(1)
-    page.locator(".sky-result button").click()
+    page.locator(".sky-result").get_by_role("button",name="Do it",exact=True).click()
     page.wait_for_selector("#full-settings-view")
     page.click("#full-settings-back")
     page.keyboard.press("Escape")
@@ -124,6 +125,8 @@ def check(browser):
         )
         assert track.evaluate("t=>t.readyState") == "live"
         assert page.evaluate("window.callFrame()?.startsWith('/9j/')")
+        if selector == "#call-minimize":
+            options.click()
         page.click(selector)
         expect(page.locator(".call-preview")).to_be_hidden()
         assert track.evaluate("t=>t.readyState") == "ended"

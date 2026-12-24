@@ -112,7 +112,7 @@ class UnifiedEntry:
             h._json(503, {"error": "Account access is temporarily unavailable."})
         else:
             if prior:
-                accounts.providers.revoke(digest(prior))
+                accounts.revoke_session_connections(h.server,digest(prior))
             h._json(200, {"ok": True, "next": "/"})
         return True
 

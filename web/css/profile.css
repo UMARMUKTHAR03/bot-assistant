@@ -472,3 +472,111 @@
 #account-menu-trigger:hover {background:var(--hover-bg)}
 #account-menu-trigger .user-meta {text-align:start}
 @media(pointer:coarse){#account-menu-trigger {min-height:44px}}
+
+/* Dot summary: genuine profile details and actual task states. */
+.summary-dock-identity {
+  display:flex;flex-direction:column;align-items:center;gap:.2rem;
+  padding:.1rem .5rem .8rem;text-align:center
+}
+.summary-dock-identity svg.cloud-avatar {width:4.2rem;height:3.2rem}
+.summary-dock-identity h2 {margin:0;font-size:1.15rem;font-weight:600;overflow-wrap:anywhere}
+.summary-dock-identity p {margin:0;font-size:.73rem}
+#profile-details .profile-tabs {gap:.15rem;justify-content:center}
+#profile-details .profile-tabs button {flex:0 1 auto;padding:.4rem .71rem;font-size:.78rem;border-radius:2rem}
+#profile-details .profile-option-group {gap:.12rem;margin-bottom:.85rem}
+#profile-details .profile-option-group h3 {margin:.7rem .5rem .3rem;font-size:.75rem;font-weight:550}
+#profile-details .profile-option-group .profile-option-row {
+  display:grid;grid-template-columns:1.1rem minmax(0,1fr) minmax(0,auto) .45rem;
+  align-items:center;gap:.48rem;min-height:36px;padding:.45rem .5rem;
+}
+#profile-details .profile-option-row .ui-icon {width:1rem;height:1rem;flex:none}
+#profile-details .profile-option-label {font-size:.82rem;font-weight:500;line-height:1.25;min-width:0;overflow-wrap:anywhere}
+#profile-details .profile-option-value {font-size:.7rem;color:var(--muted);font-weight:400;text-align:end;max-width:7rem;overflow-wrap:anywhere}
+#profile-details .profile-option-row::after {margin:0}
+#profile-tab-activity .profile-task-card {
+  display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:.5rem;row-gap:.25rem;
+  width:100%;text-align:start;padding:.6rem;border-radius:.65rem;line-height:1.3;
+  font-weight:500;font-size:.83rem;overflow-wrap:anywhere
+}
+#profile-tab-activity .profile-task-status {font-size:.69rem;color:var(--muted);font-weight:500;text-align:end}
+#profile-tab-activity .profile-task-timing {grid-column:1/-1;text-align:start;color:var(--muted);font-size:.72rem;font-weight:400}
+.profile-device-dialog .profile-device-status {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.75rem .9rem;margin:1rem 0;font-size:.85rem}
+.profile-device-dialog dd {margin:0;text-align:end;color:var(--muted)}
+@media(max-width:42rem) {
+  #profile-details .profile-option-group .profile-option-row {min-height:44px}
+  #profile-details .profile-option-value {max-width:6rem}
+}
+
+/* Dot More: only Browser, Pause/Resume and Advanced. Customization lives in
+   Summary. The separate Advanced panel uses the free side of the viewport. */
+#assistant-menu .theme-options {width:min(15rem,calc(100vw - 1rem));min-width:0;max-width:calc(100vw - 1rem);padding:.3rem;gap:.12rem;overflow:visible}
+#assistant-menu .theme-options button {min-height:36px;display:flex;align-items:center;justify-content:flex-start;gap:.65rem;padding:.35rem .6rem;white-space:normal}
+#assistant-menu .theme-options button .ui-icon {flex:none;width:1.1rem;height:1.1rem;transform:none}
+#assistant-menu .theme-options button span {flex:1;min-width:0}
+#assistant-menu .theme-options button .menu-chevron {margin-left:auto;width:.95rem;height:.95rem}
+#assistant-menu .assistant-menu-disclosure[aria-expanded=true] .menu-chevron {transform:rotate(90deg)}
+#assistant-menu #assistant-menu-advanced {min-width:0;gap:.12rem}
+@media(min-width:42.01rem) {
+  #assistant-menu .theme-options[data-submenu-side=left] #assistant-menu-advanced,
+  #assistant-menu .theme-options[data-submenu-side=right] #assistant-menu-advanced {position:absolute;bottom:0;width:min(15rem,calc(100vw - 1rem));margin:0;padding:.3rem;border:1px solid var(--border);border-radius:.8rem;background:var(--surface);box-shadow:0 10px 24px #0003}
+  #assistant-menu .theme-options[data-submenu-side=left] #assistant-menu-advanced {right:calc(100% + .3rem)}
+  #assistant-menu .theme-options[data-submenu-side=right] #assistant-menu-advanced {left:calc(100% + .3rem)}
+  #assistant-menu .theme-options[data-submenu-side=left] .assistant-menu-disclosure[aria-expanded=true] .menu-chevron {transform:rotate(180deg)}
+  #assistant-menu .theme-options[data-submenu-side=right] .assistant-menu-disclosure[aria-expanded=true] .menu-chevron {transform:none}
+}
+@media(max-width:42rem) {
+  body:not(.chat-thread-mode) #assistant-menu .theme-options {max-width:calc(100vw - 1rem);overflow:auto}
+  #assistant-menu .theme-options button {min-height:44px}
+  #assistant-menu #assistant-menu-advanced {position:static;width:auto;margin:.05rem .35rem;padding:.1rem 0 .1rem .4rem}
+}
+
+
+/* The account menu anchors beside the footer, without clipping in the sidebar.
+   Desktop uses aligned side panels; compact/touch uses an inline disclosure. */
+#account-menu-panel,#account-submenu-panel {
+    position:fixed;inset:auto;z-index:65;box-sizing:border-box;
+    max-width:calc(100vw - 16px);overflow:auto;padding:5px;
+    border:1px solid var(--border);background:var(--popup-bg);
+    box-shadow:0 8px 26px #0002;border-radius:12px;
+}
+#account-submenu-panel {z-index:66;max-height:calc(100dvh - 16px)}
+#account-menu-panel .account-menu-summary {
+    display:grid;gap:2px;padding:.55rem .65rem .6rem;
+    border-bottom:1px solid var(--line);margin-bottom:3px;min-width:0;
+}
+.account-menu-summary strong {font-size:.875rem;font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.account-menu-summary small {font-size:.75rem;color:var(--muted)}
+#account-menu-panel button,#account-submenu-panel button {
+    min-height:36px;padding:.45rem .6rem;border:0;border-radius:7px;
+    font-size:.875rem;font-weight:450;gap:.65rem;box-sizing:border-box;
+}
+#account-menu-panel .account-menu-logout {border-top:1px solid var(--line);border-radius:0 0 7px 7px;margin-top:3px}
+#account-menu-panel .account-menu-label {flex:1}
+#account-menu-panel .account-menu-submenu-trigger[aria-expanded=true] {background:var(--hover-bg)}
+#account-menu-panel .account-menu-submenu-trigger > svg:last-child {margin-left:auto;width:14px;height:14px}
+#account-submenu-panel.account-submenu-inline {
+    position:static;inset:auto;max-width:100%;max-height:none;
+    box-shadow:none;margin:.15rem 0 .25rem 1rem;border-radius:7px;background:var(--surface);
+}
+#account-submenu-panel.account-submenu-inline button {min-height:44px}
+@media(max-width:42rem),(pointer:coarse){
+    #account-menu-panel button,#account-submenu-panel button {min-height:44px}
+}
+
+
+/* Settings navigation retains the directly observed category hierarchy and
+   implementation-backed destinations on every screen size. */
+#full-settings-view .settings-category-list .sidebar-item {
+    gap:.65rem;padding:.42rem .65rem;font-size:.875rem;font-weight:450;
+    min-height:36px;border-radius:7px;
+}
+#full-settings-view .settings-nav [data-settings-cat] .ui-icon {
+    width:18px;height:18px;flex:none;color:inherit;
+}
+#full-settings-view .settings-category-list small {font-weight:550;letter-spacing:0}
+#full-settings-view .settings-nav button.is-active {font-weight:550;background:var(--hover-bg)}
+#full-settings-view .settings-category-picker .ui-icon {width:18px;height:18px;flex:none}
+#full-settings-view .settings-category-picker span {flex:1;min-width:0}
+@media(max-width:48rem),(pointer:coarse){
+  #full-settings-view .settings-category-list .sidebar-item {min-height:44px}
+}

@@ -31,7 +31,7 @@ from backend.attachments import (
     MAX_UPLOAD_BYTES, extract_attachment, validate_filename,
 )
 from backend.avatar import MAX_AVATAR_REQUEST
-from backend.browser_agent import DotBrowserManager
+from backend.browser_agent import DotBrowserManager, visible_search_results
 from backend.connectors import plugin_catalog, send_slack_message
 from backend.files_gen import (
     FileGenerationBlocked, FileGenerationError, build_audio_from_text,
@@ -42,7 +42,7 @@ from backend.model import (
     DEFAULT_MODEL, HybridRouterAdapter, MockAdapter, ModelError, OllamaAdapter,
     ReplyCancelled, VoiceTurnCancelled, detect_auto_memory,
 )
-from backend.research import find_sources, research_unavailable, topic_for
+from backend.research import find_sources, research_unavailable, topic_for, search_configured_web
 from backend.scheduler import DotScheduler
 from backend.tts_engine import synthesize_speech, tts_capabilities
 from backend.transcribe import (
@@ -103,7 +103,7 @@ PLUGIN_REFERENCE_ASSETS = {
 
 # Keep public URLs stable. Only serve these bundled scripts and styles.
 for folder, assets in {
-    "js": ("account", "chat", "mic", "mic-capture", "call", "profile", "memory",
+    "js": ("drive-picker", "account", "chat", "mic", "mic-capture", "call", "profile", "memory",
            "space", "browser", "shell", "login", "runner", "mobile", "providers", "platform", "vision", "skydive", "media-diagnostics", "dot", "study", "reply-tools"),
     "css": ("styles", "profile", "voice", "space", "browser", "shell", "login", "mobile", "platform", "skydive"),
 }.items():
@@ -571,6 +571,10 @@ class Chat:
              request_id=None, generation=None, timing=None, reuse_attachments_from=None,
              edit_message_id=None, thread_id="dot", resolved_thread=None, temporary_context=None, personalized=False, personal=None, visual_frame=None, draft_project="General", draft_project_id=None, study_mode=None, plan_only=False):
         attachments = list(attachments)
+        current_text_only=bool(personal and personal.provider=="openrouter")
+        if current_text_only and (attachments or reuse_attachments_from is not None or edit_message_id is not None or
+                voice[0] is not None or visual_frame or plan_only or study_mode is True or detect_file_action(content)):
+            raise AssistantUnavailable("OpenRouter free is for a new typed text message only, without files, voice, Study or Plan.")
         is_draft = (thread_id == "__draft__")
         if is_draft:
             try: draft_project = projects.project_name(draft_project or "General", general=True)
@@ -600,7 +604,7 @@ class Chat:
                 raise VoiceTurnCancelled
 
         reminder = voice_session and re.match(r"^(?:hey (?:dot|oxygen)[, ]+)?(?:please )?remind me\b", content, re.I)
-        topic = None if plan_only or reminder or visual_frame or (voice_session is None and detect_file_action(content)) else topic_for(content)
+        topic = None if current_text_only or plan_only or reminder or visual_frame or (voice_session is None and detect_file_action(content)) else topic_for(content)
         # Personal web tools have their own, explicit per-session consent.
         personal_search = bool(not plan_only and personal and personal.search != "off" and
                                (topic or personal.search == "always"))
@@ -673,14 +677,18 @@ class Chat:
                 if guidance:
                     instructions = (instructions + "\n" + guidance).strip()
                 context_thread = "dot" if is_draft else thread_id
-                context = [] if is_draft else self._messages(
+                context = [] if (is_draft or current_text_only) else self._messages(
                     connection,
                     context_after=context_after,
                     context_before=edit_message_id,
                     voice_session=voice_session,
                     thread_id=context_thread,
                 )
-                if thread_id == "__temp__":
+                if current_text_only:
+                    if studying:
+                        raise AssistantUnavailable("Turn off Study to send a current text message with OpenRouter free.")
+                    instructions, memory = "", []
+                elif thread_id == "__temp__":
                     context = temporary_context or []
                     if personalized:
                         memory = self.state.relevant_memories(connection, content) if prefs.get("memory", True) else []
@@ -704,7 +712,7 @@ class Chat:
                     personal_search = False
                 research_enabled = self.state.online_research(connection) and not personal
             try:
-                browser_source = self.browser.evidence(content) if not (studying or plan_only) and voice_session is None and thread_id != "__temp__" else None
+                browser_source = self.browser.evidence(content) if not (current_text_only or studying or plan_only) and voice_session is None and thread_id != "__temp__" else None
             except (ValueError, OSError) as exc:
                 raise AssistantUnavailable(str(exc)) from exc
             if browser_source:
@@ -716,7 +724,7 @@ class Chat:
             sources = [
                 {key: value for key, value in article.items() if key != "detail"} for article in articles
             ]
-            file_action = detect_file_action(content) if not (studying or plan_only) and voice_session is None and not browser_source else None
+            file_action = detect_file_action(content) if not (current_text_only or studying or plan_only) and voice_session is None and not browser_source else None
             adapter = self.adapter
             if personal:
                 adapter = providers.PersonalAdapter(personal, self.database, sources,
@@ -957,6 +965,9 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith("/auth/qr/"):
             self.log_message("QR sign-in HTTP %s",code)
             return
+        if path.startswith("/provider-auth/"):
+            self.log_message("Provider authorization HTTP %s", code)
+            return
         if path.startswith("/__/auth/"):
             self.log_message("Firebase auth helper HTTP %s", code)
             return
@@ -1012,6 +1023,9 @@ class Handler(BaseHTTPRequestHandler):
         if not self._is_local():
             return
         path_only, _, raw_query = self.path.partition("?")
+        if path_only.startswith("/provider-auth/"):
+            from backend.hosted_oauth import handle
+            return handle(self, ROOT)
         query_params = parse_qs(raw_query)
         thread_id = (query_params.get("thread") or ["dot"])[0] or "dot"
         if path_only == "/api/health":
@@ -1204,7 +1218,12 @@ class Handler(BaseHTTPRequestHandler):
             return
         if not self._is_local():
             return
+        if self.path.startswith("/provider-auth/"):
+            from backend.hosted_oauth import handle
+            return handle(self, ROOT)
         if self.path == "/api/skydive":
+            if self.personal and self.personal.provider=="openrouter":
+                return self._json(400,{"error":"OpenRouter free does not accept screen or camera frames. Disconnect to use Skydive."})
             return screen_guide.handle(self)
         if self.path == "/api/provider":
             return self._provider_change()
@@ -1289,6 +1308,15 @@ class Handler(BaseHTTPRequestHandler):
         except (AttributeError, RecursionError, ValueError):
             self._json(HTTPStatus.BAD_REQUEST, {"error": "Enter a message to send."})
             return
+        router = self.personal and self.personal.provider=="openrouter"
+        if router:
+            if (payload.get("openRouterCurrentTurn") is not True or not message or "voice" in payload
+                    or payload.get("frame") is not None or payload.get("attachments")
+                    or payload.get("reuseAttachmentsFrom") is not None or payload.get("editMessageId") is not None
+                    or payload.get("studyMode") is True or payload.get("planOnly") is True):
+                return self._json(400, {"error":"OpenRouter free sends only an explicitly submitted current typed message, without files, voice, edits, Study or Plan."})
+        elif payload.get("openRouterCurrentTurn") is True:
+            return self._json(409, {"error":"OpenRouter connection changed. Reconnect before sending."})
         try:
             attachments = read_attachments(payload.get("attachments", []))
         except ValueError as exc:
@@ -1819,6 +1847,21 @@ class Handler(BaseHTTPRequestHandler):
             if action == "navigate":
                 actor = "user" if data.get("manual") is True else "dot"
                 st = self.chat.browser.navigate(data.get("url", ""), actor=actor)
+            elif action == "search":
+                actor = "user" if data.get("manual") is True else "dot"
+                self.chat.browser.require_search(actor)
+                query = data.get("query")
+                if (not isinstance(query,str) or not query.strip() or len(query.strip())>160 or
+                    any(ord(c)<32 or 127<=ord(c)<=159 for c in query)):
+                    raise ValueError("Enter a search query of 1–160 characters without control characters.")
+                accounts = getattr(self.server,"accounts",None)
+                if accounts and not accounts.allow("browser-search:"+self.owner,6):
+                    self._json(HTTPStatus.TOO_MANY_REQUESTS, {"error":"Search rate limit reached. Try again in a minute."})
+                    return
+                results = search_configured_web(query,self.chat.state.get_config(),strict=True)
+                self.chat.browser.require_search(actor)
+                st = {**self.chat.browser.status(), "search":{"query":query.strip(),"results":visible_search_results(results),
+                       "source":"Configured web search"}}
             elif action == "control":
                 st = self.chat.browser.set_control(data.get("control"))
             elif action in ("click", "type", "key", "scroll", "back", "forward", "reload"):
@@ -1985,6 +2028,8 @@ def main():
     with ThreadingHTTPServer((args.host, args.port), handler) as server:
         server.accounts = accounts
         server.local_personal_keys = local_personal_keys_allowed(args.host, os.environ)
+        from backend.hosted_oauth import HostedOAuth
+        server.hosted_oauth = HostedOAuth.from_env(os.environ)
         if os.getenv("OXYGEN_UNIFIED_ENTRY") == "pilot":
             from backend.unified_runtime import configured_entry
             server.oxygen_unified = configured_entry(ROOT, accounts)

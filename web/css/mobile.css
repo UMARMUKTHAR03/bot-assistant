@@ -229,3 +229,39 @@
 #tasks-dialog :is(#tasks-close-btn,#tasks-run-now,#tasks-cancel-add,#tasks-retry-btn,.scheduled-task-actions button):hover{background:var(--subtle)}
 #tasks-dialog #tasks-add-btn{border-radius:50%;min-width:36px;min-height:36px}
 @media(max-width:42rem){#tasks-dialog #tasks-add-btn{min-width:44px;min-height:44px}}
+
+
+/* Mobile-web reference: the hosted fresh default has no native-style bottom
+   navigation. Preserve the optional compact tab layout when explicitly chosen. */
+@media(max-width:42rem){
+  body.compact-tabs-off.phone-home.is-empty-home .chat-header {padding:8px}
+  body.compact-tabs-off.phone-home.is-empty-home #sidebar-toggle {
+    background:transparent;border:0;box-shadow:none;border-radius:8px
+  }
+  body.compact-tabs-off.phone-home.is-empty-home:not(.editing-draft) .phone-intro {
+    top:40%;inset-inline:16px
+  }
+  body.compact-tabs-off .phone-intro h1 {font-size:24px;line-height:1.38;font-weight:510}
+  body.compact-tabs-off .phone-intro > p {display:none}
+  body.compact-tabs-off .phone-tips {margin-top:1.15rem;max-width:458px}
+  body.compact-tabs-off .phone-tips .suggestion-choice {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  body.compact-tabs-off .phone-tips .suggestion-choice .ui-icon {color:var(--muted);fill:none}
+}
+
+/* Web viewport measurements: keep larger tap controls, align the blank editor
+   and composer baseline with the reference's two-row layout. */
+@media(max-width:42rem) and (min-height:35rem){
+  body.compact-tabs-off.phone-home.is-empty-home:not(.editing-draft) .phone-intro {top:42%}
+  body.compact-tabs-off.phone-home.is-empty-home:not(.editing-draft,.call-active) .composer-wrap {
+    padding-bottom:calc(env(safe-area-inset-bottom,0px) + 17px)
+  }
+  body.compact-tabs-off.phone-home.is-empty-home .composer-stack:not(.phone-expanded):not(:has(#dictation-bar:not([hidden]))) {
+    min-height:116px;align-content:space-between;
+  }
+  body.compact-tabs-off.phone-home.is-empty-home .composer-stack:not(.phone-expanded):not(:has(#dictation-bar:not([hidden]))) #message {
+    min-height:26px;line-height:24px;padding-block:1px;margin-inline:9px 17px
+  }
+  body.compact-tabs-off.phone-home.is-empty-home #composer-model-pill:not([hidden]) {
+    min-width:min(82px,24vw);justify-content:center
+  }
+}

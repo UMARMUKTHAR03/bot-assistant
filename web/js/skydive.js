@@ -19,6 +19,9 @@
     const header = node("header");
     const brand = node("strong", "Skydive");
     brand.prepend(icon("skydive"));
+    const readyBadge = node("span", "Ready", "sky-ready");
+    readyBadge.setAttribute("role", "status");
+    readyBadge.title = "Screen, camera and microphone are off";
     const minimize = button("Minimize Skydive", ":−", () => collapse(!host.classList.contains("mini")));
     const stop = prefButton(
         "Stop",
@@ -27,6 +30,7 @@
     );
     header.append(
         brand,
+        readyBadge,
         button("Skydive settings", "gear", settings),
         stop,
         minimize,
@@ -71,6 +75,10 @@
     const canvasWrap = node("div", null, "sky-frame");
     const stageTools = node("div", null, "sky-media-controls");
     const again = prefButton("Back to live preview", preview);
+    const freeze = prefButton("Select frame", () => {
+        try { selectFrame(); }
+        catch (error) { result.textContent = error.message; }
+    });
     let zoom;
     const expand = prefButton("Enlarge", () => {
         const canvas = canvasWrap.querySelector("canvas");
@@ -87,6 +95,7 @@
         zoom.append(resize, scroller);
     });
     stageTools.append(
+        freeze,
         again,
         expand,
         prefButton("Clear picture", () => {
@@ -124,6 +133,7 @@
         recording,
         marked,
         lastAction,
+        selectedFrame,
         history = [],
         readout,
         escapeTime = 0, mediaEpoch = 0;
@@ -134,6 +144,9 @@
         } else {
             cancel();
             stage.hidden = true;
+            selectedFrame = null;
+            sendButton.title = "Send to Skydive";
+            sendButton.setAttribute("aria-label", sendButton.title);
             canvasWrap.replaceChildren();
             history = [];
             result.replaceChildren();
@@ -166,13 +179,14 @@
         field.value = "";
         lastAction = null;
         result.textContent = status;
+        readyBadge.textContent = status ? "Stopped" : "Ready";
     }
     function close() {
         reset("");
         host.hidden = true;
         $("#sky-open").setAttribute("aria-expanded", "false");
     }
-    function collapse(mini) {
+    function collapse(mini, initial = false) {
         host.classList.toggle("mini", mini);
         minimize.textContent = mini ? "+" : "−";
         minimize.title = mini ? "Expand Skydive" : "Minimize Skydive";
@@ -183,7 +197,8 @@
             lastAction = null;
             cancel();
             source.stop();
-            result.textContent = "Paused. Screen, camera and microphone are off.";
+            readyBadge.textContent = initial ? "Ready" : "Paused";
+            result.textContent = initial ? "" : "Paused. Screen, camera and microphone are off.";
         } else field.focus();
     }
     function open() {
@@ -197,12 +212,13 @@
         closeMobileSidebar();
         closeSidebarPopovers();
         prefMenu.hidden = true;
+        const first = host.hidden;
         host.hidden = false;
         $("#sky-open").setAttribute("aria-expanded", "true");
-        collapse(false);
         if (!source.mode) mode(false);
         hints();
-        field.focus();
+        collapse(first, first);
+        if (first) { host.removeAttribute("style"); minimize.focus(); }
     }
     function hints() {
         const photo = Boolean(source.mode);
@@ -228,10 +244,10 @@
               ? "What should I do in Oxygen?"
               : "What would you like to find?";
         foot.textContent = photo
-            ? "Send shares one frame with " +
+            ? "Select and review one frame. Send shares that frame with " +
               (provider ? "Oxygen and " + provider.model : "Oxygen for text recognition") +
               ". Other apps are guidance only. Avoid sensitive information."
-            :  "Actions work only inside Oxygen. Share a frame for help with other apps. " +
+            :  "Actions work only inside Oxygen. Review before running an action. Share a frame for help with other apps. " +
               (matchMedia("(pointer:coarse)").matches ? "Tap Stop to stop." : "Choose Stop or press Esc twice to stop.");
     }
     function mode(value) {
@@ -240,13 +256,38 @@
         act.setAttribute("aria-pressed", String(perform));
         hints();
     }
+    function setSendLabel(label) {
+        sendButton.title = label;
+        sendButton.setAttribute("aria-label", label);
+    }
     function preview() {
         cancel();
+        selectedFrame = null;
         stage.hidden = false;
-        sourceLabel.textContent = source.description;
+        sourceLabel.textContent = source.description + " · local preview";
         canvasWrap.replaceChildren(source.image || source.video);
         expand.hidden = again.hidden = true;
+        freeze.hidden = source.mode === "image";
+        setSendLabel(source.mode === "image" ? "Send to Skydive" : "Review frame");
         result.replaceChildren();
+    }
+    function selectFrame() {
+        if(!source.mode) throw new Error("Choose a picture or share a screen first.");
+        cancel();
+        selectedFrame = source.snapshot();
+        if(source.mode === "video") source.video.pause();
+        canvasWrap.replaceChildren(selectedFrame.canvas);
+        freeze.hidden = true;
+        expand.hidden = false;
+        again.hidden = source.mode === "image";
+        again.textContent = source.mode === "video" ? "Choose another moment" : "Back to live preview";
+        const capturing = ["screen","camera","self"].includes(source.mode);
+        sourceLabel.textContent = capturing
+            ? "Selected frame · screen or camera still active; Stop ends sharing"
+            : "Selected frame";
+        setSendLabel(source.mode === "image" ? "Send to Skydive" : "Send selected frame");
+        result.textContent = "Review this exact frame. Nothing is sent until you submit a question.";
+        field.focus();
     }
     async function openMedia(kind, file) {
         const epoch = ++mediaEpoch;
@@ -259,7 +300,9 @@
         try {
             await opening;
             if (epoch !== mediaEpoch || host.hidden || host.classList.contains("mini")) return;
-            if (source.mode) result.textContent = "Local preview only. Ask a question to send one frame.";
+            if (source.mode) result.textContent = source.mode === "image"
+                ? "Local preview only. Ask a question to send one frame."
+                : "Local preview only. Select and review a frame before sending." ;
         } catch (e) {
             if (epoch === mediaEpoch && !host.hidden) result.textContent = e.message;
         }
@@ -431,30 +474,35 @@
             show(title + " · Done");
             if (!document.querySelector("dialog[open]")) collapse(true);
         };
-        if (perform || !match) return apply();
+        // The action tab is a request to propose an Oxygen action, not to
+        // execute any matched string. Only a visible review button can run it.
+        const proposed = lastAction;
         const target = $(selector);
         const rect = target?.getBoundingClientRect();
         if (rect?.width && rect.right > 0 && rect.left < innerWidth) {
             marked = target;
             marked.classList.add("sky-point");
         }
-        show("Open " + title + ".");
-        result.append(
-            prefButton("Do it", () =>
-                apply().catch((e) => {
-                    result.textContent = e.message;
-                }),
-            ),
-        );
+        show((perform ? "Review action: " : "Open ") + title + ".");
+        const confirm = prefButton("Do it", () => {
+            if(lastAction !== proposed || host.hidden || host.classList.contains("mini")) return;
+            confirm.disabled = decline.disabled = true;
+            apply().catch((e) => {result.textContent = e.message;});
+        });
+        const decline = prefButton("Cancel action", () => {
+            if(lastAction !== proposed)return;
+            lastAction = null;
+            cancel();
+            result.textContent = "Action canceled. Nothing changed.";
+            field.focus();
+        });
+        result.append(confirm, decline);
     }
     async function visual(question) {
-        const { frame, canvas } = source.snapshot();
-        if (source.mode === "video") source.video.pause();
+        if (!selectedFrame) selectFrame(); // image chooser already showed this still image
+        const { frame, canvas } = selectedFrame;
         canvasWrap.replaceChildren(canvas);
-        expand.hidden = false;
-        again.hidden = source.mode === "image";
-        again.textContent = source.mode === "video" ? "Choose another moment" : "Back to live preview";
-        result.textContent = "Reading the frame…";
+        result.textContent = "Reading the selected frame…";
         sendButton.disabled = true;
         sendButton.setAttribute("aria-busy", "true");
         const controller = (active = new AbortController());
@@ -509,8 +557,14 @@
         const question = field.value.trim();
         if (!question) return;
         cancel();
-        field.value = "";
         try {
+            if (source.mode && source.mode !== "image" && !selectedFrame) {
+                // The moving source may have changed since the user looked.
+                // Freeze exactly what will be sent and require a second click.
+                selectFrame();
+                return;
+            }
+            field.value = "";
             if (source.mode) await visual(question);
             else await local(question);
         } catch (e) {
@@ -566,6 +620,9 @@
     );
     window.addEventListener("threadchange", () => { if (!host.hidden) close(); });
     window.addEventListener("pagehide", close);
+    document.addEventListener("visibilitychange", () => {
+        if(document.hidden && !host.hidden) reset("Paused. Screen, camera and microphone are off.");
+    });
     window.addEventListener("prefchange", () => {
         $("#sky-open").title =
             "Skydive" + ({ Space: " · Ctrl+Space", KeyJ: " · Ctrl+Shift+J" }[window.prefs.skyKey] || "");

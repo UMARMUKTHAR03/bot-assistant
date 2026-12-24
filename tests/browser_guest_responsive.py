@@ -6,6 +6,7 @@ No live server, accounts, providers, network traffic or physical devices.
 """
 from pathlib import Path
 import mimetypes
+import json
 import os
 import shutil
 import subprocess
@@ -17,10 +18,21 @@ from playwright.sync_api import expect, sync_playwright
 ROOT = Path(__file__).resolve().parents[1]
 HOST = "https://oxygen.test"
 MATRIX = [(320, 568, True), (390, 844, True), (667, 375, True),
-          (768, 1024, True), (1024, 768, True), (1280, 720, False), (1366, 850, False)]
+          (768, 1024, True), (1024, 768, True), (1280, 720, False), (1366, 850, False), (1363, 936, False)]
+
+
+def report_geometry(page, label, selector):
+    details = page.locator(selector).evaluate_all("""nodes => nodes.filter(n=>n.getClientRects().length).map(n=>{
+      const r=n.getBoundingClientRect(), s=getComputedStyle(n);
+      return {label:n.getAttribute('aria-label')||n.textContent.trim(), x:Math.round(r.x*10)/10,
+      y:Math.round(r.y*10)/10, width:Math.round(r.width*10)/10,height:Math.round(r.height*10)/10,
+      font:s.fontSize, line:s.lineHeight, radius:s.borderRadius, weight:s.fontWeight};
+    })""")
+    print("GEOMETRY "+label+" "+json.dumps(details,ensure_ascii=False),flush=True)
 
 
 def run():
+    expect.set_options(timeout=15000)
     with TemporaryDirectory() as tmp, sync_playwright() as pw:
         work = Path(tmp)
         for directory in ("guest/public-preview", "guest/before-login", "guest/oxygen-private-preview/ui", "scripts"):
@@ -58,6 +70,13 @@ def run():
                 expect(page.locator(".top-start .compact-brand")).to_be_visible()
                 expect(sidebar).to_have_js_property("inert", True)
                 expect(page.locator(".sidebar-frame")).to_have_css("width", "55px")
+                for item in [rail, *page.locator("#rail-shortcuts .nav-item").all()]:
+                    box = item.bounding_box()
+                    assert box and box["width"] == 43 and box["height"] == 36, box
+                if width == 1363:
+                    report_geometry(page,"1363x936 collapsed rail", "#collapsed-rail,#rail-open,#rail-shortcuts .nav-item")
+                    if os.getenv("OXYGEN_GUEST_SIDEBAR_CAPTURE"):
+                        page.screenshot(path=str(Path(os.environ["OXYGEN_GUEST_SIDEBAR_CAPTURE"])/"guest-rail-1363.png"))
             elif width >= 768:
                 expect(close).to_be_visible()
                 expect(rail).to_be_hidden()
@@ -90,6 +109,19 @@ def run():
                 expect(close).to_be_focused()
                 expect(page.locator("#stage")).to_have_js_property("inert", True)
                 expect(page.locator("#dismiss-sidebar")).to_be_visible()
+                expect(sidebar.locator("#iphone-sidebar-search")).to_be_visible()
+                expect(sidebar.locator("#iphone-sidebar-search")).to_have_attribute("href", "/auth/firebase/login")
+                assert abs(sidebar.bounding_box()["width"] - min(310, width*.82)) <= 1
+                for item in sidebar.locator('nav[aria-label="Oxygen"] .nav-item').all():
+                    assert item.bounding_box()["height"] >= 44
+                    expect(item).to_have_css("font-size", "15px")
+                expect(sidebar.locator(".sidebar-account h2")).to_be_hidden()
+                expect(sidebar.locator(".sidebar-account .pill").first).to_be_visible()
+                expect(sidebar.locator(".sidebar-account .pill").first).to_have_attribute("href", "/auth/firebase/login")
+                if width==390:
+                    report_geometry(page,"390x844 drawer","#sidebar,#sidebar .sidebar-head,#sidebar .brand,#iphone-sidebar-search,#close-sidebar,#sidebar nav[aria-label='Oxygen'] .nav-item,#sidebar .sidebar-account .pill")
+                if os.getenv("OXYGEN_GUEST_SIDEBAR_CAPTURE") and width==390:
+                    page.screenshot(path=str(Path(os.environ["OXYGEN_GUEST_SIDEBAR_CAPTURE"])/"guest-drawer-390.png"))
                 page.keyboard.press("Escape")
                 expect(opener).to_be_focused()
                 expect(page.locator("#stage")).to_have_js_property("inert", False)
@@ -103,6 +135,15 @@ def run():
                 page.keyboard.press("Enter")
                 expect(close).to_be_focused()
                 expect(rail).to_be_hidden()
+                for item in sidebar.locator('nav[aria-label="Oxygen"] .nav-item').all():
+                    box=item.bounding_box()
+                    assert box and box["height"] >= (44 if touch else 36)
+                    expect(item).to_have_css("font-size", "14px")
+                expect(sidebar.locator(".sidebar-account h2")).to_be_hidden()
+                if width==1363:
+                    report_geometry(page,"1363x936 expanded sidebar","#sidebar,#sidebar .sidebar-head,#sidebar .brand,#close-sidebar,#sidebar nav[aria-label='Oxygen'] .nav-item,#sidebar .sidebar-account .pill")
+                if os.getenv("OXYGEN_GUEST_SIDEBAR_CAPTURE") and width==1363:
+                    page.screenshot(path=str(Path(os.environ["OXYGEN_GUEST_SIDEBAR_CAPTURE"])/"guest-drawer-desktop.png"))
             expect(field).to_have_value("Keep this local draft")
             if wide:
                 # A manual choice wins when desktop/tablet disagree on the default.

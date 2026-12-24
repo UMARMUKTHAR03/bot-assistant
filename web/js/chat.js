@@ -361,16 +361,20 @@ async function sendChatMessage(turn) {
     try {
         const data = await queueReply(async () => {
             const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(TEXT_REPLY_TIMEOUT)]);
+            const openRouter=window.personalProvider?.provider==="openrouter";
+            if(openRouter && (turn.attachments?.length || turn.reuseAttachmentsFrom || turn.editMessageId || turn.studyMode || turn.planOnly))
+                throw new Error("OpenRouter free sends only the current typed message. Disconnect for files, editing, Study or Plan.");
             const payload = {
                 message: turn.message,
+                openRouterCurrentTurn: openRouter ? true : undefined,
                 attachments: turn.attachments,
                 requestId: turn.id,
                 generation,
                 threadId: turn.threadId,
                 draftProject: turn.threadId === "__draft__" ? (turn.project || "General") : undefined,
                 draftProjectId: turn.threadId === "__draft__" ? turn.projectId : undefined,
-                personalized: turn.threadId === "__temp__" && window.tempPersonalized === true,
-                temporaryContext: turn.threadId === "__temp__" ? visibleMessages.slice(-12).map(({role,content}) => ({role,content})) : undefined,
+                personalized: !openRouter && turn.threadId === "__temp__" && window.tempPersonalized === true,
+                temporaryContext: !openRouter && turn.threadId === "__temp__" ? visibleMessages.slice(-12).map(({role,content}) => ({role,content})) : undefined,
                 studyMode:turn.studyMode,
                 planOnly:turn.planOnly === true,
                 stream: true,
@@ -1082,41 +1086,59 @@ function closeResponseActions(except = null) {
         group.querySelector(".response-more-trigger").setAttribute("aria-expanded","false");
     }
 }
-function groupResponseActions(actions) {
-    const labels = ["Copy","Good response","Bad response","Read aloud","Share"];
-    const buttons = [...actions.children];
-    const primary = labels.map(label=>buttons.find(b=>b.getAttribute("aria-label")===label)).filter(Boolean);
-    const secondary = buttons.filter(b=>!primary.includes(b));
-    if (!secondary.length) return;
-    const group = document.createElement("div");
-    group.className="response-more-group";
-    const panel=document.createElement("div");
-    panel.className="response-more-panel";
-    panel.setAttribute("role","group");
-    panel.setAttribute("aria-label","Additional response actions");
+function messageActionDisclosure(label,icon,controls,timestamp=""){
+    const group=document.createElement("div");group.className="response-more-group";
+    const panel=document.createElement("div");panel.className="response-more-panel";
+    panel.setAttribute("role","group");panel.setAttribute("aria-label",label);
     panel.hidden=true;
-    const trigger=makeActionButton("#icon-more","More response actions",()=>{
-        const opening=panel.hidden;
-        closeResponseActions();
+    const trigger=makeActionButton(icon,label,()=>{
+        const opening=panel.hidden;closeResponseActions();
         if(opening){
-            group.classList.add("is-open");
-            panel.hidden=false;
+            group.classList.add("is-open");panel.hidden=false;
             trigger.setAttribute("aria-expanded","true");
+            // Keep a desktop popover above the trigger if its lower edge
+            // would enter the viewport's fixed composer or off-screen area.
+            const r=trigger.getBoundingClientRect(), bottom=document.querySelector(".composer-wrap")?.getBoundingClientRect().top||innerHeight;
+            group.classList.toggle("open-above",innerWidth>672 && bottom-r.bottom<panel.offsetHeight+12 && r.top>panel.offsetHeight+12);
         }
     });
-    trigger.classList.add("response-more-trigger");
-    trigger.setAttribute("aria-expanded","false");
-    group.append(trigger);
-    panel.append(...secondary);
-    group.append(panel);
+    trigger.classList.add("response-more-trigger");trigger.setAttribute("aria-expanded","false");
+    if(timestamp){const t=document.createElement("small");t.className="response-menu-time";t.textContent=timestamp;panel.append(t);}
+    panel.append(...controls);
+    group.append(trigger,panel);
     group.addEventListener("keydown",event=>{
-        if(event.key==="Escape"&&!panel.hidden){
-            event.preventDefault();event.stopPropagation();closeResponseActions();trigger.focus();
-        }
+        if(event.key==="Escape"&&!panel.hidden){event.preventDefault();event.stopPropagation();closeResponseActions();trigger.focus();}
     });
-    // Place secondary controls in an inline disclosure, avoiding overlay
-    // clipping on narrow touch viewports.
-    actions.replaceChildren(...primary,group);
+    return group;
+}
+
+function groupResponseActions(actions,message) {
+    const buttons=[...actions.children], byLabel=label=>buttons.find(b=>b.getAttribute("aria-label")===label);
+    const votes=["Good response","Bad response"].map(byLabel).filter(Boolean);
+    const primary=["Copy","Read aloud","Share"].map(byLabel).filter(Boolean);
+    const secondary=buttons.filter(b=>!primary.includes(b)&&!votes.includes(b));
+    const order=[], copy=byLabel("Copy"),read=byLabel("Read aloud"),share=byLabel("Share");
+    if(copy)order.push(copy);
+    if(votes.length)order.push(messageActionDisclosure("Feedback","#icon-up",votes));
+    if(read)order.push(read);
+    if(share)order.push(share);
+    if(secondary.length)order.push(messageActionDisclosure("More response actions","#icon-settings",secondary,formatChatTimestamp(message?.createdAt)));
+    actions.replaceChildren(...order);
+    actions.classList.add("response-actions-compact");
+}
+function groupUserMessageActions(actions) {
+    const buttons=[...actions.children];
+    const copy=buttons.find(b=>b.getAttribute("aria-label")==="Copy");
+    const share=buttons.find(b=>b.getAttribute("aria-label")==="Share");
+    const edit=buttons.find(b=>b.getAttribute("aria-label")==="Edit");
+    for(const [button,label] of [[copy,"Copy message"],[share,"Share prompt"]]){
+        if(button){button.setAttribute("aria-label",label);button.title=label;button.querySelector("span").textContent=label;}
+    }
+    const versions=buttons.find(b=>b.getAttribute("aria-label")==="See versions");
+    const primary=[copy,share,edit,versions].filter(Boolean);
+    const extras=buttons.filter(b=>!primary.includes(b));
+    if(extras.length)primary.push(messageActionDisclosure("More message actions","#icon-settings",extras));
+    actions.replaceChildren(...primary);
     actions.classList.add("response-actions-compact");
 }
 document.addEventListener("pointerdown",event=>{
@@ -1617,8 +1639,9 @@ function messageElement(message, index) {
         }
         if (role === "assistant") {
             window.assistantActions?.(actions, content, index);
-            if (activeThreadId !== "dot") groupResponseActions(actions);
+            if (activeThreadId !== "dot") groupResponseActions(actions,message);
         }
+        if (role==="user" && activeThreadId!=="dot") groupUserMessageActions(actions);
         if (actions.children.length) {
             item.append(actions);
         }
@@ -2297,6 +2320,11 @@ form.addEventListener("submit", async (event) => {
     const epoch = threadEpoch;
     const rawMessage = input.value.trim();
     const files = [...selectedFiles];
+    const openRouter=window.personalProvider?.provider==="openrouter";
+    if(openRouter && (activeReplyQuote || files.length || window.planForThisTurn?.() === true)){
+        showTurnStatus("OpenRouter free sends only your current typed text. Remove the quote/files or turn off Plan, or disconnect this provider.",true);
+        return;
+    }
     if ((!rawMessage && !files.length) || send.disabled || composing) {
         return;
     }
@@ -2306,7 +2334,7 @@ form.addEventListener("submit", async (event) => {
         showTurnStatus("The assistant is paused. Choose Resume in Assistant actions.", true);
         return;
     }
-    if (activeThreadId === "dot" && !files.length && !activeReplyQuote && window.offerDotTask?.(rawMessage)) return;
+    if (!openRouter && activeThreadId === "dot" && !files.length && !activeReplyQuote && window.offerDotTask?.(rawMessage)) return;
     const generation = assistantGeneration;
     const planOnly = window.planForThisTurn?.() === true;
     input.readOnly = true;
@@ -2350,6 +2378,7 @@ function closeSidebarPopovers() {
     }
     if (threadContextMenu) {
         threadContextMenu.hidden = true;
+        contextTargetRow?.querySelector?.(".thread-more-btn")?.setAttribute("aria-expanded","false");
         document.querySelector("#phone-chat-more")?.setAttribute("aria-expanded","false");
         contextTargetConv = null;
         contextTargetRow = null;
@@ -2386,7 +2415,8 @@ function renderThreadRow(conv) {
     moreBtn.className = "thread-more-btn";
     moreBtn.setAttribute("aria-label", `Actions for ${conv.title}`);
     moreBtn.title = "More actions";
-    moreBtn.textContent = "⋯";
+    moreBtn.innerHTML = '<svg class="ui-icon" aria-hidden="true"><use href="#icon-settings"/></svg>';
+    moreBtn.setAttribute("aria-haspopup","true");moreBtn.setAttribute("aria-controls","thread-context-menu");moreBtn.setAttribute("aria-expanded","false");
     moreBtn.addEventListener("click", (event) => {
         event.stopPropagation();
         openThreadContextMenu(conv, row);
@@ -2464,6 +2494,7 @@ function openThreadContextMenu(conv, anchorRow) {
     }
     if (lockLabel) {
         lockLabel.textContent = conv.locked ? "Unlock" : "Lock";
+        threadContextMenu.querySelector('[data-ctx="lock"] use')?.setAttribute("href",conv.locked?"#icon-chat-unlock":"#icon-lock");
     }
     const delBtn = threadContextMenu.querySelector('[data-ctx="delete"]');
     if (delBtn) {
@@ -2475,6 +2506,7 @@ function openThreadContextMenu(conv, anchorRow) {
     const trigger = anchorRow.querySelector?.(".thread-more-btn") || anchorRow;
     const rect = trigger.getBoundingClientRect();
     threadContextMenu.hidden = false;
+    trigger.setAttribute("aria-expanded","true");
     if(anchorRow?.id==="phone-chat-more")anchorRow.setAttribute("aria-expanded","true");
     threadContextMenu.querySelector("button:not([hidden]):not(:disabled)")?.focus({preventScroll:true});
     const menuRect = threadContextMenu.getBoundingClientRect();
@@ -2900,8 +2932,8 @@ threadContextMenu?.addEventListener("click", async (event) => {
         } else if (ctx === "link") {
             const link = new URL("/", location.origin);
             link.searchParams.set("thread", conv.id);
-            await navigator.clipboard.writeText(link.href);
-            showTurnStatus("Private link copied. Sign in with this account to open it.");
+            const copied=await copyMessageText(link.href,btn);
+            showTurnStatus(copied?"Private link copied. Sign in with this account to open it.":"Could not access the clipboard.",!copied);
         } else if (ctx === "delete") {
             const options = await confirmChatDeletion(conv);
             if (options) await runThreadAction("delete", conv, options);
@@ -2973,6 +3005,7 @@ async function start() {
         modelStatus.textContent = "Could not check the model. Make sure the app is running, then reload.";
         showTurnStatus("No model available. Choose a model or configure a provider in the composer.", true);
     }
+    if(status.status === "fulfilled") await window.consumeConnectorIntent?.();
 }
 
 // Start discovering voices before the first click. Playback always rechecks the list.

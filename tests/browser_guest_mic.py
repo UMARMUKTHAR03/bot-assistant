@@ -80,6 +80,8 @@ def exercise(page):
     assert n()==0
     start()
     ev("sim.audio(51200*3,.5);sim.deliver()")
+    assert ev("Array.from(document.querySelectorAll('#public-mic-wave i')).some(e=>Number(e.style.getPropertyValue('--level'))>0.2)")
+    assert page.locator("#public-mic-wave i").count()==64
     assert n()==0  # Mic permission and speaking alone never authorize draft uploads.
     cancel.click()
     assert n()==0
@@ -215,38 +217,108 @@ def transport_preview(page, observed):
     expect(page.locator("#prompt")).to_have_value("Typed: Hello. How are you? I am fine. Next level. I am the best. Transport final")
 
 
-def voice_turns(page):
-    # All audio, models and responses synthetic. Nothing uses a physical device.
-    page.locator("#prompt").fill("")
+def voice_turns(page, observed):
+    # Synthetic local PCM and provider results, and a local-only speech fixture.
+    # No real microphone device, output voice, or paid model is used.
+    page.locator("#prompt").fill("Unsent typed draft")
     page.evaluate("""window.voiceCalls=[];window.voiceMicFetch=window.fetch;
-      window.fetch=(url,o)=>url==='/v1/text'?new Promise(resolve=>voiceCalls.push({o,resolve})):voiceMicFetch(url,o); void 0""")
-    start=page.locator("#guest-voice-talk"); leave=page.locator("#guest-voice-end")
+      window.fetch=(url,o)=>url==='/v1/text'?new Promise(resolve=>voiceCalls.push({o,resolve})):voiceMicFetch(url,o);
+      window.voicePlayback={current:null,speaks:0,cancels:0};
+      Object.defineProperty(window,'speechSynthesis',{configurable:true,value:{
+        getVoices:()=>[{localService:false,default:true},{localService:true,default:false}],
+        speak(u){if(!u.voice.localService)throw Error('remote voice');window.voicePlayback.current=u;window.voicePlayback.speaks++},
+        cancel(){window.voicePlayback.current=null;window.voicePlayback.cancels++},
+        addEventListener(){}
+      }});
+      window.SpeechSynthesisUtterance=class{constructor(text){this.text=text;}};
+      void 0""")
+    start=page.locator("#guest-voice-talk"); leave=page.locator("#guest-voice-end"); mute=page.locator("#guest-voice-mute")
+    dialog=page.locator("#guest-voice")
+    # Trigger may hide with typed draft; test an empty composer but restore its
+    # contents before Voice end to check it leaves guest chat untouched.
+    page.locator("#prompt").fill("")
     page.locator("#voice").click()
     expect(start).to_have_text("Tap to talk")
+    expect(page.locator("#guest-voice-read")).to_be_checked()
+    page.locator("#guest-voice-read").uncheck()
+    before=len(observed)
     assert not page.evaluate("voiceCalls.length")
-    def complete_turn():
-        start.click();expect(start).to_have_text("Finish & reply")
-        page.evaluate("sim.audio(48000,.25);sim.deliver()")
-        start.click();page.evaluate("sim.flush()")
-    complete_turn()
-    expect(start).to_have_text("Waiting for reply…"); assert page.evaluate("voiceCalls.length")==1
+    expect(mute).to_be_hidden()
+    expect(dialog).to_contain_text("Groq")
+    start.click();expect(start).to_have_text("Finish & reply")
+    page.evaluate("sim.audio(24000*3,0);sim.deliver()")
+    assert len(observed)==before and not page.evaluate("voiceCalls.length")
+    page.clock.fast_forward(15100)
+    expect(dialog).to_have_attribute("data-phase","paused")
+    expect(dialog).to_contain_text("No audio was sent")
+    assert len(observed)==before and not page.evaluate("voiceCalls.length")
+
+    def auto_turn():
+        page.evaluate("sim.audio(16000*3,.25);sim.deliver()")
+        page.evaluate("sim.audio(24500*3,0);sim.deliver();sim.flush()")
+        expect(start).to_have_text("Waiting for reply…")
+    start.click();expect(start).to_have_text("Finish & reply")
+    auto_turn()
+    assert page.evaluate("voiceCalls.length")==1 and len(observed)==before+1
     assert page.evaluate("""JSON.parse(voiceCalls[0].o.body).context.length===0 &&
       voiceCalls[0].o.credentials==='omit' && voiceCalls[0].o.redirect==='error'""")
     page.evaluate("voiceCalls[0].resolve(new Response(JSON.stringify({reply:'Fixture answer'})))")
     expect(page.locator("#guest-voice-reply")).to_have_text("Fixture answer")
-    expect(start).to_have_text("Tap to talk")
-    complete_turn()
-    expect(start).to_have_text("Waiting for reply…"); assert page.evaluate("voiceCalls.length")==2
+    page.clock.run_for(500)
+    expect(start).to_have_text("Finish & reply")  # auto-rearmed after reply
+    auto_turn()
+    assert page.evaluate("voiceCalls.length")==2 and len(observed)==before+2
     assert page.evaluate("JSON.parse(voiceCalls[1].o.body).context.length===2")
-    leave.click();assert page.evaluate("voiceCalls[1].o.signal.aborted")
+    mute.click();assert page.evaluate("voiceCalls[1].o.signal.aborted")
     page.evaluate("voiceCalls[1].resolve(new Response(JSON.stringify({reply:'STALE'})))")
+    page.clock.run_for(500)
+    expect(dialog).to_have_attribute("data-phase","paused")
+    expect(page.locator("#guest-voice-reply")).to_have_text("Fixture answer")
+    assert len(observed)==before+2
+    leave.click()
+    expect(dialog).to_be_hidden()
     page.locator("#voice").click()
     expect(page.locator("#guest-voice-reply")).to_have_text("")
+    # A fresh guest conversation has no previous turns.
     start.click();expect(start).to_have_text("Finish & reply")
+    page.evaluate("sim.audio(48000,.25);sim.deliver()")
+    start.click();page.evaluate("sim.flush()")
+    expect(start).to_have_text("Waiting for reply…")
+    assert page.evaluate("JSON.parse(voiceCalls[2].o.body).context.length===0")
+    page.evaluate("voiceCalls[2].resolve(new Response(null,{status:429}))")
+    expect(dialog).to_have_attribute("data-phase","paused")
+    expect(dialog).to_contain_text("temporarily limited")
+    page.clock.run_for(500)
+    assert len(observed)==before+3
+    # Stop/cancel during the next session must never transmit its local audio.
+    start.click();expect(start).to_have_text("Finish & reply")
+    page.evaluate("sim.audio(48000,.25);sim.deliver()")
     leave.click()
-    expect(page.locator("#guest-voice")).to_be_hidden()
-    expect(page.locator("#prompt")).to_have_value("")
+    expect(dialog).to_be_hidden()
+    assert len(observed)==before+3
     assert not page.locator("#messages .assistant").count()
+    expect(page.locator("#prompt")).to_have_value("")
+    # Device-only read-aloud is genuinely optional. If a playback is in
+    # progress it must not restart capture until ended or explicitly interrupted.
+    page.locator("#voice").click()
+    page.locator("#guest-voice-read").check()
+    start.click();expect(start).to_have_text("Finish & reply")
+    auto_turn()
+    page.evaluate("voiceCalls[3].resolve(new Response(JSON.stringify({reply:'Spoken fixture'})))")
+    expect(dialog).to_have_attribute("data-phase","playing")
+    expect(start).to_have_text("Speak now")
+    stop_count=page.evaluate("sim.stops")
+    page.clock.run_for(1000)
+    assert page.evaluate("voicePlayback.speaks===1 && voicePlayback.current.voice.localService")
+    assert page.evaluate("sim.stops")==stop_count and len(observed)==before+4
+    if os.getenv("OXYGEN_GUEST_VOICE_CAPTURE"):
+        page.screenshot(path=str(Path(os.environ["OXYGEN_GUEST_VOICE_CAPTURE"])/f"guest-voice-{page.viewport_size['width']}.png"))
+    start.click() # explicit barge-in, not a microphone simultaneously listening to playback
+    expect(start).to_have_text("Finish & reply")
+    assert page.evaluate("voicePlayback.cancels===1")
+    leave.click()
+    assert len(observed)==before+4
+    assert all(x[0]=="/v1/mic" for x in observed[before:])
 
 def run():
     with TemporaryDirectory() as tmp, sync_playwright() as pw:
@@ -286,11 +358,11 @@ def run():
             exercise(page)
             continuous_preview(page)
             transport_preview(page,observed)
-            voice_turns(page)
+            voice_turns(page,observed)
             assert not errors,errors
             assert not denied,denied
             ctx.close()
-            print(f"PASS {width}x{height}: consent boundary, short phrases, continuous preview/refill, OFF→ON, edits/cancel, quotas, full final, native same-origin draft/final transport")
+            print(f"PASS {width}x{height}: consent boundary, short phrases, continuous preview/refill, OFF→ON, edits/cancel, quotas, full final, native same-origin draft/final transport, silent auto Voice turns/rearm/mute/limit/isolation")
         browser.close()
 
 

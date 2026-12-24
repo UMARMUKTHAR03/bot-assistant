@@ -89,8 +89,13 @@ function publicPreviewLimitHint(response) {
   if(remaining()){offerRetry(t);enableRetryWhenReady();return;}
   clearRetryControl();stopLabel("Stop reply");
   t.ctrl=new AbortController();request=t;retryTurn=null;$("retry-sample").hidden=true;controls();
-  const heading=t.article.querySelector("b"), mark=heading.querySelector("img");
-  heading.replaceChildren();if(mark)heading.append(mark);heading.append("Oxygen");
+  const heading=t.article.querySelector("b");
+  if(document.body.dataset.guestAuth)heading.textContent="Assistant reply";
+  else {
+    const mark=heading.querySelector("img");
+    heading.replaceChildren();if(mark)heading.append(mark);heading.append("Oxygen");
+  }
+  const focusTarget=document.body.dataset.guestAuth?t.article.querySelector(".message-text"):heading;
   status(t,"Waiting for a reply…");
   t.timer=setTimeout(()=>{
    if(!finish(t))return;
@@ -122,13 +127,13 @@ function publicPreviewLimitHint(response) {
    }
    const data=await res.json();
    if(!data||typeof data.reply!=="string"||!data.reply.trim()||data.reply.length>6000)throw new SyntaxError();
-   const moveFocus=mayFocusReply(t,heading);
+   const moveFocus=mayFocusReply(t,focusTarget);
    if(!finish(t))return;
    t.article.querySelector(".message-text").textContent=data.reply;
    t.article.append(previewReplyActions(data.reply));
    historyTurns=historyTurns.concat([{role:"user",content:message},{role:"assistant",content:clip(data.reply,900)}]).slice(-4);
    say("");
-   if(moveFocus && document.activeElement===prompt)heading.focus({preventScroll:true});
+   if(moveFocus && document.activeElement===prompt)focusTarget.focus({preventScroll:true});
   } catch(e) {
    if(!finish(t))return;
    status(t,e instanceof SyntaxError?"Chat returned an unreadable reply. You can retry.":"Could not reach Chat. Check your connection and retry.");

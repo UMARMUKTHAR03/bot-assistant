@@ -6,7 +6,7 @@ Object.assign(oxygenDictionary,{"Search chats":"உரையாடல்கள�
 
 Object.assign(oxygenDictionary,{
   "System": "சாதன அமைப்பு",
-  "System follows your device’s appearance. Your choice is saved in this browser.": "சாதன அமைப்பு உங்கள் சாதனத்தின் ஒளி அல்லது இருள் தோற்றத்தைப் பின்பற்றும். உங்கள் தேர்வு இந்த உலாவியில் சேமிக்கப்படும்.",
+  "System uses Oxygen’s light appearance. Your choice is saved in this browser.": "System ஆக்சிஜனின் வெளிர் தோற்றத்தைப் பயன்படுத்தும். உங்கள் தேர்வு இந்த உலாவியில் சேமிக்கப்படும்.",
   "Oxygen Help": "Oxygen உதவி",
   "Search help topics": "உதவித் தலைப்புகளைத் தேடுங்கள்",
   "Clear search": "தேடலை அழிக்கவும்",
@@ -18,7 +18,7 @@ Object.assign(oxygenDictionary,{
   "Type a question and send it. Shift + Enter adds a new line on desktop.": "ஒரு கேள்வியைத் தட்டச்சு செய்து அனுப்புங்கள். கணினியில் Shift + Enter புதிய வரியைச் சேர்க்கும்.",
   "Try the composer": "செய்திப் பெட்டியை முயற்சிக்கவும்",
   "Type a sample, then press Send. This demo does not generate an AI reply.": "ஒரு மாதிரிச் செய்தியைத் தட்டச்சு செய்து அனுப்புங்கள். இந்த மாதிரியில் AI பதில் உருவாக்கப்படாது.",
-  "Change your appearance or interface language, or clear guest chat. System follows your device’s light or dark theme.": "தோற்றத்தையோ திரை மொழியையோ மாற்றுங்கள் அல்லது விருந்தினர் உரையாடலை அழிக்கவும். சாதன அமைப்பு உங்கள் சாதனத்தின் ஒளி அல்லது இருள் தோற்றத்தைப் பின்பற்றும்.",
+  "Change your appearance or interface language, or clear guest chat. System uses Oxygen’s light appearance.": "தோற்றத்தை அல்லது மொழியை மாற்றுங்கள், அல்லது விருந்தினர் உரையாடலை அழியுங்கள். System ஆக்சிஜனின் வெளிர் தோற்றத்தைப் பயன்படுத்தும்.",
   "See what stays in this tab and what is sent for processing.": "எந்தத் தகவல் இந்தத் தாவலில் இருக்கும், எந்தத் தகவல் செயலாக்கத்துக்கு அனுப்பப்படும் எனப் பாருங்கள்.",
   "Mic and dictation": "மைக் மற்றும் பேச்சிலிருந்து உரை",
   "If dictation is available, it turns a recording into editable text. Review it before sending a Chat message.": "பேச்சிலிருந்து உரை வசதி கிடைத்தால், அது பதிவைத் திருத்தக்கூடிய உரையாக மாற்றும். செய்தியை அனுப்பும் முன் உரையைச் சரிபாருங்கள்.",

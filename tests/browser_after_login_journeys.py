@@ -84,7 +84,7 @@ def journeys(p, width, height, touch):
         else: side('#new-chat-btn')
         expect(p.locator(view)).to_be_hidden()
     side('#dot-mode-btn'); expect(p.locator('#dot-intro')).to_be_visible(); expect(p.locator('#dot-talk')).to_be_visible(); expect(p.locator('#dot-remind')).to_be_visible()
-    side('#sky-open'); sky=p.locator('#skydive'); expect(sky).to_be_visible(); expect(sky.get_by_role('textbox',name='Ask Skydive')).to_be_visible(); sky.get_by_role('button',name='Close Skydive').click(); expect(sky).to_be_hidden()
+    side('#sky-open'); sky=p.locator('#skydive'); expect(sky).to_be_visible(); sky.get_by_role('button',name='Expand Skydive').click(); expect(sky.get_by_role('textbox',name='Ask Skydive')).to_be_visible(); sky.get_by_role('button',name='Close Skydive').click(); expect(sky).to_be_hidden()
     assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
     print(f'PASS {width}x{height}: isolated chats, rename, pin, archive/restore, delete/cancel/persistence, files/plugins/settings, assistant and screen guide entry')
 

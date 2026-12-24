@@ -6,6 +6,21 @@ function guestAuthTarget(hash) {
   if (!mode || !/^#(?:login|signup)(?:\?|$)/.test(hash)) return null;
   return "/auth/firebase/login" + (mode==="signup" && /^#signup(?:\?|$)/.test(hash) ? "#signup" : "");
 }
+// The intent is only a first-party destination hint, never authority to
+// connect an account, redirect to a third party, or handle a provider secret.
+const connectorIntentKey = "oxygen:connector-intent:v1";
+const connectorIntentSlugs = new Set(["google-drive","gmail","google-calendar","outlook","github"]);
+function clearGuestConnectorIntent() {
+  try {sessionStorage.removeItem(connectorIntentKey);} catch {}
+}
+function bindGuestConnectorIntent(link,provider) {
+  if(!document.body.dataset.guestAuth || !connectorIntentSlugs.has(provider) ||
+     !window.oxygenPluginDirectory.some(item=>item.id===provider&&item.group==="Connectors"))return;
+  link.addEventListener("click",event=>{
+    if(!inPage(event) || event.defaultPrevented || link.hidden)return;
+    try {sessionStorage.setItem(connectorIntentKey,JSON.stringify({provider,expiresAt:Date.now()+10*60*1000}));} catch {}
+  });
+}
 function buttonLink(text, href, primary=false) {
   const a = document.createElement("a");
   a.href = guestAuthTarget(href) || href;
@@ -54,6 +69,7 @@ function presentDialog({glyph, title, text, requiresAccount = true, photoUrl = n
     const login = buttonLink(plugin && !document.body.dataset.guestAuth ? "Log in to set up" : "Log in","#login" + query,true);
     const signup = buttonLink("Sign up for free","#signup" + query);
     if (beforeAuth) for (const link of [login,signup]) link.addEventListener("click",beforeAuth);
+    for (const link of [login,signup]) bindGuestConnectorIntent(link,plugin);
     actions.append(login,signup);
   } else {
     const button = document.createElement("button");

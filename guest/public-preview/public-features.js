@@ -590,7 +590,7 @@
     const ctrl=new AbortController(), t={...turn,guestSearch:true,ctrl};
     request=t;retryTurn=null;retrySearch.disabled=false;retrySearch.hidden=true;controls();
     const body=t.article.querySelector(".message-text");
-    t.article.querySelector("b").textContent="Oxygen · Web search";
+    t.article.querySelector("b").textContent=document.body.dataset.guestAuth?"Web search":"Oxygen · Web search";
     const stop=$("stop");
     stop.title="Stop search";stop.setAttribute("aria-label","Stop search");
     body.textContent="Searching…";say("Searching…");

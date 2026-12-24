@@ -294,17 +294,20 @@ def search_wikipedia(message):
     return results[:3]
 
 
-def search_configured_web(message, config):
+def search_configured_web(message, config, *, strict=False):
     provider = (config or {}).get("search_provider", "builtin")
     api_key = ((config or {}).get("search_api_key") or "").strip()
-    query = _sanitized_query(message) or " ".join((message or "").split())[:120]
+    query = (message.strip() if isinstance(message,str) else "") if strict else _sanitized_query(message) or " ".join((message or "").split())[:120]
     if os.getenv("BOT_HOSTED") == "1":
         provider = os.getenv("BOT_SEARCH_PROVIDER", "builtin")
         api_key = os.getenv("BOT_SEARCH_API_KEY", "")
-    if not api_key or not query or provider == "builtin":
+    if strict and (not query or len(query) > 160 or any(ord(c)<32 or 127<=ord(c)<=159 for c in message)):
+        raise ValueError("Enter a search query of 1–160 characters without control characters.")
+    if not api_key or not query or provider not in {"tavily","brave","serper"}:
+        if strict:
+            raise ValueError("Web search is unavailable: no supported search provider is configured.")
         return None
     now_iso = datetime.now(timezone.utc).isoformat()
-    results = []
     try:
         if provider == "tavily":
             resp = httpx.post(
@@ -312,15 +315,7 @@ def search_configured_web(message, config):
                 json={"api_key": api_key, "query": query, "max_results": 4, "search_depth": "basic"},
                 timeout=10.0,
             )
-            if resp.status_code == 200:
-                for item in resp.json().get("results", [])[:3]:
-                    results.append({
-                        "title": (item.get("title") or "Result")[:240],
-                        "url": item.get("url", ""),
-                        "published": now_iso, "dateType": "retrieved",
-                        "detail": " ".join((item.get("content") or "").split())[:500],
-                        "publisher": "Tavily Web",
-                    })
+            path, url_key, text_key, publisher = ("results",), "url", "content", "Tavily Web"
         elif provider == "brave":
             resp = httpx.get(
                 "https://api.search.brave.com/res/v1/web/search",
@@ -328,34 +323,48 @@ def search_configured_web(message, config):
                 headers={"Accept": "application/json", "X-Subscription-Token": api_key},
                 timeout=10.0,
             )
-            if resp.status_code == 200:
-                for item in resp.json().get("web", {}).get("results", [])[:3]:
-                    results.append({
-                        "title": (item.get("title") or "Result")[:240],
-                        "url": item.get("url", ""),
-                        "published": now_iso, "dateType": "retrieved",
-                        "detail": " ".join((item.get("description") or "").split())[:500],
-                        "publisher": "Brave Search",
-                    })
-        elif provider == "serper":
+            path, url_key, text_key, publisher = ("web","results"), "url", "description", "Brave Search"
+        else:
             resp = httpx.post(
                 "https://google.serper.dev/search",
                 headers={"X-API-KEY": api_key, "Content-Type": "application/json"},
                 json={"q": query, "num": 4},
                 timeout=10.0,
             )
-            if resp.status_code == 200:
-                for item in resp.json().get("organic", [])[:3]:
-                    results.append({
-                        "title": (item.get("title") or "Result")[:240],
-                        "url": item.get("link", ""),
-                        "published": now_iso, "dateType": "retrieved",
-                        "detail": " ".join((item.get("snippet") or "").split())[:500],
-                        "publisher": "Google (Serper)",
-                    })
-    except (httpx.HTTPError, ValueError):
+            path, url_key, text_key, publisher = ("organic",), "link", "snippet", "Google (Serper)"
+        if resp.status_code != 200:
+            if strict:
+                raise ValueError("Search provider request failed.")
+            return []
+        items = resp.json()
+        for key in path:
+            if not isinstance(items, dict) or key not in items:
+                if strict:
+                    raise ValueError("Search provider response was invalid.")
+                items = []
+                break
+            items = items[key]
+        if not isinstance(items, list):
+            raise ValueError("Search provider response was invalid.")
+        results = []
+        for item in items[:3]:
+            if not isinstance(item, dict):
+                if strict:
+                    raise ValueError("Search provider response was invalid.")
+                continue
+            title, url, detail = item.get("title") or "Result", item.get(url_key,""), item.get(text_key) or ""
+            if not all(isinstance(field,str) for field in (title,url,detail)):
+                if strict:
+                    raise ValueError("Search provider response was invalid.")
+                continue
+            if url.startswith(("http://","https://")) and (detail or strict):
+                results.append({"title":title[:240],"url":url,"published":now_iso,"dateType":"retrieved",
+                    "detail":" ".join(detail.split())[:500],"publisher":publisher})
+        return results
+    except (httpx.HTTPError, ValueError, TypeError):
+        if strict:
+            raise ValueError("The configured search provider could not return valid results. Try again later.") from None
         return None
-    return [r for r in results if r["url"].startswith(("http://", "https://")) and r["detail"]]
 
 
 def search_openalex(message):

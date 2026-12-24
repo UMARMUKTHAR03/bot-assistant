@@ -15,7 +15,7 @@ BRIDGE = """export function createOxygenFirebaseBridge(config) {
     return {
         login:async()=> "onboarding_required",
         signup:async()=> "verification_pending",
-        ...(config.googleEnabled? {googleLogin:async()=> {throw Error("fixture-only");}}:{}),
+        ...(config.googleEnabled? {googleLogin:async()=> {throw Object.assign(Error("fixture-only"),{code:"auth/popup-closed-by-user"});}}:{}),
         resetPassword:async()=> {},
         checkVerification:async()=> "verification_pending",
         cancelVerification:async()=> {},
@@ -78,6 +78,8 @@ def run():
                     if path == "/auth/qr/status":
                         return r.fulfill(json={"approval": "fixture-only", "expiresIn": 120,
                                                "name": "Synthetic Oxygen Account", "accountHint": "s…@example.test"})
+                    if path == "/oxygen-app/":
+                        return r.fulfill(content_type="text/html",body="<h1>Guest return fixture</h1>")
                     if path in static:
                         mime, data = static[path]
                         return r.fulfill(content_type=mime, body=data)
@@ -102,8 +104,30 @@ def run():
                     assert box["width"] <= 348, (selector,box)
                 expect(page.locator("#apple-login")).to_be_hidden()
                 expect(page.locator("#phone-login")).to_be_hidden()
+                expect(page.locator("#auth-provider-availability")).to_have_text("Apple and Phone sign-in unavailable.")
+                expect(page.locator("#auth-provider-availability").locator("button,input,a")).to_have_count(0)
                 expect(page.locator("#auth-password-help")).to_contain_text("Never enter your Google, Apple or ChatGPT password")
                 capture("login")
+                if width==390 and theme=="light":
+                    key="oxygen:connector-intent:v1"
+                    def set_intent(provider="gmail",ms=600000,extra=False):
+                        page.evaluate("""([k,p,ms,extra])=>sessionStorage.setItem(k,JSON.stringify({
+                          provider:p,expiresAt:Date.now()+ms,...(extra?{returnURL:"https://evil.invalid"}:{})}))""",[key,provider,ms,extra])
+                    def intent_is(provider=None):
+                        value=page.evaluate("(k)=>JSON.parse(sessionStorage.getItem(k))",key)
+                        if provider:assert value and value["provider"]==provider and set(value)=={"provider","expiresAt"}
+                        else:assert value is None
+                    for provider,ms,extra in (("gmail",-1,False),("evil",600000,False),("gmail",600000,True),("gmail",1900000,False)):
+                        set_intent(provider,ms,extra);page.reload();expect(page.locator("#auth-form")).to_be_visible();intent_is()
+                    set_intent();page.reload();expect(page.locator("#auth-form")).to_be_visible();intent_is("gmail")
+                    page.get_by_role("link",name="Back to Oxygen").click()
+                    expect(page.get_by_role("heading",name="Guest return fixture")).to_be_visible();intent_is()
+                    page.goto(ORIGIN+"/auth/firebase/login");expect(page.locator("#auth-form")).to_be_visible()
+                    set_intent("gmail")
+                    page.locator("#google-login").click()
+                    expect(page.locator("#status")).to_contain_text("window closed")
+                    intent_is()
+                    set_intent("google-drive")
                 page.locator("#auth-password").fill("fixture-only-password")
                 page.locator("#auth-password-toggle").click()
                 expect(page.locator("#auth-password")).to_have_attribute("type", "text")
@@ -121,6 +145,7 @@ def run():
                 expect(page.locator("#qr-panel")).to_be_hidden()
                 expect(page.locator("#qr-code")).to_have_text("")
                 expect(page.locator("#status")).to_contain_text("QR sign-in cancelled")
+                if width==390 and theme=="light":intent_is()
                 expect(page.get_by_role("button", name="Continue with QR code")).to_be_focused()
                 assert calls == ["/auth/qr/create", "/auth/qr/cancel"], calls
                 page.locator("#qr-login").click()
@@ -159,6 +184,10 @@ def run():
                 capture("profile")
                 page.locator("#cancel-profile").click()
                 expect(page.locator("#auth-form")).to_be_visible()
+                page.evaluate("localStorage.setItem('oxygen-preview-theme','system')")
+                page.reload()
+                expect(page.locator("html")).to_have_attribute("data-auth-theme","system")
+                assert page.locator("html").evaluate("e=>getComputedStyle(e).colorScheme")=="light"
                 # Unconfigured methods remain completely hidden; no misleading QR button.
                 cfg["qrEnabled"] = False
                 cfg["googleEnabled"] = False

@@ -157,7 +157,9 @@
     window.callFrame = () =>
         source.mode && activeCall && source.owner === activeCall.id ? source.snapshot().frame : undefined;
     function showMenu() {
-        if (!activeCall) return;
+        if (!activeCall || activeCall.minimized) return;
+        // The separate Dot menu must not obscure Mute, End or the consent preview.
+        callOptionsToggle.setAttribute("aria-expanded", "false");
         const session = activeCall;
         const choice = ++choiceEpoch;
         let attempt = 0;

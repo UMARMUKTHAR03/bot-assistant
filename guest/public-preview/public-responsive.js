@@ -4,7 +4,7 @@
   const voice=document.getElementById("voice"), composer=document.getElementById("composer");
   if(voice?.disabled && composer){
     // Voice is a separate feature from dictation. For the unified guest entry
-    // offer an explanation/real workspace sign-in, never initiate a call or
+    // offer an explanation, never initiate a call or
     // microphone permission. A standalone demo remains visibly disabled.
     const infoOnly=!!document.body.dataset.guestAuth;
     if(infoOnly){
@@ -17,12 +17,12 @@
       voice.onclick=()=>presentDialog({
         glyph:"voice",
         title:"Voice in Oxygen",
-        text:"Voice calls are not available to guests. Dictation converts speech to editable text; it is not a conversation. Sign in to open your workspace and check available voice options. This screen does not access your microphone."
+        text:"Voice could not start in this browser. Check microphone availability, or type a message. No microphone is accessed from this screen."
       });
     }
     const note=document.createElement("p"); note.id="guest-voice-note";
     const refresh=()=>{
-      note.dataset.oxygenText=infoOnly ? "Voice calls are not available to guests. Learn about Voice." : document.getElementById("dictate")?.disabled ? "Voice calls are unavailable here. Type a message instead." : "Voice calls are unavailable here. Dictation converts speech to editable text.";
+      note.dataset.oxygenText=infoOnly ? "Voice is unavailable in this browser." : document.getElementById("dictate")?.disabled ? "Voice calls are unavailable here. Type a message instead." : "Voice calls are unavailable here. Dictation converts speech to editable text.";
       note.textContent=uiText(note.dataset.oxygenText);
       note.hidden=voice.hidden;
     };

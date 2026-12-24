@@ -109,3 +109,19 @@
 #browser-frame-note {margin:.25rem auto;max-width:90%;text-align:center;color:var(--muted);font-size:.8rem;line-height:1.4}
 #browser-options button:disabled {opacity:.45;cursor:not-allowed}
 #browser-expand[aria-pressed=true] {background:var(--subtle);color:var(--accent-text)}
+
+#browser-search-help {margin:.25rem .6rem;color:var(--muted);font-size:.7rem;line-height:1.4}
+#browser-viewport-wrap.browser-show-results {aspect-ratio:auto;max-height:none;min-height:16rem;text-align:start}
+#browser-search-results {padding:.6rem .8rem;display:grid;gap:.6rem;min-width:0;overflow-wrap:anywhere}
+#browser-search-results h3,#browser-search-results h4 {font-size:.9rem;margin:0}
+#browser-search-results p {font-size:.8rem;margin:.15rem 0;color:var(--muted)}
+#browser-search-results article {padding:.7rem 0;border-top:1px solid var(--line);min-width:0}
+#browser-search-results button {min-height:36px;justify-self:start;border-radius:1rem;padding:.4rem .75rem;background:var(--subtle);color:var(--ink)}
+.browser-result-url {font-size:.72rem!important;word-break:break-word}
+#browser-search-submit {flex:none;color:#124f94;background:transparent}
+@media(max-width:42rem){
+  #browser-form {flex-wrap:wrap}
+  #browser-form input {flex:1 1 48%;min-width:0}
+  #browser-search-submit {min-height:36px}
+  #browser-search-results button {min-height:44px}
+}

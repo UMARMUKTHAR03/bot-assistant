@@ -48,6 +48,40 @@ def check_public(url):
     return url
 
 
+def visible_search_results(results):
+    """Return safe display-only URLs. Opening in managed Chromium remains allowlisted."""
+    items, seen = [], set()
+    for result in results:
+        raw = result.get("url", "")
+        if not isinstance(raw,str) or len(raw)>2048 or raw!=raw.strip() or "\\" in raw or any(ord(c)<32 or 127<=ord(c)<=159 or c.isspace() for c in raw):
+            continue
+        try:
+            parsed=urlsplit(raw)
+            host=parsed.hostname
+            if (parsed.scheme!="https" or not host or parsed.username is not None or parsed.password is not None
+                or parsed.port not in (None,443) or "." not in host or host.endswith((".localhost",".local",".internal",".test",".invalid"))
+                or any(not label or label.startswith("-") or label.endswith("-") for label in host.split("."))
+                or not re.fullmatch(r"[a-zA-Z0-9.-]+", host) or re.fullmatch(r"[0-9.]+",host)):
+                continue
+            try:
+                ipaddress.ip_address(host)
+                continue
+            except ValueError:
+                pass
+            try:
+                check_public(raw)
+                allowed=True
+            except ValueError:
+                allowed=False
+            if raw in seen:
+                continue
+            seen.add(raw)
+            items.append({"title":result["title"][:240], "url":raw, "detail":result["detail"][:500],
+                          "publisher":result["publisher"][:80], "browserAllowed":allowed})
+        except (ValueError, KeyError, TypeError):
+            continue
+    return items
+
 def public_ipv4(hostname):
     if hostname not in PUBLIC_SITES:
         raise ValueError("This site is outside the hosted browser's public site list.")
@@ -224,6 +258,9 @@ class DotBrowserManager:
         if actor != self._control:
             raise ValueError("Return control before asking the assistant to browse." if actor == "dot"
                              else "Take over the browser first.")
+
+    def require_search(self, actor):
+        self._require(actor)
 
     def navigate(self, url_or_query, actor="dot"):
         target = validate_http_url(url_or_query)

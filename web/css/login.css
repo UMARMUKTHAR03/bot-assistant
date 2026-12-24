@@ -1,5 +1,5 @@
 :root {
-    color-scheme: light dark;
+    color-scheme: light;
     --bg:light-dark(#fff,#0e0e0f);
     --ink:light-dark(#161617,#fafafa);
     --secondary:light-dark(#626265,#b0b0b2);
@@ -125,7 +125,7 @@ body.oxygen-auth {
 .oxygen-auth .visually-hidden {position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
 .oxygen-auth #apple-login {justify-content:center;padding:.1rem 1rem;overflow:hidden;background:#fff;border-color:var(--line)}
 .oxygen-auth #apple-login picture,.oxygen-auth #apple-login img {width:min(180px,63vw);max-width:100%;height:auto;min-width:0;flex-shrink:1}
-@media(prefers-color-scheme:dark){.oxygen-auth #apple-login{background:#000;border-color:var(--line)}}
+/* Approved black Apple artwork remains on its contrasting white button. */
 
 /* Independent project identity and account scope must be legible before entry. */
 .oxygen-auth .auth-project {font-size:.95rem;line-height:1.45;color:var(--ink);overflow-wrap:anywhere}
@@ -227,10 +227,20 @@ body.oxygen-auth {
 :root:has(body.oxygen-auth) {color-scheme:light}
 :root[data-auth-theme="dark"]:has(body.oxygen-auth),
 :root[data-auth-theme="black"]:has(body.oxygen-auth) {color-scheme:dark}
-:root[data-auth-theme="system"]:has(body.oxygen-auth) {color-scheme:light dark}
+:root[data-auth-theme="system"]:has(body.oxygen-auth) {color-scheme:light}
 :root[data-auth-theme="black"]:has(body.oxygen-auth) {--bg:#000}
 body.oxygen-auth {--action:light-dark(#214b4d,#b9e6df);--action-ink:light-dark(#fff,#122726)}
 .oxygen-auth .auth-project {background:none;border:0;border-inline-start:3px solid light-dark(#306c68,#8ed0c5);border-radius:0;padding:.12rem 0 .12rem .7rem;text-align:start}
 .oxygen-auth :is(button[type=submit],#qr-approve,#qr-direct-login,#qr-close-tab,#check-verification){background:var(--action);color:var(--action-ink);border-color:transparent}
 .oxygen-auth .auth-footer {display:flex;flex-wrap:wrap;justify-content:center;gap:0 .8rem;margin:0;text-align:center;font-size:.8rem;align-items:center}
 .oxygen-auth .auth-footer a {color:var(--ink);display:inline-flex;align-items:center;min-height:44px;text-underline-offset:.2em}
+
+/* Keep the independent account form quiet; availability is information, not
+   disabled lookalike OAuth or OTP buttons. Retain the trust notice and warning. */
+.oxygen-auth #auth-form {gap:.55rem}
+.oxygen-auth .provider-list {gap:.35rem}
+.oxygen-auth .provider {min-height:44px;padding:.45rem .85rem}
+.oxygen-auth #auth-provider-availability {font-size:.8rem;color:var(--muted);margin:0;text-align:start}
+.oxygen-auth #auth-email-mode {font-size:.85rem;font-weight:550}
+.oxygen-auth #auth-password-help {font-size:.875rem;line-height:1.38}
+.oxygen-auth .auth-footer {min-height:44px;align-items:center}

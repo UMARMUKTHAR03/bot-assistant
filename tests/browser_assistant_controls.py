@@ -56,7 +56,7 @@ def exercise(p,origin,ctx):
     loc=p.locator
     # Public UI entry; picker can resolve after navigation but may not begin sharing again.
     loc('#attach').click();loc('#attachment-menu').get_by_role('button',name='Skydive',exact=False).click()
-    expect(loc('#skydive')).to_be_visible();expect(loc('#skydive')).to_contain_text('Actions work only inside Oxygen.')
+    expect(loc('#skydive')).to_be_visible();loc('#skydive').get_by_role('button',name='Expand Skydive').click();expect(loc('#skydive')).to_contain_text('Actions work only inside Oxygen.')
     loc('#skydive').get_by_role('button',name='Screen',exact=True).click()
     assert p.evaluate('fx.screenCalls')==1
     loc('#dot-mode-btn').click();expect(loc('#skydive')).to_be_hidden()
@@ -153,7 +153,7 @@ def exercise(p,origin,ctx):
     loc('#call-video').click();dialog=loc('#visual-choice')
     dialog.get_by_role('button',name='Share screen').click();expect(dialog).to_be_visible()
     dialog.get_by_role('button',name='Close',exact=True).click();expect(dialog).to_have_count(0)
-    loc('#call-video').click();loc('#visual-choice').get_by_role('button',name='Share screen').click()
+    loc('#call-options-toggle').click();loc('#call-video').click();loc('#visual-choice').get_by_role('button',name='Share screen').click()
     p.evaluate('fx.grants[1]()');expect(loc('#call-video')).to_have_attribute('aria-pressed','true')
     p.evaluate('fx.grants[0]()');ready(p,'fx.streams.length===3 && fx.streams[2].stops===1')
     expect(loc('#call-video')).to_have_attribute('aria-pressed','true')

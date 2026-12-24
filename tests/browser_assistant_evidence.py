@@ -60,6 +60,7 @@ def exercise(browser, origin, server, phone):
         go(page.locator("#attach"))
         go(page.locator("#attachment-menu").get_by_role("button",name="Skydive"))
     sky =page.locator("#skydive")
+    go(sky.get_by_role("button",name="Expand Skydive"))
     with page.expect_file_chooser() as chooser: go(sky.get_by_role("button",name="Image or video",exact=True))
     chooser.value.set_files({"name":"fixture.png","mimeType":"image/png","buffer":PNG})
     expect(sky.get_by_alt_text("Selected screenshot")).to_be_visible()

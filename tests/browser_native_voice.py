@@ -186,11 +186,13 @@ def exercise(page, mobile):
     proof("dot-call")
     if mobile:
         assert panel.evaluate("e=>getComputedStyle(e).backgroundImage")=="none"
-        assert panel.evaluate("e=>getComputedStyle(e).backgroundColor")=="rgb(10, 11, 12)"
-        audio = loc("#call-panel [data-audio]").bounding_box()
+        assert loc("#call-panel .call-controls button:visible").count()==2
+        expect(loc("#call-panel [data-audio]")).to_have_count(0)
+        expect(loc("#call-cc")).to_be_hidden()
+        expect(loc("#call-cc")).to_have_attribute("aria-pressed","false")
         end = loc("#call-end").bounding_box()
         mute = loc("#call-mute").bounding_box()
-        assert audio["x"] < end["x"] < mute["x"],(audio,end,mute)
+        assert mute["x"] < end["x"],(end,mute)
     act(loc("#call-mute"))
     ready(page, "activeCall.muted && !activeCall.device")
     act(loc("#call-end"))

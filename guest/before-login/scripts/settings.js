@@ -61,9 +61,8 @@ const oxygenDefaultTheme=document.body.dataset.guestAuth ? "light" : "system";
 let oxygenThemePreference = oxygenDefaultTheme;
 function applyShade(value) {
   oxygenThemePreference = oxygenThemes.some(([key]) => key === value) ? value : oxygenDefaultTheme;
-  // Without an explicit override, CSS follows the current OS setting, including live changes.
-  if (oxygenThemePreference === "system") delete document.documentElement.dataset.theme;
-  else document.documentElement.dataset.theme = oxygenThemePreference;
+  // System is Oxygen’s default appearance (light), regardless of OS.
+  document.documentElement.dataset.theme = oxygenThemePreference;
 }
 const languages = [
   ["","Auto-detect (browser default)"],["en-US","English"],["ta-IN","தமிழ் — Tamil"],
@@ -130,7 +129,7 @@ function guestSettings(panel) {
     ? "Dictation detects the spoken language automatically unless you choose one here. This does not change the interface language."
     : "Dictation preferences do not change the interface. This preview does not use your microphone.";
   general.append(
-    settingsSelect("guest-theme","Appearance","System follows your device’s appearance. Your choice is saved in this browser.",oxygenThemes,oxygenThemePreference,value => {
+    settingsSelect("guest-theme","Appearance","System uses Oxygen’s light appearance. Your choice is saved in this browser.",oxygenThemes,oxygenThemePreference,value => {
       applyShade(value); stored(savePreference(oxygenThemeKey,oxygenThemePreference),"Appearance");
     },"device"),
     settingsSelect("guest-interface-language","Interface language","Changes Home and Settings text. Catalog entries, some dialogs, and browser controls may remain in English.",oxygenLocalChoices,oxygenPreference,value=>setOxygenLocale(value),"globe"),

@@ -44,7 +44,7 @@ def fixture(guest, browser, touch, enabled):
 
     context.route("**/*", respond)
     p = context.new_page()
-    p.set_default_timeout(5000)
+    p.set_default_timeout(15000)
     p.set_default_navigation_timeout(30000)
     p.on("pageerror", lambda exc: errors.append(str(exc)))
 
@@ -63,6 +63,11 @@ def fixture(guest, browser, touch, enabled):
         anchor = p.locator(f'#sidebar a[data-panel="{panel}"].nav-item')
         if not anchor.is_visible() or p.locator("#sidebar").evaluate("el=>el.inert"):
             p.locator("#open-sidebar" if touch else "#rail-open").click()
+        # Both login-ready and signup-ready production variants use the same
+        # compact sidebar, not the standalone preview style.
+        expect(anchor).to_have_css("font-size", "15px" if touch else "14px")
+        assert anchor.bounding_box()["height"] >= (44 if touch else 36)
+        expect(p.locator("#sidebar .sidebar-account h2")).to_be_hidden()
         anchor.click()
         expect(p.locator("#panel-title")).to_be_focused()
         expect(anchor).to_have_attribute("aria-current", "page")
@@ -106,10 +111,21 @@ def fixture(guest, browser, touch, enabled):
     expect(p.locator("html")).to_have_attribute("data-theme", "light")
     assert p.locator("html").evaluate("e=>getComputedStyle(e).getPropertyValue('--bg').trim()")=="#fff"
     p.locator("#guest-theme").select_option("system")
-    assert p.locator("html").get_attribute("data-theme") is None
+    expect(p.locator("html")).to_have_attribute("data-theme","system")
+    assert p.locator("html").evaluate("e=>getComputedStyle(e).colorScheme")=="light"
+    p.emulate_media(color_scheme="light")
+    assert p.locator("html").evaluate("e=>getComputedStyle(e).colorScheme")=="light"
+    p.emulate_media(color_scheme="dark")
+    assert p.locator("html").evaluate("e=>getComputedStyle(e).colorScheme")=="light"
+    p.reload()
+    expect(p.locator("#guest-theme")).to_have_value("system")
+    expect(p.locator("html")).to_have_attribute("data-theme","system")
+    assert p.locator("html").evaluate("e=>getComputedStyle(e).getPropertyValue('--bg').trim()")=="#fff"
     p.locator("#guest-theme").select_option("black")
     expect(p.locator("html")).to_have_attribute("data-theme","black")
     p.locator("#guest-theme").select_option("dark")
+    if touch and not p.locator("#guest-interface-language").is_visible():
+        p.locator("#guest-settings-more-toggle").click()
     p.locator("#guest-interface-language").select_option("ta")
     expect(p.locator("html")).to_have_attribute("lang", "ta")
     expect(p.locator("#guest-interface-language")).to_be_focused()
@@ -132,22 +148,38 @@ def fixture(guest, browser, touch, enabled):
     expect(p.locator("#reference-results .reference-entry-connect")).to_have_count(0)
     expect(p.locator("#reference-results a[href*='/auth/']")).to_have_count(0)
     auth_count = len(auth)
-    p.locator("a.directory-card").first.click()
+    drive_id="plugin_connector_1p_ab21a553bfbc81919ea8fd1858e3ffa7"
+    p.locator(f'a.directory-card[data-tool="{drive_id}"][data-slot="featured:{drive_id}"]').click()
     expect(p.locator("#panel-title")).to_be_focused()
     expect(p.locator("#panel")).to_contain_text("Independent directory listing")
-    expect(p.locator("#panel a[href*='/auth/']")).to_have_count(0)
+    expect(p.locator("#plugin-detail-login")).to_have_attribute("href","/auth/firebase/login")
     assert len(auth) == auth_count
+    key="oxygen:connector-intent:v1"
+    def intent(expected):
+        value=p.evaluate("(k)=>JSON.parse(sessionStorage.getItem(k))",key)
+        if expected is None:assert value is None
+        else:
+            assert set(value)=={"provider","expiresAt"} and value["provider"]==expected
+            import time
+            assert 0 < value["expiresAt"]-int(time.time()*1000) <= 600000
+    intent(None) # Merely viewing the detail does not authorize anything.
+    gate(p.locator("#plugin-detail-login"))
+    intent("google-drive")
     p.goto(APP + "#?panel=plugins&category=connectors")
-    p.locator("button.directory-card").first.click()
+    intent(None) # Back to guest cancels the previous handoff.
+    p.locator('button.directory-card[data-tool="gmail"]').click()
     expect(p.locator("#info")).to_be_visible()
+    intent(None)
     new = p.locator("#dialog-actions a").last
     if enabled:
         gate(new, signup=True)
     else:
         expect(new).to_be_hidden()
         gate(p.locator("#dialog-actions a").first)
+    intent("gmail")
     p.goto(APP + "#login?view=plugins&return=https%3A%2F%2Funtrusted.invalid")
     expect(p).to_have_url(LOGIN)
+    intent(None) # arbitrary return URL did not create an intent
     p.goto(APP + "#signup")
     expect(p).to_have_url(LOGIN + ("#signup" if enabled else ""))
     p.goto(APP)

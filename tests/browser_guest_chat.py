@@ -55,6 +55,7 @@ def exercise(page):
                     page.locator(btn).click()
                     break
         page.locator("#new-chat").click()
+        expect(page.locator("#guest-conversation-title")).to_be_hidden()
 
     exchanges=(("Hello","How can I help?"),
                ("My favourite colour is blue.","That's a great choice."),
@@ -69,6 +70,10 @@ def exercise(page):
             {"role":"user","content":q}, {"role":"assistant","content":a})]
         answer(200, {"reply":reply})
         expect(last).to_have_text(reply)
+        expect(page.locator("#guest-conversation-title")).to_have_text("Hello")
+        expect(page.locator(".assistant b.guest-response-label").last).to_have_text("Assistant reply")
+        expect(page.locator(".assistant b.guest-response-label img")).to_have_count(0)
+        expect(last).to_have_css("box-shadow","none")
     send("திரும்ப முயற்சி")
     stop.click()
     assert page.evaluate("calls.at(-1).signal.aborted") and count()==5

@@ -24,7 +24,33 @@
         return {label, select};
     };
     window.openProvider = async () => {
-        if (!document.querySelector('#settings-form[data-local-personal-keys="true"]') || !window.account) return openSettingsDialog();
+        if (!document.querySelector('#settings-form[data-local-personal-keys="true"]') || !window.account) {
+            if (!window.account?.openRouterOAuth) return openSettingsDialog();
+            if (activeCall || capture || pendingTextTurns.size) {
+                prefDialog("Model & API").append(prefNode("p","Finish your call, recording or reply before switching models."));
+                return;
+            }
+            const dlg=prefDialog("Model & API");
+            const active=window.personalProvider?.provider==="openrouter";
+            dlg.append(prefNode("p",active?"OpenRouter free text chat is connected. Each typed Send shares only the current message, not chat history, files, memory or instructions.":"Connect your own OpenRouter account for free text chat. Each typed Send shares only that message with OpenRouter and its routed model provider. No previous messages, files, saved memory, project instructions or evidence are shared. Replies lack previous context. No voice, images, web tools or paid fallback."));
+            const info=prefNode("p","");
+            const button=prefButton(active?"Disconnect":"Connect with OpenRouter",async()=>{
+                button.disabled=true;
+                try {
+                    const route="/provider-auth/openrouter/"+(active?"disconnect":"start");
+                    const result=await prefPost(route,{});
+                    if(active) {
+                        location.reload();
+                    } else {
+                        if(new URL(result.url).origin!=="https://openrouter.ai")throw Error();
+                        location.assign(result.url);
+                    }
+                } catch {info.textContent="Connection could not be changed.";button.disabled=false;}
+            });
+            dlg.append(button,info);
+            if(active)dlg.append(prefNode("p","Disconnect removes the key from this login. Revoke the app key in your OpenRouter account if you want to cancel the provider credential."));
+            return;
+        }
         if (activeCall || capture || pendingTextTurns.size) {
             const wait = prefDialog("Model & API");
             wait.append(prefNode("p","Finish your call, recording or reply before switching models."));

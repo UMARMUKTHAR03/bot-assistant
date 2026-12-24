@@ -123,6 +123,17 @@
         <symbol id="icon-bot-null" viewBox="0 0 112 82"><rect fill="#252830" x="34" y="16" width="44" height="46" rx="8"/><rect fill="#111317" x="39" y="22" width="34" height="22" rx="4"/><text x="56" y="37" font-size="10" font-family="monospace" font-weight="bold" fill="#ff5555" text-anchor="middle">NULL</text></symbol>
 
         <!-- UI Navigation & Chrome Icons -->
+        <symbol id="icon-chat-link" viewBox="0 0 24 24"><path d="m10 13 4-4m-6 6-1 1a4 4 0 0 1-5-5l4-4a4 4 0 0 1 5 0m2 2 1-1a4 4 0 0 1 5 5l-4 4a4 4 0 0 1-5 0"/></symbol>
+        <symbol id="icon-chat-unlock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0"/></symbol>
+        <symbol id="icon-settings-appearance" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></symbol>
+        <symbol id="icon-settings-usage" viewBox="0 0 24 24"><path d="M3 20h18m-15-4v-4m6 4V5m6 11V9"/><circle cx="12" cy="4" r=".5"/></symbol>
+        <symbol id="icon-settings-shield" viewBox="0 0 24 24"><path d="m12 3 8 3v6c0 4-4 7-8 9-4-2-8-5-8-9V6l8-3Zm-3 9 2 2 4-4"/></symbol>
+        <symbol id="icon-settings-code" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m7 9 3 3-3 3m6 0h4"/></symbol>
+        <symbol id="icon-account-plan" viewBox="0 0 24 24"><path d="M12 2 22 8l-10 6L2 8l10-6Zm-10 10 10 6 10-6M2 16l10 6 10-6"/></symbol>
+        <symbol id="icon-account-add" viewBox="0 0 24 24"><circle cx="9" cy="7" r="3.5"/><path d="M2.5 21v-2a6.5 6.5 0 0 1 13 0v2M19 7v8m-4-4h8"/></symbol>
+        <symbol id="icon-account-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.2 9a2.9 2.9 0 0 1 5.7.5c0 2-2.9 2.2-2.9 4m0 3h.01"/></symbol>
+        <symbol id="icon-account-keyboard" viewBox="0 0 24 24"><rect x="2" y="5.5" width="20" height="13" rx="2"/><path d="M5 9h1m3 0h1m3 0h1m3 0h1M5 12.5h1m3 0h1m3 0h1m3 0h1M8 16h8"/></symbol>
+        <symbol id="icon-account-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
         <symbol id="icon-settings-person" viewBox="0 0 24 24"><circle cx="12" cy="7.5" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></symbol>
         <symbol id="icon-settings-bell" viewBox="0 0 24 24"><path d="M5 18h14l-2-3V9a5 5 0 0 0-10 0v6Zm5 2a2 2 0 0 0 4 0"/></symbol>
         <symbol id="icon-profile" viewBox="0 0 24 24"><path d="M4 7h6m4 0h6M4 17h10m4 0h2"/><circle cx="12" cy="7" r="2"/><circle cx="16" cy="17" r="2"/></symbol>
@@ -148,6 +159,9 @@
         <symbol id="icon-audio" viewBox="0 0 24 24"><path d="M4 9v6h4l4 4V5L8 9Zm12 0a4 4 0 0 1 0 6m2-8a7 7 0 0 1 0 10"/></symbol>
         <symbol id="icon-minimize" viewBox="0 0 24 24"><path d="M6 14v4h4m8-8V6h-4M6 18l4-4m4-4 4-4"/></symbol>
         <symbol id="icon-expand" viewBox="0 0 24 24"><path d="M15 4h5v5m-11 11H4v-5M20 4l-6 6M4 20l6-6"/></symbol>
+        <symbol id="icon-pause-assistant" viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></symbol>
+        <symbol id="icon-resume-assistant" viewBox="0 0 24 24"><path d="m8 5 11 7-11 7Z"/></symbol>
+        <symbol id="icon-reboot-assistant" viewBox="0 0 24 24"><path d="M5 9a8 8 0 1 1 2 9M5 4v5h5"/></symbol>
         <symbol id="icon-settings" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
         <symbol id="icon-envelope" viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="m3.5 6.5 8.5 6 8.5-6"/></symbol>
         <symbol id="icon-reminder" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
@@ -262,10 +276,13 @@
             <div id="thread-context-menu" class="thread-context-menu" hidden>
                 <button type="button" data-ctx="pin"><svg class="ui-icon" aria-hidden="true"><use href="#icon-pin"/></svg><span data-ctx-pin-label>Pin</span><kbd>P</kbd></button>
                 <button type="button" data-ctx="rename"><svg class="ui-icon" aria-hidden="true"><use href="#icon-edit"/></svg><span>Rename</span><kbd>R</kbd></button>
-                <button type="button" data-ctx="share"><svg class="ui-icon" aria-hidden="true"><use href="#icon-share"/></svg><span>Share</span></button>
-                <button type="button" data-ctx="lock"><svg class="ui-icon" aria-hidden="true"><use href="#icon-lock"/></svg><span data-ctx-lock-label>Lock</span></button>
-                <button type="button" data-ctx="space"><svg class="ui-icon" aria-hidden="true"><use href="#icon-space"/></svg><span>Move to space</span></button>
-                <button type="button" data-ctx="archive"><svg class="ui-icon" aria-hidden="true"><use href="#icon-archive"/></svg><span>Close</span></button>
+                <button type="button" data-ctx="link" title="Private link accessible only to this account"><svg class="ui-icon" aria-hidden="true"><use href="#icon-chat-link"/></svg><span>Copy link</span></button>
+                <hr class="menu-divider">
+                <button type="button" data-ctx="lock" title="Make this chat read-only; not PIN protection"><svg class="ui-icon" aria-hidden="true"><use href="#icon-lock"/></svg><span data-ctx-lock-label>Lock</span></button>
+                <hr class="menu-divider">
+                <button type="button" data-ctx="space"><svg class="ui-icon" aria-hidden="true"><use href="#icon-space"/></svg><span>Move to project</span></button>
+                <button type="button" data-ctx="archive"><svg class="ui-icon" aria-hidden="true"><use href="#icon-archive"/></svg><span>Archive</span></button>
+                <button type="button" data-ctx="share" title="Share or export the conversation text"><svg class="ui-icon" aria-hidden="true"><use href="#icon-share"/></svg><span>Share text</span></button>
                 <hr class="menu-divider">
                 <button type="button" class="danger-text" data-ctx="delete"><svg class="ui-icon" aria-hidden="true"><use href="#icon-trash"/></svg><span>Delete</span></button>
             </div>
@@ -335,17 +352,11 @@
                             <details id="assistant-menu" class="theme-menu">
                                 <summary aria-label="Assistant actions" title="More actions"><svg class="ui-icon" aria-hidden="true"><use href="#icon-settings"/></svg></summary>
                                 <div class="theme-options" role="group" aria-label="Assistant actions">
-                                    <button id="pause-action" type="button" data-assistant-action="pause">Pause</button>
-                                    <button type="button" class="assistant-menu-disclosure" aria-expanded="false" aria-controls="assistant-menu-customize">Customize <svg class="ui-icon" aria-hidden="true"><use href="#icon-chevron-right"/></svg></button>
-                                    <div class="assistant-menu-subgroup" id="assistant-menu-customize" hidden>
-                                        <button type="button" data-assistant-action="rename">Rename</button>
-                                        <button type="button" data-assistant-action="instructions">Custom instructions</button>
-                                        <button type="button" id="dot-api">Model &amp; API</button>
-                                    </div>
-                                    <button type="button" class="assistant-menu-disclosure" aria-expanded="false" aria-controls="assistant-menu-advanced">Advanced <svg class="ui-icon" aria-hidden="true"><use href="#icon-chevron-right"/></svg></button>
+                                    <button id="pause-action" type="button" data-assistant-action="pause"><svg class="ui-icon" aria-hidden="true"><use href="#icon-pause-assistant"/></svg><span>Pause</span></button>
+                                    <button type="button" class="assistant-menu-disclosure" aria-expanded="false" aria-controls="assistant-menu-advanced"><svg class="ui-icon" aria-hidden="true"><use href="#icon-gear"/></svg><span>Advanced</span><svg class="ui-icon menu-chevron" aria-hidden="true"><use href="#icon-chevron-right"/></svg></button>
                                     <div class="assistant-menu-subgroup" id="assistant-menu-advanced" hidden>
-                                        <button type="button" data-assistant-action="reboot">Reboot assistant</button>
-                                        <button class="danger-text" type="button" data-assistant-action="delete">Delete assistant data</button>
+                                        <button type="button" data-assistant-action="reboot"><svg class="ui-icon" aria-hidden="true"><use href="#icon-reboot-assistant"/></svg><span>Reboot assistant</span></button>
+                                        <button class="danger-text" type="button" data-assistant-action="delete"><svg class="ui-icon" aria-hidden="true"><use href="#icon-trash"/></svg><span>Delete assistant data</span></button>
                                     </div>
                                 </div>
                             </details>

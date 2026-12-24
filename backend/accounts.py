@@ -79,6 +79,16 @@ class Accounts:
             events.append(now)
             return True
 
+    def revoke_session_connections(self, server, session, others_for=None):
+        """Invalidate in-flight provider exchanges and installed local keys together."""
+        oauth=getattr(server,"hosted_oauth",None)
+        if oauth:
+            with oauth.store.lock:
+                oauth.store.revoke(session,others_for=others_for)
+                self.providers.revoke(session,others_for=others_for)
+        else:
+            self.providers.revoke(session,others_for=others_for)
+
     def handle(self, h):
         path = urlsplit(h.path).path
         if path == "/api/health":
@@ -142,6 +152,22 @@ class Accounts:
                 return sign_in_required()
             return False
         uid, name, email, legacy_password = account
+        oauth = getattr(h.server, "hosted_oauth", None)
+        # The provider test cohort is limited to verified email principals
+        # already provisioned in the current unified Firebase registry.
+        # Legacy local-password and phone-only accounts do not qualify.
+        h.oauth_email = None
+        if (oauth and unified and not legacy_password and isinstance(email,str)
+                and any(oauth.authorized(provider,email) for provider in ("drive","openrouter"))):
+            identity = getattr(unified,"signup_exchange",None) or getattr(unified,"exchange",None)
+            project = getattr(identity,"project",None)
+            if project:
+                try:
+                    with closing(storage.connect(self.db)) as db:
+                        bound = db.execute("SELECT 1 FROM oxygen_firebase_native_identity WHERE owner=? AND project=?",(uid,project)).fetchone()
+                    if bound: h.oauth_email = email
+                except Exception:
+                    pass # registry unavailable means feature OFF, not an email-only grant
         if path in ("/auth/password", "/auth/logout-others") and h.command == "POST":
             if not self.allow("security:" + uid, 6):
                 return h._json(429, {"error": "Try again in a minute."})
@@ -163,11 +189,11 @@ class Accounts:
                     except (KeyError, ValueError, RecursionError):
                         return h._json(400, {"error": "Use a different password of 10–256 characters."})
                 db.execute("DELETE FROM sessions WHERE owner=? AND digest<>?", (uid,digest(token)))
-            self.providers.revoke(digest(token), others_for=uid)
+            self.revoke_session_connections(h.server,digest(token),others_for=uid)
             h._json(200, {"ok":True})
             return False
         if path == "/account.js":
-            body = "window.account=" + json.dumps(dict(name=name, email=email, passwordManagement="local" if legacy_password and not unified else "sign-in-provider", referenceCatalog=bool(unified), sessionContext=workspace_context(token), **({"storageKey":"phone-"+uid,"signInMethod":"phone"} if email is None else {}))) + ";"
+            body = "window.account=" + json.dumps(dict(name=name, email=email, passwordManagement="local" if legacy_password and not unified else "sign-in-provider", referenceCatalog=bool(unified), driveOAuth=bool(oauth and oauth.authorized("drive",h.oauth_email)), openRouterOAuth=bool(oauth and oauth.authorized("openrouter",h.oauth_email)), sessionContext=workspace_context(token), **({"storageKey":"phone-"+uid,"signInMethod":"phone"} if email is None else {}))) + ";"
             h._send(200, body.encode(), "text/javascript; charset=utf-8")
             return False
         if path == "/api/session" and h.command == "GET":
@@ -177,7 +203,10 @@ class Accounts:
             h._json(429, {"error": "Too many requests. Try again in a minute."})
             return False
         h.session_id, h.owner = digest(token), uid
-        h.personal = self.providers.get(h.session_id) if getattr(h.server, "local_personal_keys", False) is True else None
+        connection = self.providers.get(h.session_id)
+        h.personal = connection if (connection and (
+            (connection.provider == "openrouter" and oauth and oauth.authorized("openrouter",h.oauth_email)) or
+            (connection.provider != "openrouter" and getattr(h.server,"local_personal_keys",False) is True))) else None
         if path in ("/api/skydive", "/api/chat", "/api/tts", "/api/transcribe", "/api/transcribe/preview") and h.command == "POST":
             if h.headers.get("X-Oxygen-Provider", "") != (h.personal.revision if h.personal else ""):
                 h._json(409, {"error": "API connection changed or expired. Refresh before sending."})
@@ -190,7 +219,7 @@ class Accounts:
         flags = "; HttpOnly; SameSite=Lax; Path=/" + secure
         if path == "/auth/logout":
             db.execute("DELETE FROM sessions WHERE digest=?", (digest(token),))
-            self.providers.revoke(digest(token))
+            self.revoke_session_connections(h.server,digest(token))
             h.session_cookie = "bot_session=; Max-Age=0" + flags
             h._json(200, {"ok": True})
             return
@@ -232,7 +261,7 @@ class Accounts:
             if not row or not row[1] or not secrets.compare_digest(candidate, row[2]):
                 return h._json(401, {"error": "Incorrect email or password."})
             uid = row[0]
-        self.providers.revoke(digest(token))
+        self.revoke_session_connections(h.server,digest(token))
         new_token = secrets.token_urlsafe(32)
         db.execute("DELETE FROM sessions WHERE expires<=? OR digest=?", (now, digest(token)))
         db.execute("INSERT INTO sessions VALUES(?,?,?)", (digest(new_token), uid, now + TTL))

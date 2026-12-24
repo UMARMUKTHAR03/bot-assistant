@@ -110,9 +110,6 @@ body.chat-thread-mode .message-timestamp {display:none}
 #attachment-menu small {color:var(--muted); font-size:.82rem; font-weight:400; text-overflow:ellipsis; overflow:hidden}
 #attachment-menu kbd {margin-left:auto; font-size:.7rem; background:var(--hover-bg); padding:.14rem .38rem; border-radius:.55rem}
 #attachment-menu .ui-icon {width:1.05rem;height:1.05rem}
-#attachment-menu button:nth-child(3n) svg {color:#59bffa}
-#attachment-menu button:nth-child(4n) svg {color:#42c79d}
-#attachment-menu button:nth-child(5n) svg {color:#e6ac56}
 body.is-empty-home .composer-wrap {top:50%; transform:translateY(-50%); padding-block:0}
 .home-hero {position:absolute; bottom:calc(100% + 2rem); left:1rem; right:1rem; margin:auto}
 .home-hero h1 {font-size:clamp(1.25rem,2vw,1.5rem); font-weight:500; letter-spacing:-.03em}
@@ -430,7 +427,10 @@ body.chat-thread-mode #message:focus-visible {outline:2px solid var(--muted);out
     #attachment-menu button .tool-label small {font-size:.76rem}
     #attachment-menu button {padding:.6rem .8rem}
 }
-@media(min-width:42.01rem){
+@media(min-width:42.01rem) and (hover:hover) and (pointer:fine){
+  body:not(.sidebar-collapsed) .projects-section:not(:hover,:focus-within) #new-project-btn {opacity:0}
+}
+@media(pointer:coarse),(hover:none){
   body:not(.sidebar-collapsed) .projects-section #new-project-btn {opacity:1}
 }
 
@@ -528,3 +528,22 @@ body.chat-thread-mode .composer-stack:has(#message:focus-visible) {
 .composer-stack #message:focus-visible {outline:none}
 .composer-stack:has(#message:focus-visible) {outline:1px solid var(--muted);outline-offset:1px}
 @media(forced-colors:active){.composer-stack:has(#message:focus-visible){outline:2px solid Highlight}}
+
+
+.thread-more-btn .ui-icon {width:18px;height:18px;pointer-events:none}
+.thread-context-menu {width:min(216px,calc(100vw - 12px));min-width:0;gap:1px;padding:5px;border-radius:11px;box-shadow:0 8px 24px #0002}
+.thread-context-menu .menu-divider {margin:3px 3px;border:0;border-top:1px solid var(--line);height:0}
+.thread-context-menu button {min-height:36px;gap:.62rem;padding:.4rem .62rem}
+@media(pointer:coarse),(max-width:42rem) {.thread-context-menu button{min-height:44px}}
+.response-menu-time {padding:.45rem .65rem;color:var(--muted);font-size:.76rem}
+@media(min-width:42.01rem) and (pointer:fine) {
+  .response-more-group {display:inline-flex;position:relative}
+  .response-more-panel {position:absolute;top:calc(100% + 5px);left:0;width:216px;max-width:min(216px,calc(100vw - 16px));max-height:min(60vh,22rem);overflow:auto;z-index:12;box-shadow:0 8px 24px #0002}
+  .response-more-group.open-above .response-more-panel {top:auto;bottom:calc(100% + 5px)}
+}
+
+
+/* Ordinary user-message menu is right anchored to prevent edge clipping. */
+@media(min-width:42.01rem) and (pointer:fine){
+  .message.user .response-more-panel {left:auto;right:0}
+}

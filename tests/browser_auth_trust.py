@@ -130,6 +130,7 @@ def run():
                 page.reload()
                 expect(page.locator("#apple-login")).to_be_visible()
                 expect(page.locator("#phone-login")).to_be_visible()
+                expect(page.locator("#auth-provider-availability")).to_be_hidden()
                 page.goto(ORIGIN+"/auth/firebase/login#qr-phone")
                 page.reload()
                 for btn in ("apple", "phone", "qr"):

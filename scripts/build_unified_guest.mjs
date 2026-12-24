@@ -47,6 +47,12 @@ for (const file of ["demo-auth.js","chooser-preview.js"]) unlinkSync(join(guest,
 replaceOnce("index.html",'<span class="preview-badge">Public demo</span>',"");
 replaceOnce("index.html","<title>Oxygen · Public demo</title>","<title>Oxygen</title>");
 copyFileSync(join(root,"guest/public-preview/guest-voice.js"),join(guest,"scripts/guest-voice.js"));
+// The unified runtime provisions bounded guest chat + mic together. Keep the
+// button inert until its controller really initializes; don't inherit the
+// standalone demo's stale "unavailable" label.
+replaceOnce("index.html",' aria-label="Voice unavailable in public demo" title="Voice unavailable in public demo" disabled',
+  ' aria-label="Voice loading" title="Voice loading" disabled');
+
 replaceOnce("index.html",'<script src="./scripts/public-responsive.js"></script>', '<script src="./scripts/guest-voice.js"></script>\n<script src="./scripts/public-responsive.js"></script>');
 const markup=readFileSync(entryPage,"utf8");
 if (!markup.includes('href="#login"')) throw Error("Missing released login links");

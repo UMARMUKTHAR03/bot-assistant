@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="oxygen-workspace" content="__WORKSPACE_CONTEXT__">
+<title>Google Drive · Oxygen</title>
+<body>
+<h1>Google Drive in Oxygen</h1>
+<p>Independent Oxygen workspace. Select one file using Google Picker. Oxygen imports only the file you confirm into private Space. No automatic model access.</p>
+<button id="pick" disabled>Choose a file</button>
+<button id="import" disabled>Import to private Space</button>
+<button id="disconnect">Disconnect from Oxygen</button>
+<p>Disconnect clears this Oxygen connection only. You can remove the project-wide grant in <a href="https://myaccount.google.com/connections" target="_blank" rel="noopener noreferrer">Google Account connections</a>; doing so may affect other apps using the same Google project.</p>
+<a href="/">Back to Oxygen</a>
+<p id="status" role="status">Checking connection…</p>
+<script src="https://apis.google.com/js/api.js"></script><script src="/drive-picker.js"></script>
+</body></html>

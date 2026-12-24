@@ -157,6 +157,24 @@ $("scroll-latest").onclick = () => {
   messages.focus({preventScroll:true});
   updateScrollLatest();
 };
+let guestConversationTitle;
+function updateGuestConversationTitle(message) {
+  if(!document.body.dataset.guestAuth)return;
+  if(!guestConversationTitle){
+    guestConversationTitle=document.createElement("h2");
+    guestConversationTitle.id="guest-conversation-title";guestConversationTitle.dir="auto";
+    guestConversationTitle.hidden=true;
+    messages.before(guestConversationTitle);
+  }
+  if(message===null){
+    guestConversationTitle.hidden=true;guestConversationTitle.textContent="";
+    messages.removeAttribute("aria-labelledby");messages.setAttribute("aria-label","Conversation");
+  }else if(guestConversationTitle.hidden && message.trim()){
+    const words=Array.from(message.trim().replace(/\s+/gu," ")), label=words.slice(0,80).join("")+(words.length>80?"…":"");
+    guestConversationTitle.textContent=label;guestConversationTitle.hidden=false;
+    messages.setAttribute("aria-labelledby",guestConversationTitle.id);messages.removeAttribute("aria-label");
+  }
+}
 function addMessage(role, text, sources=[]) {
   const keepLatest = nearConversationEnd();
   const article = document.createElement("article");
@@ -166,12 +184,20 @@ function addMessage(role, text, sources=[]) {
     heading.setAttribute("role","heading");
     heading.setAttribute("aria-level","4");
     heading.tabIndex = -1;
-    const image = document.createElement("img");
-    image.src = "./assets/oxygen-mark.svg"; image.alt = "";
-    heading.append(image,uiText("Oxygen · Demo reply")); article.append(heading);
+    if(document.body.dataset.guestAuth){
+      // Identify the response for assistive technology without repeating the app brand.
+      heading.textContent="Assistant reply";heading.className="guest-response-label sr-only";
+    }else{
+      const image = document.createElement("img");
+      image.src = "./assets/oxygen-mark.svg"; image.alt = "";
+      heading.append(image,uiText("Oxygen · Demo reply"));
+    }
+    article.append(heading);
   }
   const body = document.createElement("div");
   body.className = "message-text"; body.textContent = text; body.dir = "auto";
+  if(document.body.dataset.guestAuth && role==="assistant")body.tabIndex=-1;
+  if(role==="user")updateGuestConversationTitle(text);
   article.append(body);
   if (role === "assistant" && text) article.append(previewReplyActions(text));
   else if (role === "user") article.append(previewOwnCopy(text));
@@ -191,7 +217,7 @@ function displaySample(turn) {
     const mark = heading.querySelector("img");
     heading.replaceChildren();
     if (mark) heading.append(mark);
-    heading.append("Oxygen");
+    heading.append(document.body.dataset.guestAuth?"Assistant reply":"Oxygen");
   }
   turn.article.querySelector(".message-text").textContent = notice;
   retryTurn = turn;
@@ -248,6 +274,7 @@ function clearGuestChat() {
   prompt.value = "";
   clearPhoto();
   messages.replaceChildren(); messages.hidden = true;
+  updateGuestConversationTitle(null);
   chat.classList.remove("has-messages");
   setSearch(false,false);
   controls();

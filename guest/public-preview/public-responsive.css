@@ -483,3 +483,72 @@ html.oxygen-research-keyboard #guest-brief-dialog[open] {position:fixed;inset:va
 #chat #composer #prompt:focus {outline:none}
 #chat #composer:has(#prompt:focus-visible) {border-color:var(--muted);box-shadow:0 0 0 1px var(--muted)}
 @media (forced-colors:active){#chat #composer:has(#prompt:focus-visible){outline:2px solid Highlight;outline-offset:2px}}
+
+/* One thread heading in the signed-out workspace; individual answers remain
+   plain text with an accessible response label instead of a repeated wordmark. */
+#guest-conversation-title {flex:none;width:min(748px,100% - 32px);margin:10px auto 0;padding:0;font-size:.9rem;font-weight:550;line-height:1.35;color:var(--muted);text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+#guest-conversation-title[hidden] {display:none}
+[data-guest-auth] #chat .message.assistant .guest-response-label {position:absolute;width:1px;height:1px;padding:0;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+[data-guest-auth] #chat .message.assistant .message-text {background:none;border:0;border-radius:0;box-shadow:none}
+[data-guest-auth] #chat .message.assistant .message-text:focus {outline:none}
+[data-guest-auth] #chat .message.assistant .message-text:focus-visible {outline:1px solid var(--muted);outline-offset:4px}
+
+/* Public guest navigation uses one consistent rhythm: compact fine-pointer
+   desktop rail, and comfortably sized touch rows in the actual mobile drawer.
+   The legacy offline chooser has its own layout; don't match it by URL. */
+body[data-guest-auth] #sidebar .sidebar-head {
+  min-block-size:44px;
+  padding-inline-start:6px;
+  margin-block-end:8px;
+}
+body[data-guest-auth] #sidebar #close-sidebar {transform:none}
+body[data-guest-auth] #sidebar nav[aria-label="Oxygen"] .nav-item {
+  min-block-size:36px;
+  padding-inline:8px;
+  gap:10px;
+  font-size:14px;
+  line-height:20px;
+  letter-spacing:normal;
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+body[data-guest-auth] #sidebar .sidebar-account {
+  margin:auto 6px 6px;
+  padding-block-start:12px;
+  border-block-start:1px solid var(--line);
+}
+body[data-guest-auth] #sidebar .sidebar-account h2,
+body[data-guest-auth] #sidebar .sidebar-account p {display:none}
+body[data-guest-auth] #sidebar .sidebar-account .pill {margin-block-start:4px}
+@media(min-width:768px) and (pointer:fine) {
+  body[data-guest-auth] #rail-open,
+  body[data-guest-auth] #rail-shortcuts .nav-item {inline-size:43px;block-size:36px;min-block-size:36px}
+  body[data-guest-auth] #rail-open::before {inline-size:43px}
+  body[data-guest-auth] #rail-shortcuts {margin-block-start:8px}
+  body[data-guest-auth] #sidebar #close-sidebar {inline-size:36px;block-size:36px}
+}
+@media(max-width:767px) {
+  body[data-guest-auth] .sidebar {
+    inline-size:min(310px,82vw);
+    background:var(--bg);
+    padding-inline:8px;
+    padding-block-end:max(8px,env(safe-area-inset-bottom));
+  }
+  body[data-guest-auth] #sidebar .sidebar-head {gap:4px}
+  body[data-guest-auth] #sidebar #iphone-sidebar-search {
+    display:inline-flex;
+    margin-inline-start:auto;
+    border:0;
+    background:transparent;
+  }
+  body[data-guest-auth] #sidebar nav[aria-label="Oxygen"] .nav-item {
+    min-block-size:44px;
+    padding-inline:10px;
+    font-size:15px;
+    gap:12px;
+  }
+}
+@media(min-width:768px) and (pointer:coarse) {
+  body[data-guest-auth] #rail-shortcuts .nav-item,
+  body[data-guest-auth] #sidebar nav[aria-label="Oxygen"] .nav-item {min-block-size:44px}
+}

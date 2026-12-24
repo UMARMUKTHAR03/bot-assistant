@@ -72,7 +72,13 @@ def run():
                 order=p.get_by_label("Activity order");listing=p.get_by_role("region",name="Scheduled tasks")
                 expect(listing.locator("[data-task-id]")).to_have_count(2)
                 expect(listing.locator("[data-task-id]").first).to_contain_text("Older scheduled fixture")
-                expect(listing.locator("h3")).to_have_text(["Scheduled","Inactive"])
+                expect(listing.locator("h3")).to_have_text(["Scheduled","Paused"])
+                expect(listing.locator(".profile-task-status")).to_have_text(["Scheduled","Paused"])
+                assert p.evaluate("""() => {
+                    const sample={enabled:false,lastRunAt:'2026-01-01T00:00:00Z',nextRunAt:'2026-01-01T00:00:00Z',intervalMinutes:0,runs:[{status:'Completed'}]};
+                    return taskStatus(sample)==='Completed' && taskStatus({...sample,runs:[{status:'Failed'}]})==='Failed' &&
+                           taskStatus({...sample,nextRunAt:'2027-01-01T00:00:00Z'})==='Paused';
+                }""")
                 order.select_option("recency")
                 expect(listing.locator("[data-task-id]").first).to_contain_text("Newer inactive fixture")
                 expect(order).to_be_enabled();assert prefs()["activityOrder"]=="recency"

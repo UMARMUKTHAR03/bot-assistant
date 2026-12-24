@@ -13,8 +13,39 @@ for (const category of [...referenceManifest.categories.filter(c=>!["featured","
 
 // The audited records carry several promotional categories. Artwork represents
 // the real function, not the first marketing/category placement (exact IDs).
-referenceCategoryById.set("plugin_connector_1p_6bcb5879c73c819196abc70016166099","communication"); // Outlook Email
-referenceCategoryById.set("plugin_asdk_app_69c18c28f1188191bf5b8445c4ab0a2e","productivity"); // Notion
+const auditedCategoryArt = {
+  "plugin_asdk_app_69312da8e4dc81919370cb86fd172b6c":"creativity", // Adobe
+  "plugin_asdk_app_69d7f67021c88191bb8aac736eff6cb3":"productivity", // Calendly
+  "plugin_connector_1p_ab21a553bfbc81919ea8fd1858e3ffa7":"productivity", // Google Drive fallback
+  "plugin_connector_1p_fd0f4f41caa88191a9456514bbffa06d":"productivity", // Outlook Calendar
+  "plugin_connector_1p_6bcb5879c73c819196abc70016166099":"communication", // Outlook Email
+  "plugin_connector_1p_dca009ae2c848191ae14df3a47c5e7fd":"productivity", // SharePoint
+  "plugin_asdk_app_695bfc98071c8191bac7bc479aa27de7":"productivity", // Box
+  "plugin_asdk_app_69c18c28f1188191bf5b8445c4ab0a2e":"productivity", // Notion
+  "plugin_connector_1p_eba8b52fe53881918408d4b46b957644":"communication", // Teams
+  "plugin_asdk_app_69373a13116c819189d046aea1278836":"communication", // Zoom
+  "plugin_asdk_app_69b31dc2110c8191b8b47dc98fe5a052":"productivity", // Dropbox
+  "plugin_asdk_app_69a1d78e929881919bba0dbda1f6436d":"communication", // Slack
+  "plugin_connector_68df33b1a2d081918778431a9cfca8ba":"creativity", // Canva
+  "plugin_asdk_app_69fcc3b7582c81918df4ffae40cb7204":"legal", // Docusign
+  "plugin_asdk_app_6ae50cc77a088191b57d13ed73b698ca":"sales-curated", // Cloze
+  "plugin_asdk_app_697acb8e53d88191bf7a79e62012ae14":"sales-curated", // HubSpot
+  "plugin_connector_690ab09fa43c8191bca40280e4563238":"finance", // Stripe
+  "plugin_asdk_app_6941e1d349208191b984b93cb344be5b":"business-and-operations", // Gusto
+  "plugin_connector_1p_2eb0f69766cc81919c6912b2a2e0755a":"marketing", // Ads Manager
+  "plugin_connector_68df038e0ba48191908c8434991bbac2":"creativity", // Figma fallback
+  "plugin_asdk_app_69e65c430b3081919aa4d962ab5d1698":"business-and-operations", // Shopify
+  "plugin_asdk_app_6947eaa4edd081919561e4ee3a2e5dcc":"creativity", // Wix
+  "plugin_asdk_app_6a17ae803744819187a3079d37479dae":"finance", // Mercury
+  "plugin_asdk_app_69431e6d26b88191b4029488aeb42f5b":"productivity", // ClickUp fallback
+  "plugin_asdk_app_698a340b9230819188ba5a5eea79022d":"sales-curated", // ZoomInfo
+  "plugin_asdk_app_6a7c329c161c8191a8df623446a34000":"business-and-operations", // HoneyBook
+  "plugin_asdk_app_6a9b5923744081919700d462374ad1b6":"finance", // PayPal
+  "plugin_asdk_app_6aaa82fdb2e88191a5125f887f2c29c7":"finance", // Airwallex
+};
+for (const [id, category] of Object.entries(auditedCategoryArt)) {
+  if (referenceById.has(id)) referenceCategoryById.set(id, category);
+}
 
 function referenceRoute() {
   const params = new URLSearchParams(location.hash.slice(1));
@@ -146,7 +177,16 @@ function presentReferenceTool(item) {
       oxygen.summary + " This preview does not connect either service." :
       (item.referenceDesktopOnly ? "The reference marked this item desktop only. " : "") +
       "For information only. No provider account can be connected here, and no sign-in is needed to read this listing."));
-    if (oxygen) details.append(buttonLink("View Oxygen tool","#?panel=plugins&category=all&tool="+encodeURIComponent(oxygen.id),true));
+    if (oxygen) {
+      details.append(buttonLink("View Oxygen tool","#?panel=plugins&category=all&tool="+encodeURIComponent(oxygen.id),true));
+      if(document.body.dataset.guestAuth && connectorIntentSlugs.has(oxygen.id)){
+        const setup=buttonLink("Log in to set up","#login",true);
+        setup.id="plugin-detail-login";
+        bindGuestConnectorIntent(setup,oxygen.id);
+        details.append(setup);
+        details.append(textNode("p","After login, Oxygen opens the selected tool. Connection requires a separate approval and a configured provider."));
+      }
+    }
   }
   const detailMark=publisherOnly ? publisherLogoLink(item,mark) : mark;
   if (publisherOnly) detailMark.append(textNode("span","Publisher website ↗"));
@@ -358,7 +398,7 @@ function referenceDirectory(panel) {
 function presentTool(entry) {
   modal.dataset.routeTool = entry.id;
   presentDialog({
-    title:entry.name,text:entry.detail + " This preview cannot connect services.",
+    title:entry.name,text:entry.detail + (document.body.dataset.guestAuth && connectorIntentSlugs.has(entry.id) ? " Sign in to open this tool. Connection requires separate approval and a configured provider." : " This preview cannot connect services."),
     mark:window.oxygenDirectoryMark(entry,"guest-catalog"),view:"plugins",plugin:entry.id
   });
 }

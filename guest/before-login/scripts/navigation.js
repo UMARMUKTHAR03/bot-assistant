@@ -38,7 +38,7 @@ function guestHelp(panel, baseCards) {
   const topics = baseCards.slice();
   // The guest composer is identifiable even when a direct Help URL renders before public scripts.
   if ($("composer")?.classList.contains("public-guest-composer")) topics[0] = ["Try Chat","Type a question and press Send for a limited public AI reply.","home"];
-  topics[1] = ["Preview settings","Change your appearance or interface language, or clear guest chat. System follows your device’s light or dark theme.","previewSettings"];
+  topics[1] = ["Preview settings","Change your appearance or interface language, or clear guest chat. System uses Oxygen’s light appearance.","previewSettings"];
   topics[2] = ["Preview data","See what stays in this tab and what is sent for processing.","previewData"];
   if ($("public-mic") || $("mic-inline")) topics.push([
     "Mic and dictation","If dictation is available, it turns a recording into editable text. Review it before sending a Chat message."

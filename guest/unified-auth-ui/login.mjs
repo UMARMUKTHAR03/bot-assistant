@@ -5,6 +5,27 @@ try {
   const theme=localStorage.getItem("oxygen-preview-theme");
   if(["light","dark","black","system"].includes(theme))document.documentElement.dataset.authTheme=theme;
 } catch {}
+// Remember a short-lived registered connector destination only. The
+// authenticated workspace consumes it once; an auth success must not clear it.
+const connectorIntentKey = "oxygen:connector-intent:v1";
+const connectorIntentSlugs = new Set(["google-drive","gmail","google-calendar","outlook","github"]);
+function clearConnectorIntent(){try{sessionStorage.removeItem(connectorIntentKey);}catch{}}
+function reviewConnectorIntent(){
+  try{
+    const raw=sessionStorage.getItem(connectorIntentKey);
+    if(!raw)return;
+    const value=JSON.parse(raw), now=Date.now();
+    if(!value || Object.keys(value).sort().join(",")!=="expiresAt,provider" ||
+       !connectorIntentSlugs.has(value.provider) || !Number.isSafeInteger(value.expiresAt) ||
+       value.expiresAt<=now || value.expiresAt>now+30*60*1000){clearConnectorIntent();return;}
+    setTimeout(()=>{
+      // Don't clear a later intent in the unlikely event the same tab replaced it.
+      try{if(sessionStorage.getItem(connectorIntentKey)===raw)clearConnectorIntent();}catch{}
+    },value.expiresAt-now);
+  }catch{clearConnectorIntent();}
+}
+reviewConnectorIntent();
+document.querySelectorAll('a[href="/oxygen-app/"]').forEach(link=>link.addEventListener("click",clearConnectorIntent));
 const form=document.querySelector("form"), status=document.querySelector("#status");
 try {
   const response=await fetch("/auth/firebase/config",{credentials:"same-origin",cache:"no-store",redirect:"error"});
@@ -13,7 +34,7 @@ try {
   const qrPhone=["#qr-phone","#qr-phone-signup"].includes(location.hash);
   if(qrPhone)document.querySelector("#qr-phone-instructions").hidden=false;
   const signupMode=["#signup","#qr-phone-signup"].includes(location.hash) && typeof flow?.signup==="function";
-  if(signupMode){document.title="Create your Oxygen account";document.querySelector("#auth-title").textContent="Create your Oxygen account";document.querySelector("#auth-email-mode").textContent="Create an Oxygen email account";const login=document.querySelector("#return-login");login.hidden=false;
+  if(signupMode){document.title="Create your Oxygen account";document.querySelector("#auth-title").textContent="Create your Oxygen account";document.querySelector("#auth-email-mode").textContent="Use Oxygen email";const login=document.querySelector("#return-login");login.hidden=false;
     login.addEventListener("click",event=>{event.preventDefault();history.replaceState(null,"",qrPhone?"/auth/firebase/login#qr-phone":"/auth/firebase/login");location.reload();});
     form.querySelector("button[type=submit]").textContent="Create account";form.setAttribute("aria-label","Create your Oxygen account");form.elements.password.autocomplete="new-password";document.querySelector("#signup-notice").hidden=false;}
   const passwordToggle=document.querySelector("#auth-password-toggle");
@@ -87,7 +108,7 @@ try {
     if(checking||google.disabled||form.getAttribute("aria-busy")==="true"||typeof flow.googleLogin!=="function")return;
     checking=true;google.disabled=true;form.setAttribute("aria-busy","true");hidePassword();form.elements.password.value="";status.textContent="Opening Google sign-in…";
     try{const result=useRedirect ? await flow.startGoogleRedirect() : await flow.googleLogin();if(result==="onboarding_required")showSetup();else if(result==="signed_in_for_qr")showPhoneReady();}
-    catch(error){if(useRedirect)offerPopup();showLoginFailure(status,error,"google");}
+    catch(error){if(["auth/popup-closed-by-user","auth/cancelled-popup-request"].includes(error?.code))clearConnectorIntent();if(useRedirect)offerPopup();showLoginFailure(status,error,"google");}
     finally{checking=false;google.disabled=false;form.removeAttribute("aria-busy");}
   });
   const apple=document.querySelector("#apple-login");
@@ -97,14 +118,14 @@ try {
     if(checking||apple.disabled)return;
     checking=true;apple.disabled=true;hidePassword();form.elements.password.value="";
     try{const result=await flow.appleLogin();if(result==="onboarding_required")showSetup();else if(result==="signed_in_for_qr")showPhoneReady();}
-    catch{status.textContent="Apple sign-in was not completed. Try again or use your original sign-in method.";}
+    catch(error){if(["auth/popup-closed-by-user","auth/cancelled-popup-request"].includes(error?.code))clearConnectorIntent();status.textContent="Apple sign-in was not completed. Try again or use your original sign-in method.";}
     finally{checking=false;apple.disabled=false;}
   });
   const phone=document.querySelector("#phone-login"), phonePanel=document.querySelector("#phone-panel"), codePanel=document.querySelector("#phone-code-panel"), number=document.querySelector("#phone-number"), code=document.querySelector("#phone-code"), requestCode=document.querySelector("#phone-request"), confirmCode=document.querySelector("#phone-confirm");
   phone.hidden=qrPhone||typeof flow.requestPhoneCode!=="function";
   const clearPhoneUI=()=>{flow.cancelPhone?.();phonePanel.hidden=true;codePanel.hidden=true;number.value=code.value="";};
   phone.addEventListener("click",()=>{if(typeof flow.requestPhoneCode!=="function"){status.textContent="Phone OTP is not available yet. Choose another sign-in option.";return;}if(checking||phone.hidden)return;form.hidden=true;hidePassword();form.elements.password.value="";phonePanel.hidden=false;status.textContent="Requesting a code sends your number to Google Firebase for sign-in and abuse prevention. Google may store it. Text-message rates may apply.";number.focus();});
-  document.querySelector("#phone-cancel").addEventListener("click",()=>{if(checking)return;clearPhoneUI();restore("Phone sign-in cancelled.");});
+  document.querySelector("#phone-cancel").addEventListener("click",()=>{if(checking)return;clearConnectorIntent();clearPhoneUI();restore("Phone sign-in cancelled.");});
   requestCode.addEventListener("click",async()=>{
     if(checking||requestCode.disabled)return;checking=true;requestCode.disabled=true;codePanel.hidden=true;code.value="";
     try{
@@ -126,6 +147,14 @@ try {
   });
   const qr=document.querySelector("#qr-login"),qrPanel=document.querySelector("#qr-panel"),qrImage=document.querySelector("#qr-picture"),qrCode=document.querySelector("#qr-code"),qrCancel=document.querySelector("#qr-cancel");
   qr.hidden=qrPhone||config.qrEnabled!==true;
+  // Unconfigured providers are informational only; no simulated login or OTP.
+  const providerAvailability=document.querySelector("#auth-provider-availability");
+  const unavailable=[];
+  if(!qrPhone && apple.hidden)unavailable.push("Apple");
+  if(!qrPhone && phone.hidden)unavailable.push("Phone");
+  providerAvailability.hidden=!unavailable.length;
+  providerAvailability.textContent=unavailable.length?unavailable.join(" and ")+" sign-in unavailable.":"";
+
   for (const [button,available] of [[apple,typeof flow.appleLogin==="function"],[phone,typeof flow.requestPhoneCode==="function"],[qr,config.qrEnabled===true]]) {
     button.querySelector(".availability").hidden=available;
     if(!available)button.setAttribute("aria-label",button.querySelector("span").textContent+", unavailable");
@@ -165,7 +194,7 @@ try {
   qrCancel.addEventListener("click",async()=>{
     // No cancel versus in-flight redeem race: disable while polling and offer a retry.
     if(qrPolling){status.textContent="Checking approval. Try cancel again in a moment.";return;}
-    const grant=clearQR();let confirmed=false;
+    clearConnectorIntent();const grant=clearQR();let confirmed=false;
     if(grant){try{confirmed=(await qrRequest("cancel",grant)).ok;}catch{}}
     qrEnded(confirmed?"QR sign-in cancelled.":"Stopped watching this code. Cancellation was not confirmed; do not approve the old request.",!confirmed);
   });
@@ -188,7 +217,7 @@ try {
     finally{checking=false;}
   });
   document.querySelector("#cancel-profile").addEventListener("click",()=>{
-    if(checking)return;clearTimeout(setupTimer);flow.cancelOnboarding?.();setup.hidden=true;profileForm.reset();restore("Setup cancelled. Sign in again.");
+    if(checking)return;clearConnectorIntent();clearTimeout(setupTimer);flow.cancelOnboarding?.();setup.hidden=true;profileForm.reset();restore("Setup cancelled. Sign in again.");
   });
   const restore=(message)=>{pending=false;clearTimeout(timer);panel.hidden=true;send.hidden=true;defaultSend.hidden=true;form.hidden=false;status.textContent=message;};
   function showVerification(fresh=false){
@@ -243,7 +272,7 @@ try {
     finally{checking=false;check.disabled=cancel.disabled=false;}
   });
   check.addEventListener("click",verify);
-  cancel.addEventListener("click",async()=>{try{await flow.cancelVerification();}catch{}restore("Verification check cancelled. Sign in again.");});
+  cancel.addEventListener("click",async()=>{clearConnectorIntent();try{await flow.cancelVerification();}catch{}restore("Verification check cancelled. Sign in again.");});
   document.addEventListener("visibilitychange",()=>{if(!document.hidden&&autoCheck)void verify();});
   window.addEventListener("focus",()=>{if(autoCheck)void verify();});
   window.addEventListener("pagehide",()=>{clearResetTimer();flow.cancelOnboarding?.();clearPhoneUI();clearQR();profileForm.reset();void flow.cancelVerification().catch(()=>{});});

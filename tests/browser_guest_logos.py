@@ -15,6 +15,7 @@ from tests.test_plugin_logo_batch import APPROVED, registry
 HOST='https://oxygen.test'
 APP=HOST+'/oxygen-app/'
 def run():
+    expect.set_options(timeout=15000)
     with TemporaryDirectory() as t, sync_playwright() as pw:
         tmp=Path(t)
         for folder in ('guest/public-preview','guest/before-login','guest/oxygen-private-preview/ui','scripts'):
@@ -76,6 +77,16 @@ def run():
             expect(p.locator('#panel')).to_contain_text('Oxygen category illustration.')
             expect(p.locator('#panel a[href*="/auth/"],#panel .publisher-website')).to_have_count(0)
             for name, exact_id, category in [
+                ('Adobe','plugin_asdk_app_69312da8e4dc81919370cb86fd172b6c','creativity'),
+                ('Calendly','plugin_asdk_app_69d7f67021c88191bb8aac736eff6cb3','productivity'),
+                ('SharePoint','plugin_connector_1p_dca009ae2c848191ae14df3a47c5e7fd','productivity'),
+                ('Box','plugin_asdk_app_695bfc98071c8191bac7bc479aa27de7','productivity'),
+                ('Teams','plugin_connector_1p_eba8b52fe53881918408d4b46b957644','communication'),
+                ('Zoom','plugin_asdk_app_69373a13116c819189d046aea1278836','communication'),
+                ('Dropbox','plugin_asdk_app_69b31dc2110c8191b8b47dc98fe5a052','productivity'),
+                ('Slack','plugin_asdk_app_69a1d78e929881919bba0dbda1f6436d','communication'),
+                ('Canva','plugin_connector_68df33b1a2d081918778431a9cfca8ba','creativity'),
+                ('Redfin','plugin_asdk_app_69446e62b0448191925a9c3398500f72','real-estate'),
                 ('Outlook Email','plugin_connector_1p_6bcb5879c73c819196abc70016166099','communication'),
                 ('Notion','plugin_asdk_app_69c18c28f1188191bf5b8445c4ab0a2e','productivity'),
             ]:
@@ -84,8 +95,13 @@ def run():
                 expect(img).to_have_attribute('src',f'./assets/plugin-category-icons/{category}.png')
                 expect(img).to_have_js_property('complete',True)
                 assert img.evaluate('i=>i.naturalWidth===64')
+            p.goto(APP+'#?'+urlencode({'panel':'plugins','category':'ref:all','q':'Google Drive'}))
+            mark=p.locator('a.directory-card[data-tool="plugin_connector_1p_ab21a553bfbc81919ea8fd1858e3ffa7"] .provider-mark')
+            expect(mark).to_have_attribute('data-logo-status','existing')
+            expect(mark.locator('img')).to_have_attribute('src','./assets/google-drive.png')
+            assert mark.locator('img').evaluate('i=>i.naturalWidth>0')
             assert not traffic and not errors,(traffic,errors)
-            print(f"PASS {'phone' if touch else 'desktop'}: 6 exact local publisher marks, official direct links, disclaimer, back/focus, held placeholder, no external requests")
+            print(f"PASS {'phone' if touch else 'desktop'}: 6 exact local publisher marks, official direct links, disclaimer, back/focus, held placeholders, 12 exact category illustrations, existing Drive mark, no external requests")
             ctx.close()
         browser.close()
 if __name__=='__main__':run()

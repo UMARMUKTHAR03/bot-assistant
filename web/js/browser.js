@@ -21,6 +21,16 @@ function closeBrowserPane() {
     let state = {}, timer, pending = false, sequence = Promise.resolve(), queued = 0;
     let lastError = "", observed = false, pollError = false, addressDirty = false, loading = false, ending = false, revision = 0, sessionEpoch = 0;
     let frameUrl = "", framePending = false, frameError = false, frameVersion = 0, paneEpoch = 0;
+    let searchView = null, searching = false;
+    const searchButton = document.createElement("button");
+    searchButton.type = "submit"; searchButton.id = "browser-search-submit"; searchButton.textContent = "Search";
+    form.append(searchButton);
+    address.placeholder = "Enter URL or search keywords";
+    const searchHelp = document.createElement("p");
+    searchHelp.id = "browser-search-help";
+    searchHelp.textContent = "Search sends your typed keywords to the configured web search provider. Public results are not verified by Oxygen.";
+    searchHelp.hidden = true;
+    address.setAttribute("aria-describedby",searchHelp.id);
     const frameNote = document.createElement("p");
     frameNote.id = "browser-frame-note";
     frameNote.setAttribute("role", "status");
@@ -50,6 +60,46 @@ function closeBrowserPane() {
     wrap.insertAdjacentHTML("beforeend", '<div id="browser-welcome"></div>');
     wrap.after(status, frameNote);
     const welcome = el("welcome");
+    const resultsPanel=document.createElement("section");
+    resultsPanel.id="browser-search-results";resultsPanel.hidden=true;
+    resultsPanel.setAttribute("aria-label","Web search results");
+    wrap.append(resultsPanel);
+    form.after(searchHelp);
+    function clearSearch() {searchView=null;resultsPanel.replaceChildren();}
+    function showResults(view) {
+        const heading=document.createElement("h3");
+        heading.textContent="Search results for "+view.query;
+        const source=document.createElement("p");
+        source.textContent="Configured web search · Results from the provider; not independently verified.";
+        const back=document.createElement("button");
+        back.type="button";back.textContent="Return to browser page";
+        back.onclick=()=>{clearSearch();addressDirty=false;address.value=state.active?state.url:"";render();void refreshFrame();};
+        resultsPanel.replaceChildren(heading,source,back);
+        if(!view.results.length) {
+            const empty=document.createElement("p");
+            empty.textContent="No displayable matches from the configured provider.";
+            resultsPanel.append(empty);
+        }
+        for (const result of view.results) {
+            const row=document.createElement("article"),title=document.createElement("h4"),url=document.createElement("p"),detail=document.createElement("p");
+            title.textContent=result.title;
+            url.textContent=result.url;
+            url.className="browser-result-url";
+            detail.textContent=result.detail;
+            row.append(title,url,detail);
+            if(result.browserAllowed) {
+                const open=document.createElement("button");
+                open.type="button";open.textContent="Open in Dot browser";
+                open.onclick=()=>{address.value=result.url;addressDirty=false;command("navigate",{url:result.url,manual:manual()});};
+                row.append(open);
+            } else {
+                const availability=document.createElement("p");
+                availability.textContent="Outside the managed browser’s approved public sites.";
+                row.append(availability);
+            }
+            resultsPanel.append(row);
+        }
+    }
     const retry = document.createElement("button");
     retry.type = "button"; retry.id = "browser-retry"; retry.textContent = "Retry connection"; retry.hidden = true;
     status.after(retry);
@@ -76,7 +126,7 @@ function closeBrowserPane() {
     // network load; a replacement cookie in another tab cannot return that
     // account's screenshot to a stale workspace.
     async function refreshFrame() {
-        if (framePending || !browserOpen || workspaceSessionBlocked || !state.active || loading || ending || pollError) return;
+        if (framePending || !browserOpen || workspaceSessionBlocked || !state.active || loading || ending || pollError || searchView || searching) return;
         framePending = true;
         const version = frameVersion;
         try {
@@ -111,28 +161,34 @@ function closeBrowserPane() {
         const connecting = loading || !observed;
         const active = observed && !pollError && !ending && state.active && /^https?:\/\//.test(state.url);
         const user = manual();
-        frame.hidden = !active || connecting || !frameUrl;
-        welcome.hidden = !frame.hidden;
+        const resultsVisible=Boolean(searchView);
+        frame.hidden = resultsVisible || searching || !active || connecting || !frameUrl;
+        welcome.hidden = resultsVisible || searching || !frame.hidden;
+        resultsPanel.hidden = !resultsVisible;
+        wrap.classList.toggle("browser-show-results",resultsVisible);
+        searchHelp.hidden = connecting || ending || pollError;
+        searchButton.disabled = searching || loading || ending;
+        form.querySelector('button[type="submit"]:not(#browser-search-submit)').disabled=searching || loading || ending;
         form.hidden = connecting || ending || pollError;
-        frameNote.hidden = !active || connecting || ending || (!frameError && Boolean(frameUrl));
+        frameNote.hidden = resultsVisible || searching || !active || connecting || ending || (!frameError && Boolean(frameUrl));
         frameNote.textContent = frameError ? "Browser image unavailable. Retrying while this pane is open." : "Loading browser image…";
         el("save-frame").disabled = !frameUrl || frameError || !active || connecting;
         el("expand").setAttribute("aria-pressed", String(document.body.classList.contains("rail-expanded")));
-        el("control-bar").hidden = !active || loading;
-        typeForm.hidden = !user || !active || loading || state.restricted;
-        modeNote.hidden = !active || loading || !state.restricted;
-        el("options").hidden = !active;
-        for (const action of ["back", "forward", "reload"]) el(action).disabled = !user;
+        el("control-bar").hidden = resultsVisible || searching || !active || loading;
+        typeForm.hidden = resultsVisible || searching || !user || !active || loading || state.restricted;
+        modeNote.hidden = resultsVisible || searching || !active || loading || !state.restricted;
+        el("options").hidden = resultsVisible || searching || !active;
+        for (const action of ["back", "forward", "reload"]) el(action).disabled = !user || searching;
         el("control-label").textContent = user ? "You have control" : "Assistant mode";
         button.textContent = user ? "Hand back to " + assistantName : "Take over";
         frame.tabIndex = user ? 0 : -1;
         if (active) {
             el("external").href = state.url;
             el("external").hidden = false;
-            if (!addressDirty) address.value = state.url;
+            if (!addressDirty && !resultsVisible && !searching) address.value = state.url;
         } else { el("external").removeAttribute("href"); el("external").hidden = true; }
-        status.hidden = !ending && !connecting && !lastError;
-        status.textContent = ending ? "Ending browser session…" : lastError || "Connecting to browser…";
+        status.hidden = !ending && !connecting && !lastError && !searching;
+        status.textContent = ending ? "Ending browser session…" : searching ? "Searching configured web provider…" : lastError || "Connecting to browser…";
         retry.hidden = !pollError || pending || ending;
         button.disabled = queued > 0 || pollError || connecting;
         help.textContent = loading || ending ? "" : pollError ? "The browser connection is unavailable. Retry to reconnect." : active && !frameUrl ? "Browser page opened; waiting for its image." :  "This separate Oxygen browser does not control your computer or personal tabs. " + (state.restricted
@@ -176,23 +232,31 @@ function closeBrowserPane() {
     }
     function command(action, body = {}) {
         if (ending || (action !== "close" && queued >= 64)) return;
+        if (["navigate","back","forward","reload","close"].includes(action)) clearSearch();
         if (action === "close") {
             ending = true; sessionEpoch++; type.value = ""; address.value = ""; addressDirty = false;
             clearFrame(); el("options").open = false;
             render();
         }
-        const epoch = sessionEpoch;
+        const epoch = sessionEpoch, opening=paneEpoch;
         revision++;
         queued++;
         sequence = sequence.then(async () => {
-            if (epoch !== sessionEpoch) { queued--; return; }
+            if (epoch !== sessionEpoch || (action==="search" && (opening!==paneEpoch || !browserOpen || workspaceSessionBlocked))) { queued--; schedule(30); return; }
+            if (["navigate","back","forward","reload","close"].includes(action)) clearSearch();
             lastError = "";
+            searching = action === "search";
+            if (searching) {clearSearch();addressDirty=true;}
             loading = ["navigate", "reload", "back", "forward"].includes(action);
             if (loading) clearFrame();
             render();
             try {
                 const response = await sendBrowser(action, body);
-                if (epoch !== sessionEpoch) return;
+                if (epoch !== sessionEpoch || (action==="search" && (opening!==paneEpoch || !browserOpen || workspaceSessionBlocked))) return;
+                if(action==="search") {
+                    searchView=response.search;
+                    showResults(searchView);
+                }
                 state = response;
                 observed = true;
                 pollError = false;
@@ -202,10 +266,11 @@ function closeBrowserPane() {
                     type.value = "";
                 }
             } catch (e) {
-                lastError = e.message;
+                if(action!=="search" || (opening===paneEpoch && browserOpen && !workspaceSessionBlocked)) lastError = e.message;
             } finally {
                 if (action === "close") ending = false;
                 loading = false;
+                searching = false;
                 queued--;
                 render();
                 schedule(30);
@@ -220,6 +285,7 @@ function closeBrowserPane() {
         syncCallSurface();
         el("title").textContent = "Your " + assistantName + "’s browser";
         clearFrame();
+        clearSearch();
         lastError = "";
         observed = false; pollError = false;
         render();
@@ -231,13 +297,17 @@ function closeBrowserPane() {
     const menu = document.getElementById("assistant-menu");
     const openComputer = document.createElement("button");
     openComputer.type = "button"; openComputer.id = "assistant-computer";
-    openComputer.textContent = "Assistant browser";
+    openComputer.innerHTML = '<svg class="ui-icon" aria-hidden="true"><use href="#icon-site"/></svg><span>Dot browser</span>';
     openComputer.onclick = () => { menu.open = false; show(); };
     menu.querySelector(".theme-options").prepend(openComputer);
     el("close").title = "Close pane without ending the browser session";
     window.clearBrowserView = () => {
         paneEpoch++;
         clearTimeout(timer);
+        if(searchView || searching || addressDirty) address.value="";
+        clearSearch();
+        searching=false;
+        addressDirty=false;
         clearFrame();
     };
     const hidePane = closeBrowserPane;
@@ -295,9 +365,15 @@ function closeBrowserPane() {
     form.onsubmit = event => {
         event.preventDefault();
         const url = address.value.trim();
-        if (!url) return;
-        addressDirty = false;
-        command("navigate", {url, manual:manual()});
+        if (!url || searching || loading || ending) return;
+        const isAddress = /^[a-z][a-z0-9+.-]*:/i.test(url) || /^(?:[\w-]+\.)+[\w-]+(?::[0-9]{1,5})?(?:[/?#][^\s]*)?$/u.test(url);
+        if (event.submitter===searchButton || !isAddress) {
+            addressDirty=true;
+            command("search",{query:url,manual:manual()});
+        } else {
+            addressDirty=false;
+            command("navigate",{url,manual:manual()});
+        }
     };
     for (const action of ["back", "forward", "reload"]) {
         el(action).onclick = () => {

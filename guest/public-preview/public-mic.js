@@ -16,6 +16,26 @@
   if (location.origin !== frontend || worklet.origin !== frontend) return;
   const Audio = window.AudioContext || window.webkitAudioContext;
   let session = null, permissionAcknowledged=false;
+  // A rolling waveform of actual local PCM amplitude. It never requests or
+  // transmits audio and does not depend on the separate preview-upload opt-in.
+  const meter=wave.querySelector("span"), meterSize=64;
+  const bars=Array.from({length:meterSize},()=>document.createElement("i"));
+  meter.replaceChildren(...bars);
+  let levels=Array(meterSize).fill(0);
+  function resetMeter(){
+    levels.fill(0);
+    bars.forEach(bar=>bar.style.setProperty("--level","0"));
+  }
+  function meterPCM(data,count) {
+    const pcm=new DataView(data,0,count), step=Math.max(2,Math.floor(count/8/2)*2);
+    for(let a=0;a<count;a+=step){
+      let peak=0;
+      for(let i=a;i<Math.min(count,a+step);i+=2)peak=Math.max(peak,Math.abs(pcm.getInt16(i,true))/32768);
+      levels.push(Math.min(1,peak));levels.shift();
+    }
+    bars.forEach((bar,i)=>bar.style.setProperty("--level",levels[i].toFixed(3)));
+  }
+
   const privacyDialog=id("guest-mic-permission");
   if(mode==="final") id("guest-mic-permission-copy").textContent="Stop sends your recording to Groq for transcription. You can edit the transcript before sending.";
   id("guest-mic-permission-cancel").onclick=()=>privacyDialog.close();
@@ -51,7 +71,7 @@
     wave.hidden=phase!=="recording";
     wave.disabled=wave.hidden||mode!=="draft"||Boolean(session?.drafts>=draftLimit&&!session?.live);
     wave.setAttribute("aria-pressed",String(Boolean(session?.live)));
-    wave.title=mode==="final"?"Recording":wave.disabled&&session?.drafts>=draftLimit?"Live draft limit reached":session?.live?"Turn off live draft":"Enable live draft";
+    wave.title=mode==="final"?"Recording":wave.disabled&&session?.drafts>=draftLimit?"Preview limit reached":session?.live?"Turn off live draft":"Enable live draft";
     wave.setAttribute("aria-label",wave.title);
     stop.setAttribute("aria-label",phase==="capped"?"Transcribe recording":"Stop and transcribe");
     stop.title=stop.getAttribute("aria-label");
@@ -65,6 +85,7 @@
   function release(s) {
     clearTimeout(s.setupTimer);
     clearTimeout(s.recordTimer);
+    clearTimeout(s.idleTimer);
     clearTimeout(s.flushTimer);
     const node=s.node, ctx=s.ctx;
     if(s.media)s.media.getTracks().forEach(track=>track.stop());
@@ -82,7 +103,7 @@
   }
   function end(s, message, focus=true, routine=false, voiceText=null) {
     if (session!==s) return;
-    session=null;
+    session=null;resetMeter();
     clearTimeout(s.holdTimer);
     clearTimeout(s.networkTimer);
     release(s);s.ctrl.abort();s.draftCtrl?.abort();
@@ -162,8 +183,8 @@
       if(session!==s||s.phase!=="recording"||s.draftCtrl!==ctrl)return;
       if(!response.ok) {
         if(response.status===429)s.drafts=draftLimit;
-        pauseDraft(s,response.status===429?"Live draft limit reached. Stop can still request the final transcript."
-          :"Live draft unavailable. Stop for the final transcript.");
+        pauseDraft(s,response.status===429?"Preview limit reached."
+          :"Preview unavailable.");
         return;
       }
       const data=await response.json();
@@ -174,7 +195,7 @@
       }
       const combined=s.interim+(s.interim?" ":"")+data.text.trim();
       if(combined.length>field.maxLength && field.maxLength>=0){
-        render("recording","Live draft won’t fit in the message box. Stop for the final transcript.");
+        render("recording","Preview is too long.");
         return;
       }
       s.interim=combined;
@@ -184,7 +205,7 @@
         return;
       }
       if(next.length>field.maxLength && field.maxLength>=0){
-        render("recording","Live draft won’t fit in the message box. Stop for the final transcript.");
+        render("recording","Preview is too long.");
         return;
       }
       s.writing=true;field.value=s.applied=next;
@@ -193,13 +214,13 @@
       if(status.textContent)feedback("",true); // Clear a previous clip warning without an update notification.
     }catch{
       if(session===s&&s.phase==="recording"&&s.draftCtrl===ctrl)
-        pauseDraft(s,"Live draft unavailable. Stop for the final transcript.");
+        pauseDraft(s,"Preview unavailable.");
     }finally{
       clearTimeout(timer);
       if(s.draftCtrl===ctrl){
         s.draftCtrl=null;
         if(session===s&&s.phase==="recording"&&s.live){
-          if(s.drafts>=draftLimit)pauseDraft(s,"Live draft limit reached. Stop can still request the final transcript.");
+          if(s.drafts>=draftLimit)pauseDraft(s,"Preview limit reached.");
           else void draft(s); // Drain audio received in flight, even if no further frame arrives.
         }
       }
@@ -221,7 +242,7 @@
       if(session!==s)return;
       if(response.status===429){
         revertInterim(s);
-        end(s,"Dictation is temporarily limited. Your typed draft was kept. "+publicPreviewLimitHint(response));
+        end(s,(s.voice?"Voice transcription is temporarily limited. ":"Dictation is temporarily limited. Your typed draft was kept. ")+publicPreviewLimitHint(response));
         return;
       }
       if(!response.ok)throw Error();
@@ -233,18 +254,19 @@
       if(session===s){
         revertInterim(s);
         end(s,s.ctrl.signal.aborted
-          ?"Transcription timed out. Your draft was kept."
-          :"Could not transcribe this recording. Your draft was kept.");
+          ?(s.voice?"Voice transcription timed out.":"Transcription timed out. Your draft was kept.")
+          :(s.voice?"Could not transcribe this voice turn.":"Could not transcribe this recording. Your draft was kept."));
       }
     }
   }
   function finishCapture(s) {
     if(session!==s||s.phase!=="stopping")return;
     release(s);
-    if(!s.atCap){void transcribe(s);return;}
+    if(!s.atCap || s.voice?.autoStop && s.voiceSamples>=2560){void transcribe(s);return;}
+    if(s.voice?.autoStop){end(s,"No speech detected. No audio was sent.");return;}
     if(s.size<pcmMin){end(s,"No usable audio was recorded.");return;}
     s.phase="capped";
-    render("capped","60-second limit reached. Transcribe this recording or cancel.");
+    render("capped","60-second recording limit. Stop to finish or cancel.");
     if(!s.voice)stop.focus({preventScroll:true});
     s.holdTimer=setTimeout(()=>{
       revertInterim(s);
@@ -298,6 +320,17 @@
         const count=Math.min(pcmMax-s.size,data.byteLength);
         if(count>0){
           s.parts.push(new Uint8Array(data,0,count));s.size+=count;
+          if(!s.voice && s.phase==="recording")meterPCM(data,count);
+          // Local, sample-counted speech/pause heuristic. Only the explicitly
+          // authorized Voice mode may auto-submit; dictation never does.
+          if(s.voice?.autoStop && s.phase==="recording"){
+            const pcm=new DataView(data,0,count);
+            for(let i=0;i<count;i+=2){
+              if(Math.abs(pcm.getInt16(i,true))>=384){s.voiceSamples++;s.quietSamples=0;}
+              else s.quietSamples++;
+            }
+            if(s.voiceSamples>=2560 && s.quietSamples>=16000){stopCapture(s);return;}
+          }
         }
         if(s.size>=pcmMax&&s.phase==="recording")stopCapture(s,true);
         else void draft(s);
@@ -310,6 +343,9 @@
         ?"Recording here. Tap the waveform to send short clips to Groq, or press Stop for the final transcript."
         :"Recording here. Press Stop to send for transcription.",true);
       s.recordTimer=setTimeout(()=>stopCapture(s,true),duration);
+      if(s.voice?.autoStop)s.idleTimer=setTimeout(()=>{
+        if(session===s&&s.phase==="recording"&&s.voiceSamples<2560)end(s,"No speech detected. No audio was sent.");
+      },15000);
     }catch(e){
       if(session===s)end(s,e.name==="NotAllowedError"
         ?"Microphone permission was not granted. No audio was sent."
@@ -335,8 +371,9 @@
     beginCapture(null);
   },true);
   function beginCapture(voice){
+    resetMeter();
     const s=session={voice,phase:"starting",ctrl:new AbortController(),base:field.value,applied:field.value,edited:false,writing:false,parts:[],size:0,
-      live:false,epoch:0,drafts:0,cursor:null,interim:"",sentAudio:false,draftCtrl:null};
+      live:false,epoch:0,drafts:0,cursor:null,interim:"",sentAudio:false,draftCtrl:null,voiceSamples:0,quietSamples:0};
     void capture(s);
   }
   if(document.body.dataset.guestAuth){
@@ -362,7 +399,7 @@
     ++s.epoch;
     if(s.live){s.firstInEpoch=true;s.node.port.postMessage({type:"draft-boundary",epoch:s.epoch});}
     else {s.draftCtrl?.abort();s.draftCtrl=null;}
-    if(!s.live&&s.drafts>=draftLimit)pauseDraft(s,"Live draft limit reached. Stop can still request the final transcript.");
+    if(!s.live&&s.drafts>=draftLimit)pauseDraft(s,"Preview limit reached.");
     else render("recording","",true); // aria-pressed conveys the toggle without a duplicate announcement.
   };
   stop.onclick=()=>{

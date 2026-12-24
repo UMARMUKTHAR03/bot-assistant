@@ -13,6 +13,13 @@ def exercise(p,w,h,touch):
     p.reload(wait_until="domcontentloaded")
     p.evaluate("window.prefsReady")
     expect(p.locator("html")).to_have_attribute("data-theme","dark")
+    p.evaluate("savePreferences({theme:'system'})")
+    expect(p.locator("html")).to_have_attribute("data-theme","system")
+    assert p.locator("html").evaluate("e=>getComputedStyle(e).colorScheme")=="light"
+    p.reload(wait_until="domcontentloaded")
+    p.evaluate("window.prefsReady")
+    expect(p.locator("html")).to_have_attribute("data-theme","system")
+    assert p.locator("html").evaluate("e=>getComputedStyle(e).colorScheme")=="light"
     p.evaluate("savePreferences({theme:'light'})")
     expect(p.locator("html")).to_have_attribute("data-theme","light")
     output=Path("/tmp/oxygen-task4-visual");output.mkdir(exist_ok=True)

@@ -14,21 +14,26 @@
 #public-mic:is([data-phase="stopping"],[data-phase="transcribing"]) #public-mic-stop span{background:transparent;border:2px solid currentColor;border-inline-end-color:transparent;border-radius:50%;animation:public-mic-progress .9s linear infinite}
 @keyframes public-mic-progress {to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){#public-mic #public-mic-stop span{animation:none!important}}
-#public-mic-wave{width:100%;display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--muted);padding-inline:12px;transition:background-color .15s ease,border-color .15s ease,color .15s ease}
+/* A quiet waveform row based on actual local amplitude, not animated fake bars. */
+#chat #composer.public-mic-busy #prompt:placeholder-shown {display:none}
+#chat #composer.public-mic-busy #prompt:not(:placeholder-shown) {margin-block:.25rem}
+#composer #public-mic {margin:0; padding:2px 3px}
+#public-mic-status{font-size:.78rem;color:var(--muted);margin:.25rem .55rem}
+#public-mic-controls {gap:6px}
+#public-mic-cancel{grid-column:1}
+#public-mic-wave{grid-column:2}
+#public-mic-stop{grid-column:3}
+#public-mic-controls :is(#public-mic-cancel,#public-mic-stop) {border:1px solid var(--line);border-radius:50%;background:transparent;color:var(--fg)}
+#public-mic-controls :is(#public-mic-cancel,#public-mic-stop):hover:not(:disabled) {background:var(--hover)}
+#public-mic-wave{width:100%;min-width:0;display:flex;align-items:center;justify-content:center;border-radius:999px;border:1px solid transparent;background:transparent;color:var(--muted);padding-inline:8px}
 #public-mic-wave:hover:not(:disabled){background:var(--hover);color:var(--fg)}
-#public-mic-wave span{display:flex;justify-content:center;align-items:center;gap:4px}
-#public-mic-wave[aria-pressed="true"]{background:var(--chip);color:var(--chip-text);border-color:var(--fg);box-shadow:inset 0 0 0 1px var(--fg);font-weight:600}
-#public-mic-wave i{width:3.5px;height:14px;background:currentColor;border-radius:999px;transform:scaleY(.35);opacity:.65}
-#public-mic-wave[aria-pressed="true"] i{opacity:1}
-/* Wave animates ONLY while live draft is explicitly ON, so ON stays visually ON until Stop or OFF. */
-#public-mic[data-phase="recording"] #public-mic-wave[aria-pressed="true"] i{animation:public-mic-bars .8s ease-in-out infinite alternate}
-#public-mic-wave i:nth-child(2n){animation-delay:-.3s!important}
-#public-mic-wave i:nth-child(3n){animation-delay:-.5s!important}
-#public-mic[data-phase="capped"] #public-mic-wave,#public-mic[data-phase="transcribing"] #public-mic-wave{visibility:hidden}
+#public-mic-wave[aria-pressed="true"]{background:var(--panel);color:var(--fg);border-color:var(--line)}
+#public-mic-wave span{display:flex;width:100%;justify-content:space-between;align-items:center;gap:2px;height:30px;overflow:hidden}
+#public-mic-wave i{width:2px;flex:1 1 auto;max-width:3px;height:calc(2px + 26px * var(--level,0));background:currentColor;border-radius:999px;opacity:.7}
+#public-mic-wave:disabled{opacity:1;cursor:default}
 #public-mic-result label{display:block;font-size:.85rem}
 #public-mic-transcript{margin:.3rem 0 .5rem;border:1px solid var(--line);border-radius:12px;max-width:100%;overflow-wrap:anywhere}
-@keyframes public-mic-bars {from{transform:scaleY(.35)}to{transform:scaleY(1.1)}}
-@media(prefers-reduced-motion:reduce){#public-mic-wave i{animation:none!important}}
+@media(max-width:400px){#public-mic-wave span{gap:1px}}
 #guest-mic-permission {background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:18px;padding:20px;max-width:min(360px,90vw)}
 #guest-mic-permission::backdrop {background:#0006}
 #guest-mic-permission h2 {margin:0;font-size:1.25rem}
@@ -41,3 +46,9 @@
 #guest-voice p:empty {display:none}
 #guest-voice .dialog-actions {display:flex;gap:8px;align-items:center;margin-top:18px}
 #guest-voice button {min-height:44px}
+#guest-voice #guest-voice-heard {color:var(--muted);font-size:14px;text-align:start}
+#guest-voice #guest-voice-reply {font-size:15px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}
+#guest-voice #guest-voice-status {font-size:13px;color:var(--muted)}
+#guest-voice .dialog-actions {justify-content:flex-end}
+#guest-voice [hidden] {display:none!important}
+@media(max-width:400px){#guest-voice {padding:18px} #guest-voice .dialog-actions {gap:6px}}

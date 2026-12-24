@@ -1,5 +1,5 @@
 :root {
-    color-scheme: light dark;
+    color-scheme: light;
     font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     --ink: light-dark(#14171a, #eceff4);
     --page: light-dark(#f7f8fa, #12151a);
@@ -30,7 +30,7 @@
     background: var(--page);
 }
 
-:root[data-theme="light"] {
+:root:is([data-theme="light"],[data-theme="system"]) {
     color-scheme: light;
 }
 

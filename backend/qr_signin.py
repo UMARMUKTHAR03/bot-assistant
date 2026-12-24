@@ -155,6 +155,7 @@ class QRSignIn:
             elif operation=="redeem":
                 cookie=self.redeem(data["ticket"],data["secret"],browser,local)
                 if cookie is None:return h._json(200,{"state":"pending"})
+                if local: h.server.accounts.revoke_session_connections(h.server,digest(local))
                 h.session_cookie=cookie
                 return h._json(200,{"state":"approved"})
             return h._json(200,{"ok":True})

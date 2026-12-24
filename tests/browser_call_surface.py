@@ -88,6 +88,10 @@ def run():
                 expect(loc("#call-video")).to_be_hidden()
                 expect(loc("#call-cc")).to_be_hidden()
                 expect(loc("#call-status")).to_have_text("Mic on")
+                expect(loc("#call-cc")).to_have_attribute("aria-pressed","false")
+                assert loc("#call-panel .call-controls button:visible").count()==2
+                assert loc("#call-panel #call-options-toggle").count()==0
+                expect(loc("#call-caption")).to_have_text("")
                 loc("#call-options-toggle").click();expect(loc("#call-video")).to_be_visible()
                 loc("#call-options-toggle").click();expect(loc("#call-video")).to_be_hidden()
                 panel=loc("#call-panel")
@@ -106,8 +110,10 @@ def run():
                     page.mouse.move(grip["x"]+8,grip["y"]+8);page.mouse.down();page.mouse.move(width-1,height-1,steps=8);page.mouse.up()
                     inside(panel.bounding_box())
                     proof("drag-bounds")
-                act(loc("#call-minimize"));expect(panel).to_be_hidden();expect(loc("#call-bar")).to_be_visible()
+                act(loc("#call-options-toggle"));act(loc("#call-minimize"));expect(panel).to_be_hidden();expect(loc("#call-bar")).to_be_visible()
                 inside(loc("#call-bar").bounding_box())
+                expect(loc("#call-video")).to_be_disabled()
+                expect(loc("#call-cc")).to_be_disabled()
                 if not mobile:
                     dock=loc("#call-docked-profile").bounding_box();bar=loc("#call-bar").bounding_box()
                     assert bar["x"]+bar["width"]<=dock["x"]+.5,(bar,dock)
@@ -120,9 +126,11 @@ def run():
                 # tap on the bar can immediately end the real session.
                 session=page.evaluate("activeCall.id")
                 act(loc("#call-restore"));expect(panel).to_be_visible()
+                expect(loc("#call-video")).to_be_enabled()
+                expect(loc("#call-cc")).to_be_enabled()
                 expect(loc("#call-mute")).to_have_attribute("aria-pressed","true")
                 assert page.evaluate("activeCall.id")==session
-                act(loc("#call-minimize"))
+                act(loc("#call-options-toggle"));act(loc("#call-minimize"))
                 act(loc("#bar-end"));ready(page,"activeCall===null")
                 expect(loc("#call-bar")).to_be_hidden()
                 expect(loc(".call-ended").last).to_be_visible(timeout=10000)

@@ -14,8 +14,11 @@
   color:var(--ink);box-shadow:0 13px 58px #0003,0 2px 6px #0001;
   font-size:.87rem;line-height:1.45;
 }
-#skydive.mini {width:min(14rem,90vw);padding:.42rem .8rem}
-#skydive.mini :is(.sky-body,.sky-stop,header button:first-of-type) {display:none}
+#skydive.mini {width:min(22rem,calc(100vw - 1rem));padding:.42rem .55rem}
+#skydive.mini :is(.sky-body,header button:first-of-type) {display:none}
+#skydive .sky-ready {display:none;color:var(--muted);font-size:.76rem;white-space:nowrap;margin-inline:.25rem}
+#skydive.mini .sky-ready {display:inline-block}
+#skydive.mini header strong {flex:0 1 auto;margin-right:auto}
 #skydive :is(header,header strong,form,.sky-sources,.sky-media-controls,.sky-tabs,.sky-examples) {
   display:flex;gap:.35rem;align-items:center;min-width:0;
 }

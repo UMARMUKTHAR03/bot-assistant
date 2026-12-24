@@ -7,7 +7,7 @@ dockedProfile.id = "call-docked-profile";
 dockedProfile.className = "side-pane";
 dockedProfile.hidden = true;
 dockedProfile.setAttribute("aria-labelledby", "call-docked-profile-title");
-dockedProfile.innerHTML = '<div class="side-pane-header"><h2 id="call-docked-profile-title">Assistant profile</h2><button id="call-docked-profile-close" class="icon-btn" type="button" aria-label="Close assistant profile"><svg class="ui-icon" aria-hidden="true"><use href="#icon-close"/></svg></button></div><div class="call-docked-profile-body"></div>';
+dockedProfile.innerHTML = '<div class="side-pane-header"><h2 id="call-docked-profile-title">Assistant summary</h2><button id="call-docked-profile-close" class="icon-btn" type="button" aria-label="Close assistant profile"><svg class="ui-icon" aria-hidden="true"><use href="#icon-close"/></svg></button></div><div class="call-docked-profile-body"></div>';
 callPanel.after(dockedProfile);
 
 const callBar = document.querySelector("#call-bar");
@@ -47,6 +47,7 @@ liveTranscriptButton.title = "Call transcript";
 liveTranscriptButton.setAttribute("aria-label", "Call transcript");
 liveTranscriptButton.setAttribute("aria-controls", "transcript-pane");
 liveTranscriptButton.innerHTML = '<svg viewBox="0 0 24 24" class="ui-icon" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="4"/><path d="M7 9h10M7 14h6"/></svg>';
+const defaultCallCaptions = call => call.mode !== "dot" && window.prefs.liveTranscript !== false;
 const captionToggle = document.createElement("button");
 captionToggle.type = "button";
 captionToggle.id = "call-cc";
@@ -56,15 +57,57 @@ captionToggle.setAttribute("aria-label", "Live captions");
 captionToggle.setAttribute("aria-controls", "call-caption");
 captionToggle.onclick = () => {
     if (!activeCall) return;
-    activeCall.captions = !(activeCall.captions ?? (window.prefs.liveTranscript !== false));
+    activeCall.captions = !(activeCall.captions ?? defaultCallCaptions(activeCall));
     renderLiveTranscript(activeCall);
 };
 const callOptions=document.createElement("div");callOptions.className="call-options";
-const callOptionsToggle=document.createElement("button");callOptionsToggle.id="call-options-toggle";callOptionsToggle.type="button";callOptionsToggle.textContent="Options";
+const callOptionsToggle=document.createElement("button");callOptionsToggle.id="call-options-toggle";callOptionsToggle.type="button";callOptionsToggle.textContent="Options";callOptionsToggle.setAttribute("aria-label","Call options");
 callOptionsToggle.setAttribute("aria-expanded","false");
 callOptionsToggle.onclick=()=>callOptionsToggle.setAttribute("aria-expanded",String(callOptionsToggle.getAttribute("aria-expanded")!=="true"));
 callOptions.append(callOptionsToggle,captionToggle);
-callPanel.querySelector(".call-identity").append(callOptions,liveTranscriptButton);
+const callIdentity = callPanel.querySelector(".call-identity");
+const callContent = callPanel.querySelector(".call-panel-content");
+const callControls = callPanel.querySelector(".call-controls");
+const callMinimize = document.querySelector("#call-minimize");
+const callAudio = callControls.querySelector("[data-audio]");
+callAudio.setAttribute("aria-label", "Audio output");
+const secondaryMenu = document.createElement("div");
+secondaryMenu.id = "dot-call-secondary-menu";
+secondaryMenu.className = "dot-call-secondary-menu";
+secondaryMenu.setAttribute("aria-label", "Additional call controls");
+const secondary = document.createElement("div");
+secondary.className = "dot-call-secondary";
+secondary.hidden = true;
+document.querySelector(".header-actions").prepend(secondary);
+callIdentity.append(callOptions,liveTranscriptButton);
+function syncCallControls(dotMode) {
+    secondary.hidden = !dotMode;
+    if (dotMode) {
+        if (callOptions.parentElement !== secondary) secondary.append(callOptions);
+        if (secondaryMenu.parentElement !== callOptions) callOptions.append(secondaryMenu);
+        const video = document.querySelector("#call-video");
+        if (liveTranscriptButton.parentElement !== secondaryMenu) secondaryMenu.append(...[video,captionToggle,liveTranscriptButton,callMinimize,callAudio].filter(Boolean));
+        callOptionsToggle.setAttribute("aria-controls",secondaryMenu.id);
+    } else {
+        if (callOptions.parentElement !== callIdentity) callIdentity.append(callOptions,liveTranscriptButton);
+        if (secondaryMenu.parentElement === callOptions) {
+            const video = document.querySelector("#call-video");
+            callOptions.append(...[video,captionToggle].filter(Boolean));
+            secondaryMenu.remove();
+        }
+        callOptionsToggle.removeAttribute("aria-controls");
+        if (callMinimize.parentElement !== callContent) callContent.prepend(callMinimize);
+        if (callAudio.parentElement !== callControls) callControls.prepend(callAudio);
+    }
+}
+secondary.addEventListener("keydown", e => {
+    if (e.key === "Escape") { callOptionsToggle.setAttribute("aria-expanded","false"); callOptionsToggle.focus(); }
+});
+document.addEventListener("pointerdown", e => {
+    if (!secondary.hidden && !secondary.contains(e.target) && !e.target.closest("#visual-choice")) {
+        callOptionsToggle.setAttribute("aria-expanded","false");
+    }
+});
 const interruptButton = document.createElement("button");
 interruptButton.type = "button";
 interruptButton.textContent = "Interrupt";
@@ -112,7 +155,7 @@ function transcriptLine({role, content, createdAt, sources = []}) {
 function renderLiveTranscript(call) {
     const preview = call.preview || call.pendingSpeech?.assistant;
     if (activeCall === call) {
-        const enabled = call.captions ?? (window.prefs.liveTranscript !== false);
+        const enabled = call.captions ?? defaultCallCaptions(call);
         captionToggle.setAttribute("aria-pressed", String(enabled));
         caption.textContent = !enabled ? "" :
             (preview || call.lines.at(-1)?.content || "").slice(-360);
@@ -143,8 +186,8 @@ function recordSpeech(call, role, content, sources = []) {
 function syncProfileToggle() {
     const modalOpen = Boolean(document.querySelector("#mobile-profile[open]"));
     const open = (profileOpen && !mobileCall.matches && !browserOpen && !transcriptOpen) || modalOpen;
-    const label = `${open ? "Close" : "Open"} ${assistantName}’s profile`;
     for (const button of document.querySelectorAll("#profile-open, #profile-identity")) {
+        const label = `${open ? "Close" : "Open"} ${assistantName}’s ${button.id === "profile-open" ? "summary" : "profile"}`;
         button.setAttribute("aria-expanded", String(open));
         button.setAttribute("aria-controls", modalOpen || mobileCall.matches ? "mobile-profile" : activeCall ? dockedProfile.id : "call-panel");
         button.setAttribute("aria-label", label);
@@ -168,6 +211,8 @@ function syncCallSurface() {
     const inOxygenChat = typeof activeThreadId !== "undefined" && activeThreadId !== "dot";
     const minimized = Boolean(activeCall?.minimized);
     const expanded = Boolean(activeCall && mobileCall.matches && !minimized);
+    const dotMode = activeCall?.mode === "dot";
+    document.body.classList.toggle("dot-call-active", dotMode);
     document.body.classList.toggle("call-active", Boolean(activeCall));
     document.body.classList.toggle("call-minimized", minimized);
     const fullProfile = profileOpen && !inOxygenChat && !mobileCall.matches && !browserOpen && !transcriptOpen && !activeCall;
@@ -183,6 +228,13 @@ function syncCallSurface() {
     }
     callPanel.hidden = !(expanded || (!mobileCall.matches && ((activeCall && !minimized) || fullProfile)));
     const voiceMode = activeCall?.mode === "voice";
+    syncCallControls(dotMode);
+    // A minimized card cannot preview a source. Do not allow a new share from
+    // the separate header menu until the user restores the visible call card.
+    const videoControl = document.querySelector("#call-video");
+    if (videoControl) videoControl.disabled = minimized;
+    captionToggle.disabled = minimized;
+    callMinimize.disabled = minimized;
     callOptions.hidden=!activeCall;callOptionsToggle.hidden=voiceMode;
     if(!activeCall||minimized)callOptionsToggle.setAttribute("aria-expanded","false");
     callPanel.dataset.mode = activeCall?.mode || "dot";
@@ -226,7 +278,7 @@ function syncCallSurface() {
     const lastActive = document.querySelector("#profile-last-active");
     lastActive.hidden = Boolean(activeCall) || !lastActive.textContent;
     callBar.hidden = !(activeCall && minimized);
-    chatSurface.inert = expanded;
+    chatSurface.inert = expanded && voiceMode;
     liveTranscriptButton.hidden = !activeCall;
     liveTranscriptButton.setAttribute("aria-expanded", String(Boolean(activeCall && transcriptOpen && transcriptSession === activeCall.id)));
 }
@@ -326,6 +378,7 @@ function showCall(call, phase, detail = "") {
     syncVoiceMonitor(call);
     callPanel.dataset.phase = phase;
     callStatus.textContent = call.mode==="dot" && phase==="Listening" ? "Mic on" : phase;
+    callPanel.classList.toggle("call-needs-attention", Boolean(detail) || ["Microphone unavailable", "Recording limit reached", "Call interrupted"].includes(phase));
     callDetail.textContent = detail || "";
     interruptButton.hidden = !call.work?.abort;
     const ring = document.querySelector("#profile-avatar");

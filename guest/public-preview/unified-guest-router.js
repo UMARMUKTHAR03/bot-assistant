@@ -2,6 +2,11 @@
 // The single-host guest build has one real Oxygen auth flow and no simulated
 // credentials, demo session or local copy of an identity provider’s sign-in.
 const demoAccount = false; // Shared tool menu: a public guest is not authenticated.
+// Returning to the guest app means the previous intended auth handoff was
+// abandoned. The same-tab successful auth path goes to the signed-in receiver,
+// not this guest document.
+clearGuestConnectorIntent();
+window.addEventListener("pageshow",event=>{if(event.persisted)clearGuestConnectorIntent();});
 function openGuestAuth(hash) {
   const target=guestAuthTarget(hash);
   if (target) location.assign(target);

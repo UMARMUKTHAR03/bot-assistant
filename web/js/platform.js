@@ -30,8 +30,4 @@
         }));
     };
     document.querySelector("#dot-talk").onclick = () => document.querySelector("#call-open").click();
-    document.querySelector("#dot-api").onclick = () => {
-        document.querySelector("#assistant-menu").open = false;
-        window.openProvider();
-    };
 })();

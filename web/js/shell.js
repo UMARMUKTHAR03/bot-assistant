@@ -390,13 +390,6 @@
     };
 
     document.body.append(threadContextMenu);
-    const link = make("button");
-    link.type = "button";
-    link.dataset.ctx = "link";
-    link.append(icon("copy"), "Copy link");
-    link.title = "Private link accessible only to this account";
-    $('[data-ctx="share"]').after(link);
-    $('[data-ctx="space"] span').textContent = "Move to project";
     threadHeaderTitle.setAttribute("role","button");
     threadHeaderTitle.tabIndex = 0;
     threadHeaderTitle.onclick = e => {
