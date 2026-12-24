@@ -109,17 +109,29 @@ def check(browser):
     page.wait_for_selector("#call-panel[data-phase=Listening]")
     page.click("#call-mute")
     expect(page.locator("#call-panel")).to_have_attribute("data-mode", "dot")
-    options=page.locator("#call-options-toggle")
-    camera=page.locator("#call-video")
-    expect(options).to_be_visible()
+    # TOD has three primary header controls. Its genuine call options are
+    # accessible through More; there is no standalone Options header button.
+    more = page.locator("#assistant-menu")
+    options = more.locator("#call-options-toggle")
+    camera = more.locator("#call-video")
+    expect(page.locator(".header-actions > :visible")).to_have_count(3)
+    expect(options).to_be_hidden()
     expect(camera).to_be_hidden()
-    for selector in (".call-preview button", "#call-minimize", "#call-end"):
-        # Dot keeps additional call controls under Options, and minimizing
-        # collapses that disclosure. Open it before each explicit camera choice.
+    expect(page.locator("#call-mute")).to_have_attribute("aria-pressed", "true")
+
+    def open_call_options():
+        if not more.evaluate("node => node.open"):
+            more.locator("summary").click()
+        expect(options).to_be_visible()
         if options.get_attribute("aria-expanded") != "true":
             options.click()
         expect(options).to_have_attribute("aria-expanded", "true")
         expect(camera).to_be_visible()
+
+    for selector in (".call-preview button", "#call-minimize", "#call-end"):
+        # Open the real visible More → Call options hierarchy before each
+        # explicit camera choice. Activation closes the menu, not the call.
+        open_call_options()
         camera.click()
         page.locator("#visual-choice").get_by_text("Camera", exact=True).click()
         page.wait_for_selector(".call-preview video")
@@ -130,7 +142,7 @@ def check(browser):
         assert track.evaluate("t=>t.readyState") == "live"
         assert page.evaluate("window.callFrame()?.startsWith('/9j/')")
         if selector == "#call-minimize":
-            options.click()
+            open_call_options()
         page.click(selector)
         expect(page.locator(".call-preview")).to_be_hidden()
         assert track.evaluate("t=>t.readyState") == "ended"
@@ -138,7 +150,9 @@ def check(browser):
         if selector == "#call-minimize":
             page.click("#call-restore")
             expect(options).to_have_attribute("aria-expanded", "false")
+            expect(options).to_be_hidden()
             expect(camera).to_be_hidden()
+            expect(page.locator("#call-mute")).to_have_attribute("aria-pressed", "true")
     assert not errors, errors
     print("Visual frames and camera release after Stop sharing, Minimize and End Call passed")
 
