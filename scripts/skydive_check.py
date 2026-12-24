@@ -83,7 +83,11 @@ def check(browser):
     contents = Path(calendar.value.path()).read_text()
     assert "RRULE:FREQ=DAILY;INTERVAL=1" in contents and "SUMMARY:water my plants" in contents
     page.keyboard.press("Escape")
-    page.click('.profile-tools [aria-label="Close profile"]')
+    summary = page.locator("#profile-open")
+    expect(summary).to_have_attribute("aria-expanded", "true")
+    summary.click()
+    expect(summary).to_have_attribute("aria-expanded", "false")
+    expect(page.locator("#profile-details")).to_be_hidden()
     page.fill("#message", "7 + 88")
     page.click("#send")
     page.locator("#messages .assistant").last.hover()

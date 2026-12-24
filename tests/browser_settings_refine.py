@@ -60,12 +60,26 @@ def exercise(p,w,h,touch):
     # Create real renderer message/code fixture through mock-only local model.
     p.locator("#message").fill("Fixture text\n\n```python\nprint(1)\n```")
     p.locator("#send").click()
-    reply=p.locator("#messages .assistant").last
+    # Measure the persisted reply, not the streamed preview that may still be
+    # re-created at the end of generation. Also wait for the actual default
+    # root preferences and rendered fonts before taking the baseline.
+    reply=p.locator("#messages .assistant[data-saved-message-id]").last
     expect(reply).to_contain_text("Fixture text")
+    expect(p.locator("#send")).to_have_attribute("aria-label","Send message")
+    saved_message_id=reply.get_attribute("data-saved-message-id")
+    assert saved_message_id
+    reply=p.locator("#messages .assistant[data-saved-message-id]").filter(has_text="Fixture text")
+    expect(reply).to_have_count(1)
+    expect(reply).to_have_attribute("data-saved-message-id",saved_message_id)
     code=reply.locator("pre code").first
     expect(code).to_be_visible()
+    expect(p.locator("html")).to_have_attribute("data-message-size","default")
+    expect(p.locator("html")).to_have_attribute("data-code-size","default")
+    p.evaluate("document.fonts.ready.then(()=>true)")
     base_text=float(reply.evaluate("e=>parseFloat(getComputedStyle(e).fontSize)"))
     base_code=float(code.evaluate("e=>parseFloat(getComputedStyle(e).fontSize)"))
+    assert base_text > 0 and base_code > 0
+    print(f"BASE SIZE {w}x{h}: message {base_text:g}px; code {base_code:g}px",flush=True)
     settings()
     expect(content.get_by_role("heading",name="Language and input")).to_be_visible()
     expect(content.get_by_role("heading",name="Model and reasoning")).to_be_visible()
@@ -111,10 +125,39 @@ def exercise(p,w,h,touch):
     expect(code_choice).to_have_value("Small")
     p.unroute("**/api/settings",reject)
     p.locator("#full-settings-back").click()
-    assert float(reply.evaluate("e=>parseFloat(getComputedStyle(e).fontSize)"))>base_text
-    # Code sizing is independent and a Small code choice remains smaller than default
-    # even when conversation text is large, because code uses an independent rem scale.
-    assert float(code.evaluate("e=>parseFloat(getComputedStyle(e).fontSize)"))<base_code
+    expect(p.locator("#full-settings-view")).to_be_hidden()
+    expect(reply).to_have_attribute("data-saved-message-id",saved_message_id)
+    expect(reply).to_be_visible()
+    expect(code).to_be_visible()
+    expect(p.locator("html")).to_have_attribute("data-message-size","large")
+    expect(p.locator("html")).to_have_attribute("data-code-size","small")
+    # Returning from settings changes display/layout; wait for the same saved
+    # message's rendered sizes, not merely the saved preference or a timer.
+    # The strict inequalities remain the actual success condition, including
+    # independent code sizing when conversation text is large.
+    try:
+        p.wait_for_function("""({id,baseText,baseCode})=>{
+            const message=[...document.querySelectorAll("#messages .assistant[data-saved-message-id]")]
+                .find(el=>el.dataset.savedMessageId===id);
+            const code=message?.querySelector("pre code");
+            return message?.getClientRects().length && code?.getClientRects().length &&
+                parseFloat(getComputedStyle(message).fontSize)>baseText &&
+                parseFloat(getComputedStyle(code).fontSize)<baseCode;
+        }""",arg={"id":saved_message_id,"baseText":base_text,"baseCode":base_code})
+    except Exception:
+        # Synthetic fixture metrics diagnose any future cross-browser mismatch;
+        # re-raise rather than allowing a timing retry to mask actual geometry.
+        print("SIZE diagnostics",p.evaluate("""id=>{
+            const r=document.documentElement, el=[...document.querySelectorAll("#messages .assistant[data-saved-message-id]")].find(e=>e.dataset.savedMessageId===id);
+            const code=el?.querySelector("pre code");
+            return {viewport:innerWidth,scroll:r.scrollWidth,messageSize:r.dataset.messageSize,codeSize:r.dataset.codeSize,
+                rootFont:getComputedStyle(r).fontSize,text:el&&getComputedStyle(el).fontSize,code:code&&getComputedStyle(code).fontSize};
+        }""",saved_message_id),flush=True)
+        raise
+    current_text=float(reply.evaluate("e=>parseFloat(getComputedStyle(e).fontSize)"))
+    current_code=float(code.evaluate("e=>parseFloat(getComputedStyle(e).fontSize)"))
+    assert current_text>base_text and current_code<base_code
+    print(f"SIZE {w}x{h}: message {base_text:g}px -> {current_text:g}px; code {base_code:g}px -> {current_code:g}px",flush=True)
     p.reload();p.wait_for_function("() => (window.account && document.documentElement.dataset.messageSize==='large' && document.documentElement.dataset.codeSize==='small')")
     settings()
     category("appearance","Appearance","Visual style")
