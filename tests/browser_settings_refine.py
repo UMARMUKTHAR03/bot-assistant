@@ -18,8 +18,15 @@ def exercise(p,w,h,touch):
     p.locator(".sidebar-account-row .user-meta").click()
     menu=p.locator("#account-menu-panel")
     expect(menu).to_be_visible()
-    expect(menu.locator("button .ui-icon")).to_have_count(6)
-    expect(menu.locator("button").last).to_have_text("Log out")
+    primary=menu.locator(":scope > button")
+    expect(primary).to_have_count(6)
+    assert [b.inner_text().strip() for b in primary.all()]==["Plans & usage","Personalize","Settings","Account","Help","Log out"]
+    expect(menu.locator(":scope > button > .ui-icon:first-child")).to_have_count(6)
+    # Two additional chevrons indicate the actionable Account and Help submenus.
+    expect(menu.locator(":scope > button > .ui-icon")).to_have_count(8)
+    for label in ("Account", "Help"):
+        expect(menu.get_by_role("button",name=label,exact=True)).to_have_attribute("aria-expanded","false")
+    expect(primary.last).to_have_text("Log out")
     b=menu.bounding_box();assert b["x"]>=0 and b["y"]>=0 and b["x"]+b["width"]<=w+1
     p.keyboard.press("Escape");expect(menu).to_be_hidden()
     expect(p.locator("#account-menu-trigger")).to_be_focused()
