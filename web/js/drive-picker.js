@@ -1,14 +1,56 @@
 "use strict";
 const statusLine = document.querySelector("#status");
+const selectionLine = document.querySelector("#selection");
+const limitLine = document.querySelector("#upload-limit");
 const pickButton = document.querySelector("#pick");
 const importButton = document.querySelector("#import");
 const context = document.querySelector('meta[name="oxygen-workspace"]').content;
-let token = null, selected = null, picker = null, generation = 0;
-const limit = 2*1024*1024;
-const types = {"text/plain":".txt","text/csv":".csv","application/pdf":".pdf","text/markdown":".md","application/json":".json"};
-async function post(path, payload={}){
+let token = null, selected = null, picker = null, generation = 0, operation = null;
+const maximum = 20*1024*1024;
+let limit = 0;
+const limitLabel = () => `${limit/1024/1024} MiB`;
+function setLimit(grant){
+    if(!Number.isSafeInteger(grant.maxBytes)||grant.maxBytes<1||grant.maxBytes>maximum)throw Error("Storage limit unavailable.");
+    limit=grant.maxBytes;limitLine.textContent="Up to "+limitLabel()+(limit<maximum?" (current storage limit)":"");
+}
+const types = Object.freeze({
+    ".txt":["text/plain"], ".csv":["text/csv","text/plain","application/csv","application/vnd.ms-excel"],
+    ".tsv":["text/tab-separated-values","text/plain"], ".md":["text/markdown","text/plain","text/x-markdown"],
+    ".markdown":["text/markdown","text/plain","text/x-markdown"], ".json":["application/json","text/plain","text/json"],
+    ".py":["text/plain","text/x-python","application/x-python","application/x-python-code"],
+    ".ipynb":["application/x-ipynb+json","application/json","text/plain"],
+    ".pdf":["application/pdf"],
+    ".docx":["application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
+    ".xlsx":["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"],
+    ".pptx":["application/vnd.openxmlformats-officedocument.presentationml.presentation"],
+    ".png":["image/png"], ".jpg":["image/jpeg"], ".jpeg":["image/jpeg"],
+    ".webp":["image/webp"], ".gif":["image/gif"], ".bmp":["image/bmp","image/x-ms-bmp"],
+});
+const nativeExports = Object.freeze({
+    "application/vnd.google-apps.document":[".docx",types[".docx"][0]],
+    "application/vnd.google-apps.spreadsheet":[".xlsx",types[".xlsx"][0]],
+    "application/vnd.google-apps.presentation":[".pptx",types[".pptx"][0]],
+});
+const suffixOf=name=>name.toLowerCase().match(/\.[a-z0-9]+$/)?.[0]||"";
+function safeName(name){return typeof name==="string" && name.length>0 && name.length<=160 && !/[\\/:\x00-\x1f\x7f-\x9f]/.test(name);}
+function filePlan(file,id) {
+    if(file.id!==id || file.trashed || !safeName(file.name))return null;
+    if(Object.hasOwn(nativeExports,file.mimeType)) {
+        const [suffix,exportType]=nativeExports[file.mimeType];
+        const name=file.name.toLowerCase().endsWith(suffix)?file.name:file.name+suffix;
+        return safeName(name)?{name,exportType,size:null}:null;
+    }
+    const suffix=suffixOf(file.name), permitted=Object.hasOwn(types,suffix)&&types[suffix];
+    // Drive sometimes labels uploaded code/notebooks as binary downloads. The
+    // backend still validates UTF-8, image format, PDF or bounded Office ZIP.
+    if(!permitted || !(permitted.includes(file.mimeType) || file.mimeType==="application/octet-stream"))return null;
+    if(!/^\d+$/.test(file.size||"") || !Number.isSafeInteger(Number(file.size)) || Number(file.size)<1 || Number(file.size)>limit)return null;
+    return {name:file.name,exportType:null,size:Number(file.size)};
+}
+function clearSelection(){selected=null;importButton.disabled=true;selectionLine.hidden=true;selectionLine.textContent="";}
+async function post(path, payload={}, signal){
     const response = await fetch(path,{method:"POST",credentials:"same-origin",headers:{
-        "Content-Type":"application/json","X-Oxygen-Workspace-Context":context},body:JSON.stringify(payload),cache:"no-store"});
+        "Content-Type":"application/json","X-Oxygen-Workspace-Context":context},body:JSON.stringify(payload),cache:"no-store",signal});
     if(!response.ok) throw Error("Connection changed or expired.");
     return response.json();
 }
@@ -17,72 +59,98 @@ async function init(){
     try {
         const granted=await post("/provider-auth/drive/token");
         if(run!==generation)return;
-        token=granted;
+        setLimit(granted);token=granted;
         if(!window.gapi) throw Error();
-        gapi.load("picker",()=>{if(run===generation&&token){pickButton.disabled=false; statusLine.textContent="Choose an individual Google Drive file."; }});
-    } catch { if(run===generation)statusLine.textContent="Connection unavailable. Return to Oxygen and reconnect."; }
+        const failed=()=>{if(run===generation){statusLine.textContent="Google Picker did not load. Return to the workspace and try again.";}};
+        gapi.load("picker",{callback:()=>{if(run===generation&&token){pickButton.disabled=false;statusLine.textContent="Connected. Choose a file to browse your Google Drive.";}},onerror:failed,timeout:15000,ontimeout:failed});
+    } catch {if(run===generation)statusLine.textContent="Connection unavailable. Return to the workspace and reconnect.";}
 }
 pickButton.addEventListener("click",()=>{
     if(!token) return;
-    const run=generation;
-    selected=null; importButton.disabled=true;
-    const view=new google.picker.DocsView(google.picker.ViewId.DOCS).setMode(google.picker.DocsViewMode.LIST);
-    picker=new google.picker.PickerBuilder().setOAuthToken(token.accessToken).setDeveloperKey(token.pickerKey)
-      .setAppId(token.appId).setOrigin(location.origin).addView(view).setCallback(data=>{
-          if(run!==generation || !token) return;
-          if(data.action===google.picker.Action.PICKED && data.docs?.length===1){
-              const id=data.docs[0].id;
-              if(typeof id==="string" && /^[A-Za-z0-9_-]{1,180}$/.test(id)){
-                  selected={id,accessToken:token.accessToken}; importButton.disabled=false; statusLine.textContent="File selected. Review and import only if you want it saved to Oxygen Space.";
-              }
-          } else if(data.action===google.picker.Action.CANCEL){statusLine.textContent="Selection canceled.";}
-      }).build();
-    picker.setVisible(true);
+    const run=++generation;
+    clearSelection();
+    if(picker)picker.setVisible(false);
+    try {
+        // Official Drive browser: include folders, allow navigation but never
+        // select a folder. Do not use Drive API listing or broaden Drive.file.
+        const all=new google.picker.DocsView(google.picker.ViewId.DOCS)
+            .setMode(google.picker.DocsViewMode.LIST).setIncludeFolders(true).setSelectFolderEnabled(false);
+        const pdfs=new google.picker.DocsView(google.picker.ViewId.PDFS).setMode(google.picker.DocsViewMode.LIST);
+        picker=new google.picker.PickerBuilder().setOAuthToken(token.accessToken).setDeveloperKey(token.pickerKey)
+          .setAppId(token.appId).setOrigin(location.origin).addView(all).addView(pdfs).setCallback(data=>{
+              if(run!==generation || !token) return;
+              if(data.action===google.picker.Action.PICKED && data.docs?.length===1){
+                  const chosen=data.docs[0],id=chosen.id;
+                  if(typeof id==="string" && /^[A-Za-z0-9_-]{1,180}$/.test(id)){
+                      selected={id,accessToken:token.accessToken}; importButton.disabled=false;
+                      selectionLine.textContent=safeName(chosen.name)?chosen.name:"One file selected";
+                      selectionLine.hidden=false;
+                      statusLine.textContent="File selected. Confirm to save it privately.";
+                  }
+              } else if(data.action===google.picker.Action.CANCEL){statusLine.textContent="Selection canceled.";}
+              else if(data.action===google.picker.Action.ERROR){statusLine.textContent="Google Picker could not load. Try again or reconnect.";}
+          }).build();
+        picker.setVisible(true);
+    } catch {statusLine.textContent="Google Picker could not open. Reconnect and try again.";}
 });
+async function boundedFile(response, run){
+    if(!response.ok || !response.body)throw Error("Google could not download this file.");
+    const advertised=response.headers.get("Content-Length");
+    if(advertised!==null&&Number(advertised)>limit)throw Error("File exceeds "+limitLabel()+".");
+    const reader=response.body.getReader(), chunks=[]; let size=0;
+    try {
+        for(;;){
+            const chunk=await reader.read();if(chunk.done)break;
+            size+=chunk.value.length;
+            if(size>limit || run!==generation)throw Error("File exceeds "+limitLabel()+" or import was canceled.");
+            chunks.push(chunk.value);
+        }
+    } catch(error){try{await reader.cancel();}catch{}throw error;}
+    if(!size)throw Error("File is empty.");
+    const bytes=new Uint8Array(size);let offset=0;
+    for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}
+    // Each non-final block is divisible by three, so encoded blocks can be
+    // joined without interior base64 padding or huge argument lists.
+    const encoded=[];
+    for(let i=0;i<size;i+=24576)encoded.push(btoa(String.fromCharCode(...bytes.subarray(i,i+24576))));
+    return {data:encoded.join(""),size};
+}
 importButton.addEventListener("click",async()=>{
     if(!token || !selected) return;
-    const run=++generation, choice=selected, id=choice.id; selected=null; importButton.disabled=true; pickButton.disabled=true;
+    const run=++generation, choice=selected, id=choice.id; clearSelection();pickButton.disabled=true;
+    operation=new AbortController();const signal=operation.signal;
     try {
-        // Revalidate the authenticated Oxygen session before reading Google data.
-        const granted=await post("/provider-auth/drive/token");
+        const granted=await post("/provider-auth/drive/token",{},signal);
         if(run!==generation) return;
         if(granted.accessToken!==choice.accessToken){
-            token=null;
-            statusLine.textContent="Drive authorization changed. Return to Oxygen and select the file again.";
-            return;
+            token=null;statusLine.textContent="Drive authorization changed. Return to the workspace and select the file again.";return;
         }
-        token=granted;
+        setLimit(granted);token=granted;
         const headers={Authorization:"Bearer "+token.accessToken}, base="https://www.googleapis.com/drive/v3/files/"+encodeURIComponent(id);
-        const m=await fetch(base+"?fields=id,name,mimeType,size",{headers,redirect:"error",cache:"no-store"});
-        if(!m.ok) throw Error();
-        const file=await m.json();
-        if(file.id!==id || !(file.mimeType in types) || typeof file.name!=="string" ||
-            !file.name.toLowerCase().endsWith(types[file.mimeType]) || !/^\d+$/.test(file.size||"") || Number(file.size)>limit) {
-            statusLine.textContent="Choose a TXT, CSV, MD, JSON or PDF file under 2 MiB."; return;
-        }
-        if(run!==generation) return;
-        if(!confirm("Import "+file.name+" to your private Oxygen Space?")) {statusLine.textContent="Import canceled."; return;}
-        const r=await fetch(base+"?alt=media",{headers,redirect:"error",cache:"no-store"});
-        if(!r.ok || !r.body) throw Error();
-        const reader=r.body.getReader(); let size=0, binary="";
-        for(;;){
-            const chunk=await reader.read();
-            if(chunk.done)break;
-            size+=chunk.value.length;
-            if(size>limit || run!==generation){await reader.cancel();throw Error();}
-            for(let i=0;i<chunk.value.length;i+=8192)binary+=String.fromCharCode(...chunk.value.subarray(i,i+8192));
-        }
+        const options={headers,redirect:"error",cache:"no-store",credentials:"omit",signal};
+        const m=await fetch(base+"?fields=id,name,mimeType,size,trashed",options);
+        if(!m.ok)throw Error("Cannot read this selected file. Reconnect or choose another file.");
+        const file=await m.json();if(run!==generation)return;
+        const plan=filePlan(file,id);
+        if(!plan){statusLine.textContent="Choose a supported file up to "+limitLabel()+" (PDF, Office, text, code, notebooks or common images). Folders, shortcuts and other unsupported types cannot be imported.";return;}
+        if(!confirm("Import "+plan.name+(plan.exportType?" (exported from Google)":"")+" to your private Space?")){statusLine.textContent="Import canceled.";return;}
+        statusLine.textContent="Importing the selected file…";
+        const url=plan.exportType?base+"/export?mimeType="+encodeURIComponent(plan.exportType):base+"?alt=media";
+        const download=await boundedFile(await fetch(url,options),run);
         if(run!==generation)return;
-        await post("/api/workspace",{action:"upload",folder:"",name:file.name,data:btoa(binary)});
+        if(plan.size!==null&&plan.size!==download.size)throw Error("The file changed while downloading. Choose it again.");
+        const saved=await post("/api/workspace",{action:"upload",folder:"",name:plan.name,data:download.data},signal);
+        if(run!==generation)return;
+        if(typeof saved.id!=="string"||!saved.id)throw Error("No successful upload was confirmed.");
         statusLine.textContent="Imported into private Space. Nothing was sent to a model.";
-    } catch { if(run===generation)statusLine.textContent="Import failed. No successful upload was confirmed."; }
-    finally {if(token&&run===generation)pickButton.disabled=false;}
+    } catch(error){if(run===generation)statusLine.textContent="Import failed. "+(error instanceof Error&&error.message?error.message:"No successful upload was confirmed.");}
+    finally{if(run===generation){operation=null;if(token)pickButton.disabled=false;}}
 });
 document.querySelector("#disconnect").addEventListener("click",async()=>{
-    generation++; token=null; selected=null; if(picker)picker.setVisible(false);
-    pickButton.disabled=true; importButton.disabled=true;
+    generation++;token=null;clearSelection();if(operation)operation.abort();operation=null;if(picker)picker.setVisible(false);
+    pickButton.disabled=true;
     try{await post("/provider-auth/drive/disconnect");statusLine.textContent="Disconnected from this Oxygen login. Google authorization was not revoked.";}
     catch{statusLine.textContent="Disconnected in this page. Server cleanup was not confirmed.";}
 });
-addEventListener("pagehide",()=>{generation++;token=null;selected=null;});
+addEventListener("pagehide",()=>{generation++;token=null;selected=null;if(operation)operation.abort();});
 init();

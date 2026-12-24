@@ -1,15 +1,15 @@
-# Oxygen — Multimodal AI Assistant
+# Chat TPG — Independent Multimodal AI Assistant
 
 [![CI · Verify assistant](https://github.com/UMARMUKTHAR03/bot-assistant/actions/workflows/verify.yml/badge.svg)](https://github.com/UMARMUKTHAR03/bot-assistant/actions/workflows/verify.yml)
 [![License · MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 **[Open the hosted demo](https://bot-assistant-umarmukthar03.onrender.com/) · [Run locally](#run-locally) · [Architecture](#architecture) · [Test evidence](#verification) · [About the creator](#about-the-creator)**
 
-Oxygen is an independent, responsive AI workspace for chat, voice, research, files, projects and personal assistant workflows. It offers a public hosted demo and a self-hosted workspace for visitors who want local inference and their own data.
+Chat TPG (formerly Oxygen) is an independent, responsive AI workspace, not an OpenAI service, for chat, voice, research, files, projects and personal assistant workflows. The existing Oxygen technical identifiers and project URL are retained for compatibility. It offers a public hosted demo and a self-hosted workspace for visitors who want local inference and their own data.
 
 - **Chat and voice:** streamed replies, contextual history, editable dictation, calls and transcripts.
 - **Research and documents:** source links, evidence briefs, image or file inputs, projects, and Space for uploaded and generated files.
-- **Dot and Skydive:** reminders, scheduled tasks, scoped browser assistance, and explicitly selected screen or camera frames.
+- **DOD and Skydive:** reminders, scheduled tasks, scoped browser assistance, and explicitly selected screen or camera frames.
 - **Local-first option:** Ollama and Whisper on your own machine, or a personal OpenAI / Google Gemini API key in the local workspace.
 - **Responsive design:** desktop and compact mobile-web layouts with keyboard, touch and accessible navigation. Oxygen is a website, not the native ChatGPT iOS/Android app. See the [mobile web behavior and platform boundaries](docs/MOBILE_WEB.md).
 

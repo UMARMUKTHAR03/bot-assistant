@@ -76,7 +76,7 @@ function applyProfile(data, recordCall = true) {
         stopReading();
         interruptTextSends(!recordCall);
     }
-    document.title = data.name;
+    document.title = "Chat TPG · " + data.name;
     chatSurface.setAttribute("aria-label", data.name + " chat");
     document.querySelectorAll("[data-mobile-profile-open]").forEach((button) => {
         button.setAttribute("aria-label", `Open ${data.name}’s profile`);
@@ -87,7 +87,7 @@ function applyProfile(data, recordCall = true) {
     const emptyEl = document.querySelector("#empty");
     if (emptyEl) {
         const isDot = typeof activeThreadId === "undefined" || activeThreadId === "dot";
-        emptyEl.textContent = `Your conversation with ${isDot ? data.name : "Oxygen"} will appear here.`;
+        emptyEl.textContent = `Your conversation with ${isDot ? data.name : "Chat TPG"} will appear here.`;
     }
     const browserEntryBtn = document.querySelector("#browser-entry");
     if (browserEntryBtn) {
@@ -414,7 +414,8 @@ function openAssistantEditor(action) {
 function resetAssistantDisclosures(container) {
     for (const button of container.querySelectorAll(".assistant-menu-disclosure")) {
         button.setAttribute("aria-expanded", "false");
-        document.getElementById(button.getAttribute("aria-controls")).hidden = true;
+        const group = document.getElementById(button.getAttribute("aria-controls"));
+        if (group) group.hidden = true;
     }
 }
 function positionAssistantAdvanced() {
@@ -435,7 +436,42 @@ function toggleAssistantDisclosure(button, container) {
         if (container === assistantMenu) positionAssistantAdvanced();
     }
 }
+// On fine-pointer desktop, disclose Advanced on hover, with enough time
+// to cross the small gap into the side panel. Touch and keyboard activation
+// keep the explicit disclosure behavior.
+const assistantFineHover = matchMedia("(hover: hover) and (pointer: fine)");
+let assistantHoverClose = 0;
+function stopAssistantHoverClose() {
+    clearTimeout(assistantHoverClose);
+    assistantHoverClose = 0;
+}
+function openAssistantHover(button, container) {
+    stopAssistantHoverClose();
+    if (button.getAttribute("aria-expanded") !== "true") toggleAssistantDisclosure(button, container);
+}
+function wireAssistantDisclosureHover(container) {
+    for (const button of container.querySelectorAll(".assistant-menu-disclosure")) {
+        const group = document.getElementById(button.getAttribute("aria-controls"));
+        const leave = event => {
+            if (!assistantFineHover.matches || event.pointerType !== "mouse") return;
+            if (button.contains(event.relatedTarget) || group.contains(event.relatedTarget)) return;
+            stopAssistantHoverClose();
+            assistantHoverClose = setTimeout(() => {
+                if (container.isConnected && !button.matches(":hover") && !group.matches(":hover") &&
+                    !group.contains(document.activeElement)) resetAssistantDisclosures(container);
+            }, 250);
+        };
+        button.addEventListener("pointerenter", event => {
+            if (assistantFineHover.matches && event.pointerType === "mouse") openAssistantHover(button,container);
+        });
+        button.addEventListener("pointerleave", leave);
+        group.addEventListener("pointerenter", stopAssistantHoverClose);
+        group.addEventListener("pointerleave", leave);
+    }
+}
+wireAssistantDisclosureHover(assistantMenu);
 function closeAssistantMenu(restoreFocus = false) {
+    stopAssistantHoverClose();
     assistantMenu.open = false;
     resetAssistantDisclosures(assistantMenu);
     if (restoreFocus) assistantMenu.querySelector("summary").focus();
@@ -446,7 +482,9 @@ assistantMenu.addEventListener("toggle", () => {
 assistantMenu.addEventListener("click", (event) => {
     const disclosure = event.target.closest(".assistant-menu-disclosure");
     if (disclosure) {
-        toggleAssistantDisclosure(disclosure, assistantMenu);
+        if (assistantFineHover.matches && event.detail > 0 &&
+            disclosure.matches(":hover")) openAssistantHover(disclosure, assistantMenu);
+        else toggleAssistantDisclosure(disclosure, assistantMenu);
         return;
     }
     const action = event.target.closest("[data-assistant-action]")?.dataset.assistantAction;
@@ -746,9 +784,12 @@ document.querySelectorAll("[data-suggest]").forEach((btn) => {
     });
 });
 
-document.querySelector("#projects-toggle-btn")?.addEventListener("click", () => {
+document.querySelector("#projects-toggle-btn")?.addEventListener("click", event => {
     const list = document.querySelector("#project-list");
-    if (list) list.hidden = !list.hidden;
+    if (list) {
+        list.hidden = !list.hidden;
+        event.currentTarget.setAttribute("aria-expanded", String(!list.hidden));
+    }
 });
 /* Chat / Work Mode Toggle & Temporary Chat */
 let workMode = "chat";
@@ -1409,7 +1450,7 @@ prefMenu.setAttribute("aria-label","Account menu");
 const accountSubmenu = prefNode("div",null,"pref-menu account-submenu");
 accountSubmenu.id="account-submenu-panel";
 accountSubmenu.hidden=true;
-let accountSubmenuOpener=null;
+let accountSubmenuOpener=null,accountSubmenuTimer;
 const prefUser = () => window.account?.name || "Local user";
 const accountMenuTouch = matchMedia("(max-width: 42rem), (pointer: coarse)");
 function accountMenuBounds() {
@@ -1433,6 +1474,7 @@ function positionAccountMenu() {
     accountSubmenu.style.top=Math.max(v.top+safe,Math.min(a.top,v.top+v.height-accountSubmenu.offsetHeight-safe))+"px";
 }
 function closeAccountSubmenu(restore=false) {
+    clearTimeout(accountSubmenuTimer);
     const old=accountSubmenuOpener;
     accountSubmenu.hidden=true;
     if(old) old.setAttribute("aria-expanded","false");
@@ -1480,8 +1522,12 @@ function showAccountSubmenu(opener, entries, keyboard=false) {
     }
     closeAccountSubmenu();
     accountSubmenuOpener=opener;opener.setAttribute("aria-expanded","true");
-    accountSubmenu.replaceChildren(...entries.map(([label,icon,action])=>accountMenuItem(label,icon,action)));
-    accountSubmenu.setAttribute("aria-label",opener.querySelector(".account-menu-label").textContent+" options");
+    accountSubmenu.replaceChildren(...entries.map(([label,icon,action,current,detail])=>{
+        const row=accountMenuItem(label,icon,action,detail||"");
+        if(current){row.setAttribute("aria-current","true");row.append(accountMenuIcon("check"));}
+        return row;
+    }));
+    accountSubmenu.setAttribute("aria-label",opener.getAttribute("aria-label") || opener.querySelector(".account-menu-label").textContent+" options");
     accountSubmenu.style.inset="auto";
     if(accountMenuTouch.matches){
         accountSubmenu.classList.add("account-submenu-inline");
@@ -1500,7 +1546,14 @@ function accountSubmenuItem(label,icon,entries) {
     button.append(accountMenuIcon("account-chevron"));
     button.setAttribute("aria-controls",accountSubmenu.id);
     button.setAttribute("aria-expanded","false");
-    button.addEventListener("pointerenter",()=>{if(!accountMenuTouch.matches)showAccountSubmenu(button,entries);});
+    button.addEventListener("pointerenter",event=>{if(!accountMenuTouch.matches&&event.pointerType==="mouse"){clearTimeout(accountSubmenuTimer);showAccountSubmenu(button,entries);}});
+    button.addEventListener("pointerleave",event=>{
+        if(accountMenuTouch.matches || event.pointerType!=="mouse")return;
+        clearTimeout(accountSubmenuTimer);
+        accountSubmenuTimer=setTimeout(()=>{
+            if(accountSubmenuOpener===button && !button.matches(":hover,:focus-visible") && !accountSubmenu.matches(":hover,:focus-within"))closeAccountSubmenu();
+        },220);
+    });
     button.addEventListener("click",event=>{
         if(accountMenuTouch.matches && accountSubmenuOpener===button && !accountSubmenu.hidden){
             closeAccountSubmenu();positionAccountMenu();
@@ -1533,28 +1586,42 @@ function accountIdentity() {
     prefAccountRow.querySelector(".user-monogram").textContent = name.slice(0,2).toUpperCase();
     prefAccountRow.querySelector(".user-meta").replaceChildren(prefNode("strong",name),prefNode("small",window.account ? "Personal":"Local"));
     const summary=prefNode("div",null,"account-menu-summary");
-    summary.append(prefNode("strong",name),prefNode("small",window.account?"Personal":"Local"));
-    const accountEntries=[
-        ["Account settings","settings-person",()=>showPreferences("account")],
-        ["Profile","settings-person",()=>showPreferences("profile")],
-        ["Security and login","lock",()=>showPreferences("security")]
-    ];
-    if(window.account)accountEntries.push(["Add account","account-add",addOxygenAccount]);
+    const currentEntries=[[name,"settings-person",()=>setAccountMenu(false),true]];
+    if(window.account)currentEntries.push(["Add account","account-add",addOxygenAccount]);
+    const switcher=accountSubmenuItem(name,"settings-person",currentEntries);
+    switcher.classList.add("account-menu-switcher");
+    switcher.setAttribute("aria-label",name+" account options");
+    switcher.querySelector(".account-menu-label").append(prefNode("small",window.account?"Personal":"Local","account-menu-detail"));
+    summary.append(switcher);
+    // One authenticated workspace account per browser session. Do not
+    // synthesize a second signed-in profile, a paid subscription or legal links.
+    const upgrade=()=>{setAccountMenu(false);const dlg=prefDialog("Upgrade plan");
+        dlg.append(prefNode("p","Paid subscription upgrades are not available in this independent deployment."),
+            prefButton("View usage",()=>{dlg.close();showPreferences("storage");}));
+    };
+    const bugReport=()=>{setAccountMenu(false);const dlg=prefDialog("Report a bug");
+        dlg.append(prefNode("p","Review local diagnostics before reporting. Nothing is sent automatically."),
+            prefButton("Open diagnostics",()=>{dlg.close();document.querySelector("#more-diagnostics-btn").click();}));
+    };
+    const shortcutKey=/Mac|iPhone|iPad/.test(navigator.platform)?"⌘ + /":"Ctrl + /";
     prefMenu.replaceChildren(summary,
-        accountMenuItem("Plans & usage","account-plan",()=>showPreferences("storage")),
-        accountMenuItem("Personalize","sliders",()=>showPreferences("personalization")),
+        accountMenuItem("Upgrade plan","account-plan",upgrade),
+        accountMenuItem("Personalization","sliders",()=>showPreferences("personalization")),
+        accountMenuItem("Profile","settings-person",()=>showPreferences("profile")),
         accountMenuItem("Settings","gear",()=>showPreferences("general")),
-        accountSubmenuItem("Account","settings-person",accountEntries),
         accountSubmenuItem("Help","account-help",[
-            ["Help resources","account-help",()=>showPreferences("help")],
-            ["Keyboard shortcuts","account-keyboard",()=>showPreferences("keyboard")],
-            ["Data controls","lock",()=>showPreferences("privacy")]
+            ["Help center","account-help",()=>showPreferences("help")],
+            ["Privacy center","lock",()=>showPreferences("privacy")],
+            ["Keyboard shortcuts","account-keyboard",()=>showPreferences("keyboard"),false,shortcutKey],
+            ["Report a bug","gear",bugReport]
         ])
     );
     if(window.account){
-        const logout=accountMenuItem("Log out","exit",logoutAccount);
-        logout.classList.add("account-menu-logout");
-        prefMenu.append(logout);
+        const logout=accountSubmenuItem("Log out","exit",[
+            ["Log out of this account","exit",logoutAccount],
+            ["Manage other sessions","lock",()=>showPreferences("security")]
+        ]);
+        logout.classList.add("account-menu-logout");prefMenu.append(logout);
     }
 }
 async function logoutAccount() {
@@ -1563,6 +1630,18 @@ async function logoutAccount() {
     else prefDialog("Log out failed").append("Please try again.");
 }
 document.body.append(prefMenu,accountSubmenu);
+accountSubmenu.addEventListener("pointerenter",()=>clearTimeout(accountSubmenuTimer));
+accountSubmenu.addEventListener("pointerleave",event=>{
+    if(accountMenuTouch.matches || event.pointerType!=="mouse")return;
+    clearTimeout(accountSubmenuTimer);accountSubmenuTimer=setTimeout(()=>{
+        if(!accountSubmenu.matches(":hover,:focus-within") && !accountSubmenuOpener?.matches(":hover,:focus-visible"))closeAccountSubmenu();
+    },220);
+});
+prefMenu.addEventListener("pointerover",event=>{
+    if(accountMenuTouch.matches || event.pointerType!=="mouse" || accountSubmenu.contains(event.target))return;
+    const row=event.target.closest("button");
+    if(row && !row.classList.contains("account-menu-submenu-trigger"))closeAccountSubmenu();
+});
 prefAccountTrigger.setAttribute("aria-controls",prefMenu.id);
 prefAccountTrigger.onclick = () => {
     const open=prefMenu.hidden;
@@ -1713,7 +1792,7 @@ function exportConversations() {
         scope.value=[...scope.options].some(o=>o.value===preferred)?preferred:"";
     }
     choices(activeThreadId);archived.onchange=()=>choices(scope.value);
-    d.append(prefNode("p","Includes the current text of ordinary saved chats. Excludes locked chats, temporary chats, Dot, calls, files, memories, old edits and account settings. Archive inclusion is optional."));
+    d.append(prefNode("p","Includes the current text of ordinary saved chats. Excludes locked chats, temporary chats, DOD, calls, files, memories, old edits and account settings. Archive inclusion is optional."));
     const status=prefNode("p","");status.setAttribute("role","status");
     const actions=prefNode("div",null,"assistant-dialog-actions");
     const cancel=prefButton("Cancel",()=>d.close());
@@ -1748,7 +1827,7 @@ function exportConversations() {
     scope.focus();
 }
 function chooseVoice(key="voice") {
-    const title = key === "dotVoice" ? "Dot voice" : "Chat voice";
+    const title = key === "dotVoice" ? "DOD voice" : "Chat voice";
     const dlg = prefDialog(title);
     let choice = window.prefs[key];
     let saving = false, ownsPreview = false;
@@ -1847,8 +1926,8 @@ async function renderFullSettings(cat = activeSettingsCat) {
             row("Personalization",link("Open",()=>renderFullSettings("personalization")),"Manage reply preferences and private memory.");
         } else if (cat === "notifications") {
             group("In Oxygen");
-            row("Scheduled tasks",link("Manage",()=>document.querySelector("#more-tasks-btn").click()),"Task status and completed results are shown in Dot and Scheduled.");
-            row("Task activity",link("Open Dot",async()=>{closeSpaceView();await switchThread("dot");}),"Review assistant activity inside Oxygen.");
+            row("Scheduled tasks",link("Manage",()=>document.querySelector("#more-tasks-btn").click()),"Task status and completed results are shown in DOD and Scheduled.");
+            row("Task activity",link("Open DOD",async()=>{closeSpaceView();await switchThread("dot");}),"Review assistant activity inside Oxygen.");
             group("Delivery");
             row("Push notifications","Unavailable","This web workspace does not register devices for push notifications.");
             row("Email notifications","Unavailable","Oxygen does not send notification emails. Account verification and password reset emails are separate.");
@@ -1862,7 +1941,7 @@ async function renderFullSettings(cat = activeSettingsCat) {
             page.append(navigationPrefRow("compactMobileTabs","Compact mobile tabs","Show the bottom tab bar on small screens. Turning it off keeps your favorites and the sidebar."),
                 navigationPrefRow("hideProjectRecents","Hide project chats from Recents","Keep pinned chats visible. Find other project chats in Projects, search or the sidebar filters."));
             row("Separate Chat and Work tabs",prefSwitch("classicTabs"),"Show the two workspaces on the new chat screen.");
-            row("Start screen",prefSelect("workspace",["Chat","Work","Dot","Space"]),"Used when opening Oxygen without a specific conversation link.");
+            row("Start screen",prefSelect("workspace",["Chat","Work",["Dot","DOD"],"Space"]),"Used when opening Oxygen without a specific conversation link.");
             const nicknameForm=prefNode("form",null,"settings-nickname");
             const nicknameInput=prefNode("input");
             nicknameInput.type="text";nicknameInput.maxLength=40;
@@ -1943,9 +2022,9 @@ async function renderFullSettings(cat = activeSettingsCat) {
             }));
         } else if (cat === "voice") {
             group("Voices and speech");
-            for (const [label,key] of [["Chat voice","voice"],["Dot voice","dotVoice"]]) {
+            for (const [label,key] of [["Chat voice","voice"],["DOD voice","dotVoice"]]) {
                 const voice = window.speechSynthesis?.getVoices().find(v=>v.voiceURI===window.prefs[key]);
-                row(label,link(voice?.name || (window.prefs[key]?"Saved voice unavailable":"System default"),()=>chooseVoice(key)),"Select and preview a browser voice for "+(key==="dotVoice"?"Dot calls.":"chat replies and Voice mode."));
+                row(label,link(voice?.name || (window.prefs[key]?"Saved voice unavailable":"System default"),()=>chooseVoice(key)),"Select and preview a browser voice for "+(key==="dotVoice"?"DOD calls.":"chat replies and Voice mode."));
             }
             row("Speech language",prefSelect("speechLanguage",[["","Auto detect"],["en-US","English (US)"],["en-GB","English (UK)"],["ta-IN","Tamil"],["hi-IN","Hindi"],["es-ES","Spanish"],["fr-FR","French"],["de-DE","German"]]));
             row("Pause before sending",prefSelect("turnPause",["Short","Natural","Long"]),"Wait for a pause of 0.55, 0.9, or 1.6 seconds.");
@@ -2122,7 +2201,7 @@ const connectorSpecs = {
 // A fixed registry for account-return intent and capability presentation. No arbitrary
 // URL, publisher name match, token, or command may be supplied by a guest route.
 const connectorDetails = Object.freeze({
-    "google-drive": Object.freeze({name:"Google Drive", detail:"Choose a document for private Space when Google authorization is configured. The local connector can list file names.", privacy:"Only an explicitly chosen file is imported. No automatic model access."}),
+    "google-drive": Object.freeze({name:"Google Drive", detail:"Choose one supported file for private Space after Google authorization. The local connector can list file names.", privacy:"Only an explicitly chosen file is imported. No automatic model access."}),
     "gmail": Object.freeze({name:"Gmail", detail:"The local connector can list mailbox labels. It does not read your messages or send emails.", privacy:"Gmail message access requires a separately authorized and reviewed integration."}),
     "google-calendar": Object.freeze({name:"Google Calendar", detail:"The local connector can list calendar names. It does not create, modify or delete events.", privacy:"Only calendar names are read by the configured local connector."}),
     "outlook": Object.freeze({name:"Outlook Email", detail:"The local connector can list recent subject lines. It does not open message bodies or send email.", privacy:"No mailbox access until the provider has authorized a connection."}),
@@ -2155,7 +2234,7 @@ window.consumeConnectorIntent = async () => {
 // normalized-name join; a similarly named app never inherits publisher art.
 const directoryGroups = {
     "Popular":[
-        ["Google Drive","List recent files","google-drive","productivity","plugin_connector_1p_ab21a553bfbc81919ea8fd1858e3ffa7"],
+        ["Google Drive","Choose a file for private Space","google-drive","productivity","plugin_connector_1p_ab21a553bfbc81919ea8fd1858e3ffa7"],
         ["Gmail","Read mailbox labels","gmail","communication"],
         ["Google Calendar","View calendars","google-calendar","productivity"],
         ["Outlook Email","Read recent subject lines","outlook","communication","plugin_connector_1p_6bcb5879c73c819196abc70016166099"],
@@ -2223,6 +2302,7 @@ function loadWorkspaceReference() {
             if (row[4] && records.has(row[4])) categories.set(row[4],row[3]);
         categories.set("plugin_asdk_app_69c18c28f1188191bf5b8445c4ab0a2e","productivity"); // Notion
         workspaceReference = {records,categories,manifest:referenceManifest,marks:oxygenPluginLogos};
+        directoryCount.textContent=records.size.toLocaleString("en")+" recorded listings";
         for (const c of referenceManifest.categories) referenceCategory.add(new Option(c.name,c.slug));
     })().catch(()=>{referenceFailed=true;});
     return referenceLoading;
@@ -2310,22 +2390,42 @@ async function openConnector(name) {
         try {
             const res=await fetch("/provider-auth/status",{cache:"no-store"});
             if(res.ok && (await res.json()).drive) {
-                dlg.append(prefNode("p","Choose a file with Google Drive, then confirm import into private Space. Google handles authorization."),
-                    prefButton("Connect with Google",async()=>{
+                const connection=await fetch("/provider-auth/drive/state",{cache:"no-store"});
+                if(!connection.ok)throw Error();
+                const {connected,maxBytes}=await connection.json();
+                if(!dlg.open || workspaceSessionBlocked)return;
+                const status=prefNode("p",connected?"Connected for this login. Choose a file or disconnect.":"Not connected. Google handles authorization; choose and confirm one file privately.");
+                dlg.append(status,prefNode("p",Number.isSafeInteger(maxBytes)?"Current upload limit: "+Math.round(maxBytes/1024/1024)+" MiB per file.":"Check the current storage limit in the Picker."));
+                if(connected){
+                    const choose=prefButton("Choose a file",()=>location.assign("/provider-auth/drive/picker"));
+                    const disconnect=prefButton("Disconnect",async()=>{
+                        disconnect.disabled=true;
+                        try{
+                            const response=await fetch("/provider-auth/drive/disconnect",{method:"POST",headers:{"Content-Type":"application/json","X-Oxygen-Workspace-Context":workspaceSessionContext},body:"{}"});
+                            if(!response.ok || !(await response.json()).disconnected)throw Error();
+                            if(dlg.open){dlg.close();openConnector(name);}
+                        }catch{status.textContent="Disconnect could not be confirmed.";disconnect.disabled=false;}
+                    });
+                    dlg.append(choose,disconnect);
+                }else{
+                    const connect=prefButton("Connect with Google",async()=>{
+                        connect.disabled=true;
                         try {
                             const response=await fetch("/provider-auth/drive/start",{method:"POST",headers:{"Content-Type":"application/json","X-Oxygen-Workspace-Context":workspaceSessionContext},body:"{}"});
                             if(!response.ok)throw Error();
                             const {url}=await response.json();
                             if(new URL(url).origin!=="https://accounts.google.com")throw Error();
                             location.assign(url);
-                        } catch {dlg.append(prefNode("p","Connection could not start."));}
-                    }));
+                        } catch {status.textContent="Connection could not start.";connect.disabled=false;}
+                    });
+                    dlg.append(connect);
+                }
                 return;
             }
         } catch {}
     }
     if (!manualConnectorsAllowed()) {
-        dlg.append(prefNode("h3","Connection"),prefNode("p","Not connected. This hosted Oxygen site has no authorized connector for this service. Manual connections are available only in a local Oxygen installation. Never paste provider tokens here."));
+        dlg.append(prefNode("h3","Connection"),prefNode("p","Not connected. Service unavailable: hosted authorization for this service has not been configured. A separate provider connection and permissions review are required. Local read-only connectors are available in a local installation. Never paste provider tokens here."));
         return;
     }
     const [scope,url,extract] = spec;
@@ -2435,13 +2535,15 @@ pluginFilter.add(new Option("Available","available"));
 pluginFilter.add(new Option("Connected","connected"));
 pluginFilter.add(new Option("Installed skills","installed"));
 pluginFilter.add(new Option("Directory","reference"));
+const directoryCount=prefNode("span",null,"directory-record-count");
+directoryCount.setAttribute("aria-live","polite");
 const referenceCategory=prefNode("select");
 referenceCategory.setAttribute("aria-label","Directory category");
 referenceCategory.add(new Option("All categories","all"));
 referenceCategory.hidden=true;
 referenceCategory.onchange=()=>{referencePage=1;renderPluginsDirectory();};
 pluginFilter.onchange = ()=>{referencePage=1;renderPluginsDirectory();};
-pluginTools.append(prefButton("Manage",()=>showPreferences("plugins")),pluginFilter,referenceCategory);
+pluginTools.append(prefButton("Manage",()=>showPreferences("plugins")),pluginFilter,referenceCategory,directoryCount);
 pluginHeading.after(prefNode("p","Directory listings describe external services. Only enabled workspace features and explicitly configured local connections can access data.","directory-disclaimer"));
 const catalogNav = referenceCatalogLink();
 if (catalogNav) {
@@ -2463,7 +2565,8 @@ function renderPluginsDirectory() {
     recordedFilter.hidden=skills; recordedFilter.disabled=skills;
     if ((!skills && pluginFilter.value==="installed") || (skills && pluginFilter.value==="reference")) pluginFilter.value="all";
     const referenceOnly=!skills && pluginFilter.value==="reference";
-    referenceCategory.hidden=!referenceOnly;
+    directoryCount.hidden=skills;
+    referenceCategory.hidden=skills || !["all","reference"].includes(pluginFilter.value);
     pluginsDirGridEl.replaceChildren();
     const shownReferenceIds=new Set();
     function group(title,entries) {
@@ -2520,14 +2623,19 @@ function renderPluginsDirectory() {
             },"directory-reference-toggle");
             section.append(showAll,prefNode("p","Directory listings do not connect your accounts.","directory-reference-note"));
             let ordered;
-            if (referenceOnly) {
-                const cat=manifest.categories.find(c=>c.slug===referenceCategory.value);
-                ordered=cat?cat.order.map(id=>records.get(id)).filter(Boolean):manifest.records;
-            } else if (q) ordered=manifest.records;
-            else ordered=[...marks.keys()].map(id=>records.get(id)).filter(Boolean); // Reviewed marks, not a fake installed list.
+            const cat=manifest.categories.find(c=>c.slug===referenceCategory.value);
+            if(cat)ordered=cat.order.map(id=>records.get(id)).filter(Boolean);
+            else if(referenceOnly || q)ordered=manifest.records;
+            else {
+                // Prioritize reviewed marks (including their precise ID mapping)
+                // but expose the entire recorded directory in the default view.
+                const reviewed=new Set(marks.keys());
+                ordered=[...reviewed].map(id=>records.get(id)).filter(Boolean)
+                    .concat(manifest.records.filter(item=>!reviewed.has(item.id)));
+            }
             if(q) {
                 const exact=[],partial=[],terms=q.split(" ");
-                const snapshot=(referenceCategory.value==="all" || !referenceOnly) && Object.hasOwn(manifest.exactQueries,q)?manifest.exactQueries[q]:null;
+                const snapshot=(referenceCategory.value==="all") && Object.hasOwn(manifest.exactQueries,q)?manifest.exactQueries[q]:null;
                 if(snapshot) ordered=snapshot.map(id=>records.get(id)).filter(Boolean);
                 else {
                     for(const item of ordered) {
@@ -2542,7 +2650,7 @@ function renderPluginsDirectory() {
             const size=24,last=Math.max(1,Math.ceil(ordered.length/size));
             referencePage=Math.max(1,Math.min(last,referencePage));
             const offset=(referencePage-1)*size, visible=ordered.slice(offset,offset+size);
-            const count=prefNode("p",ordered.length?"Showing "+(offset+1)+"–"+(offset+visible.length)+" of "+ordered.length+" recorded listings.":"No matching recorded listings.","directory-reference-note");
+            const count=prefNode("p",ordered.length?"Showing "+(offset+1)+"–"+(offset+visible.length)+" of "+ordered.length+" recorded listings."+(referenceOnly?"":" Previously shown matching directory IDs are not repeated."):"No matching recorded listings.","directory-reference-note");
             count.setAttribute("role","status");section.append(count);
             const notices=new Set();
             for(const item of visible) {
@@ -2684,7 +2792,7 @@ const dockIdentity = prefNode("div",null,"summary-dock-identity");
 const dockAvatar = profileIcon("cloud");
 dockAvatar.setAttribute("class","cloud-avatar");
 dockAvatar.querySelector("use").setAttribute("data-assistant-avatar","");
-const dockName = prefNode("h2","Dot");
+const dockName = prefNode("h2","DOD");
 dockName.setAttribute("data-assistant-name","");
 const dockStatus = prefNode("p","No recent activity","profile-meta");
 dockStatus.setAttribute("data-profile-status","");
@@ -2699,26 +2807,36 @@ function assistantProfileMenu(event) {
         document.querySelector("#mobile-profile[open]")?.close();
         action();
     };
-    const row = (label, action, css) => prefButton(label,()=>leave(action),css);
+    const row = (label, action, icon, css) => {
+        const button = prefButton(label,()=>leave(action),css);
+        button.replaceChildren(profileIcon(icon),prefNode("span",label));
+        return button;
+    };
     function disclosure(name, key, ...items) {
         const box=prefNode("div",null,"assistant-menu-subgroup");
         box.id="profile-menu-"+key;
         box.hidden=true;
         box.append(...items);
-        const opener=prefButton(name,()=>toggleAssistantDisclosure(opener,dlg),"assistant-menu-disclosure");
+        const opener=prefButton(name,event=>{
+            if (assistantFineHover.matches && event?.detail > 0 && opener.matches(":hover")) openAssistantHover(opener,dlg);
+            else toggleAssistantDisclosure(opener,dlg);
+        },"assistant-menu-disclosure");
+        opener.replaceChildren(profileIcon(key==="advanced"?"gear":"sliders"),prefNode("span",name));
         opener.setAttribute("aria-controls",box.id);
         opener.setAttribute("aria-expanded","false");
         return [opener,box];
     }
-    dlg.append(row("Assistant browser",()=>document.querySelector("#browser-entry").click()),
-        row(pauseAction.textContent,()=>openAssistantEditor("pause")),
+    dlg.append(row("Assistant browser",()=>document.querySelector("#browser-entry").click(),"site"),
+        row(pauseAction.textContent,()=>openAssistantEditor("pause"),assistantPaused?"resume-assistant":"pause-assistant"),
         ...disclosure("Customize","customize",
-            row("Rename",()=>openAssistantEditor("rename")),
-            row("Custom instructions",()=>openAssistantEditor("instructions")),
-            row("Model & API",()=>window.openProvider())),
+            row("Rename",()=>openAssistantEditor("rename"),"edit"),
+            row("Custom instructions",()=>openAssistantEditor("instructions"),"edit"),
+            row("Model & API",()=>window.openProvider(),"gear")),
         ...disclosure("Advanced","advanced",
-            row("Reboot assistant",()=>openAssistantEditor("reboot")),
-            row("Delete assistant data",()=>openAssistantEditor("delete"),"danger-text")));
+            row("Reboot assistant",()=>openAssistantEditor("reboot"),"reboot-assistant"),
+            row("Delete assistant data",()=>openAssistantEditor("delete"),"trash","danger-text")));
+    wireAssistantDisclosureHover(dlg);
+    dlg.addEventListener("close", stopAssistantHoverClose);
     dlg.addEventListener("keydown", event => {
         if (event.key !== "Escape") return;
         const opener=dlg.querySelector(".assistant-menu-disclosure[aria-expanded=true]");
@@ -2748,7 +2866,7 @@ const activityFeedback=prefNode("p",null,"profile-meta");
 activityFeedback.setAttribute("role","status");
 const activityMore=prefButton("•••",event=>{
     event.stopPropagation();
-    const dlg=prefDialog("Dot actions");
+    const dlg=prefDialog("DOD actions");
     const leaveProfile = (action) => {
         dlg.close();
         document.querySelector("#mobile-profile[open]")?.close();
@@ -2757,9 +2875,9 @@ const activityMore=prefButton("•••",event=>{
     dlg.append(
         prefButton("View browser",()=>leaveProfile(()=>document.querySelector("#browser-entry").click())),
         prefButton("Scheduled",()=>leaveProfile(()=>document.querySelector("#more-tasks-btn").click())));
-    const start=prefButton(window.prefs.workspace==="Dot"?"Dot is your start screen":"Set as start screen",async()=>{
+    const start=prefButton(window.prefs.workspace==="Dot"?"DOD is your start screen":"Set as start screen",async()=>{
         start.disabled=true;
-        try {await savePreferences({workspace:"Dot"});dlg.close();activityFeedback.textContent="Dot is now your start screen.";}
+        try {await savePreferences({workspace:"Dot"});dlg.close();activityFeedback.textContent="DOD is now your start screen.";}
         catch {start.disabled=false;}
     });
     start.disabled=window.prefs.workspace==="Dot";
@@ -2767,7 +2885,7 @@ const activityMore=prefButton("•••",event=>{
     dlg.append(start,
         prefButton(pauseAction.textContent,()=>leaveProfile(()=>pauseAction.click())),remove);
 });
-activityMore.setAttribute("aria-label","Dot activity actions");
+activityMore.setAttribute("aria-label","DOD activity actions");
 activityToolbar.append(activityOrder,activityMore);
 const activityRegion=document.querySelector("#profile-tab-activity");
 activityRegion.prepend(activityToolbar,activityFeedback);

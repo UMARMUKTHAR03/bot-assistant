@@ -58,7 +58,7 @@
         d.classList.add("dot-form","scheduled-task-editor");
         const kind = choice(d, "Task", [
             ["reminder", "Reminder"],
-            ["summary", "Summarize recent Dot messages"],
+            ["summary", "Summarize recent DOD messages"],
             ["research", "Research a topic"],
             ["monitor", "Monitor for changes"],
         ]);
@@ -102,7 +102,7 @@
             enable.hidden = !research || !!profile?.onlineResearch;
             note.textContent =
                 (research ? "Scheduled queries use the server’s public sources. " : "") +
-                "Results appear in Dot. Sleeping servers can deliver late. Repeats use elapsed time." +
+                "Results appear in DOD. Sleeping servers can deliver late. Repeats use elapsed time." +
                 (existing && !existing.enabled ? " This task stays paused until you resume it." : "");
         }
         kind.onchange = repeats.onchange = update;

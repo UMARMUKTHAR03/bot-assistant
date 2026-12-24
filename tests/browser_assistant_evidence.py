@@ -92,7 +92,7 @@ def exercise(browser, origin, server, phone):
     page.evaluate("() => window.fixtureReject(new Error('stale fixture error'))")
     expect(sky.locator(".sky-result")).to_contain_text("Stopped.");expect(sky.locator("canvas")).to_have_count(0)
     go(sky.get_by_role("button",name="Close Skydive"))
-    if phone:go(nav.get_by_role("button",name="Dot",exact=True))
+    if phone:go(nav.get_by_role("button",name="DOD",exact=True))
     else:go(page.locator("#dot-mode-btn"))
     act=page.get_by_role("tab",name="Activity",exact=True)
     if not act.is_visible():go(page.locator("#profile-identity"))

@@ -547,3 +547,68 @@ body.chat-thread-mode .composer-stack:has(#message:focus-visible) {
 @media(min-width:42.01rem) and (pointer:fine){
   .message.user .response-more-panel {left:auto;right:0}
 }
+
+/* Sidebar disclosure, pointer and footer refinements. Portals stay out of
+   scroll containers so nested popovers cannot be clipped by the chat list. */
+#sidebar-more-menu,#organize-menu,#project-sort-menu {position:fixed;inset:auto;z-index:57;width:min(15rem,calc(100vw - 16px));box-shadow:0 8px 26px #0002}
+#organize-menu {width:min(12.5rem,calc(100vw - 16px));overflow:visible}
+#organize-menu .organize-submenu {position:fixed;inset:auto;width:min(12.5rem,calc(100vw - 16px));box-shadow:0 8px 26px #0002;z-index:58}
+#organize-menu .organize-submenu-inline {position:static;inset:auto;width:100%;min-width:0;box-shadow:none;margin-block:.1rem}
+#organize-menu .organize-group-trigger {justify-content:space-between}
+#organize-menu .organize-group-trigger .ui-icon {width:.9rem;height:.9rem}
+.recents-label-btn small {display:inline-flex;align-items:center}
+.recents-label-btn small .ui-icon {width:.8rem;height:.8rem;transition:transform .12s}
+.recents-label-btn[aria-expanded=true] small .ui-icon {transform:rotate(90deg)}
+.sidebar-footer {border:0;padding:.35rem .1rem max(.25rem,env(safe-area-inset-bottom));background:var(--sidebar-bg);flex:none;position:relative;z-index:1}
+.sidebar-account-row {border:0}
+.thread-list {padding-block-end:.25rem;overscroll-behavior:contain}
+.project-row .icon-btn[aria-label^="Move"] {flex:none}
+@media(hover:hover) and (pointer:fine) {
+ .recents-header:not(:hover,:has(:focus-visible)) :is(.recents-label-btn small,.recents-actions .icon-btn) {opacity:0}
+ .recents-header:has(.icon-btn[aria-expanded=true]) .icon-btn[aria-expanded=true] {opacity:1}
+ .thread-row:not(:hover,:has(:focus-visible)) .thread-more-btn {opacity:0;pointer-events:none}
+ .thread-more-btn:focus-visible {opacity:1;pointer-events:auto}
+}
+@media(hover:none),(pointer:coarse) {
+ .recents-header :is(.icon-btn,small) {opacity:1}
+ #sidebar-more-menu button,#organize-menu button,#project-sort-menu button {min-height:44px}
+}
+
+#project-sort-menu button[aria-pressed=true] {background:var(--hover-bg);font-weight:560}
+#project-sort-menu button[aria-pressed=true]::after {content:"✓";margin-inline-start:auto}
+.sidebar-space-wrap {display:flex;align-items:center;min-width:0;position:relative}
+.sidebar-space-wrap #sidebar-space-btn {flex:1}
+.sidebar-space-create {flex:none;position:absolute;right:.35rem;top:50%;transform:translateY(-50%)}
+.sidebar-space-wrap #sidebar-space-btn {padding-inline-end:2.25rem}
+@media(hover:hover) and (pointer:fine) {
+ .sidebar-space-wrap:not(:hover,:has(:focus-visible)) .sidebar-space-create {opacity:0;pointer-events:none}
+ .sidebar-space-create:focus-visible {opacity:1;pointer-events:auto}
+}
+@media(max-width:42rem),(pointer:coarse) {.sidebar-space-create {position:static;transform:none;min-width:44px;min-height:44px}.sidebar-space-wrap #sidebar-space-btn {padding-inline-end:.6rem}}
+body.sidebar-collapsed .sidebar-space-create {display:none}
+body.sidebar-collapsed .sidebar-space-wrap #sidebar-space-btn {padding:0}
+.project-order-btn:disabled {opacity:.22;cursor:default}
+
+.thread-row {grid-template-columns:minmax(0,1fr) auto auto}
+.thread-pin-btn {opacity:0;display:grid;place-items:center;width:1.6rem;height:1.6rem;border:0;border-radius:.4rem;padding:0;background:transparent;color:var(--muted)}
+.thread-pin-btn .ui-icon {width:.86rem;height:.86rem}
+.thread-row:is(:hover,:focus-within) .thread-pin-btn,.thread-pin-btn[aria-pressed=true] {opacity:1}
+.thread-pin-btn[aria-pressed=true] {color:var(--ink)}
+.thread-pin-btn:is(:hover,:focus-visible) {background:var(--hover-bg);color:var(--ink)}
+@media(hover:hover) and (pointer:fine) {.thread-row:not(:hover,:has(:focus-visible)) .thread-pin-btn[aria-pressed=false] {opacity:0;pointer-events:none}}
+@media(hover:none),(pointer:coarse) {.thread-pin-btn {opacity:1;width:44px;height:44px}}
+
+@media(max-width:42rem),(pointer:coarse){#organize-menu{overflow:auto}}
+
+/* Fine-pointer reference alignment: compact right-side popup; short touch
+   viewport uses the available side of its own opener, not an overlay on top. */
+#sidebar-more-menu {width:min(13.5rem,calc(100vw - 16px));overflow-y:auto;overscroll-behavior:contain}
+#sidebar-more-menu .unavailable-menu-option {color:var(--muted);cursor:not-allowed}
+#sidebar-more-menu .unavailable-menu-option small {font-size:.67rem;margin-inline-start:auto;color:var(--muted)}
+#project-sort-menu {width:min(11.5rem,calc(100vw - 16px));overflow:visible}
+#project-sort-menu .organize-group-trigger {justify-content:space-between}
+#project-sort-menu .organize-group-trigger .ui-icon {width:.9rem;height:.9rem}
+#project-sort-menu .project-sort-submenu {position:fixed;inset:auto;width:min(11.5rem,calc(100vw - 16px));box-shadow:0 8px 26px #0002;z-index:58}
+#project-sort-menu .project-sort-submenu.organize-submenu-inline {position:static;inset:auto;width:100%;min-width:0;box-shadow:none;margin-block:.1rem}
+.thread-list.has-scroll-fade {-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 12px),transparent);mask-image:linear-gradient(to bottom,#000 calc(100% - 12px),transparent)}
+@media(max-width:42rem),(pointer:coarse){#project-sort-menu {overflow:auto;overscroll-behavior:contain}}

@@ -51,7 +51,10 @@ def exercise(browser, origin, phone):
         act(page.locator('.phone-tabs').get_by_role('button',name='More',exact=True))
         act(page.locator('.phone-grid').get_by_role('button',name='Diagnostics',exact=True))
     else:
-        act(page.locator('#sidebar-more-btn'));act(page.locator('#more-diagnostics-btn'))
+        act(page.locator('#account-menu-trigger'))
+        page.locator('#account-menu-panel').get_by_role('button',name='Help',exact=True).hover()
+        act(page.locator('#account-submenu-panel').get_by_role('button',name='Report a bug',exact=True))
+        act(page.get_by_role('dialog',name='Report a bug').get_by_role('button',name='Open diagnostics'))
     main=page.get_by_role('dialog',name='Diagnostics',exact=True)
     check=lambda:act(main.get_by_role('button',name='Check devices',exact=True))
     observing=True

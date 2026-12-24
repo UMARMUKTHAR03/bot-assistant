@@ -194,7 +194,7 @@ function presentReferenceTool(item) {
   catalogAttribution(article,[item]);
   panel.classList.add("plugin-detail-page");
   panel.replaceChildren(nav,article);
-  document.title = item.name + " · Oxygen Preview";
+  document.title = item.name + (document.body.dataset.guestAuth?" · Chat TPG":" · Oxygen Preview");
   $("stage").scrollTop = 0;
   title.focus({preventScroll:true});
 }

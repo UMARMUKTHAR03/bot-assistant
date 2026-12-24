@@ -112,6 +112,52 @@ class GuestAPI:
             self.workers.release()
         return True
 
+    def search_for_workspace(self, query, peer):
+        """Reuse the reviewed free adapter AND its existing shared limits.
+
+        The authenticated host validates the workspace session and request
+        origin before calling. Accept only the explicit text and actual
+        connection peer; never accept account, cookie, history or files.
+        """
+        if self.search is None:
+            return 503, {"error": "Web search is unavailable."}
+        from guest_search import search_query
+        try:
+            query = search_query({"query": query})
+            peer = bucket(peer)
+        except (ValueError, TypeError):
+            return 400, {"error": "Invalid search query."}
+        quota = self.state.search_quota
+        if not self.workers.acquire(False):
+            return 429, {"error": "Web search is busy. Try again later."}
+        try:
+            if not quota.active.acquire(False):
+                return 429, {"error": "Web search is busy. Try again later."}
+            try:
+                wait = quota.charge(peer)
+                if wait:
+                    return 429, {"error": "Shared free web search limit reached. Try again later.", "retryAfter": wait}
+                try:
+                    result = self.search.search({"query": query})
+                    rows = [{"title": row["title"], "url": row["url"], "detail": row["snippet"],
+                             "publisher": "Tavily Web"} for row in result["sources"][:5]]
+                    return 200, {"results": rows}
+                except GuestFeatureError as exc:
+                    if exc.status == 429:
+                        return 429, {"error": "Free web search provider limit reached. Try again later.",
+                                     **({"retryAfter": exc.retry_after} if exc.retry_after else {})}
+                    if exc.status == 504:
+                        return 504, {"error": "Web search timed out. Try again later."}
+                    return 503, {"error": "Web search provider is temporarily unavailable."}
+                except Exception:
+                    # Never let an unexpected provider/transport exception
+                    # expose upstream details through the host error handler.
+                    return 503, {"error": "Web search provider is temporarily unavailable."}
+            finally:
+                quota.active.release()
+        finally:
+            self.workers.release()
+
     def _handle_images(self, guest):
         if self.images is None:
             return guest.send(503, {"error":"Guest image generation is off."})

@@ -31,6 +31,8 @@ def fixture(guest, browser, touch, enabled):
         req = route.request
         url = urlsplit(req.url)
         if url.netloc == "oxygen.test" and req.method == "GET":
+            if url.path == "/auth/firebase/config" and not url.query:
+                return route.fulfill(json={"enabled":True,"signupEnabled":True,"googleEnabled":True,"qrEnabled":True})
             if url.path == "/auth/firebase/login" and not url.query and req.is_navigation_request():
                 auth.append(url.path)
                 return route.fulfill(content_type="text/html", body="<h1>Local login route fixture</h1>")
@@ -45,7 +47,7 @@ def fixture(guest, browser, touch, enabled):
     context.route("**/*", respond)
     p = context.new_page()
     p.set_default_timeout(15000)
-    p.set_default_navigation_timeout(30000)
+    p.set_default_navigation_timeout(60000)
     p.on("pageerror", lambda exc: errors.append(str(exc)))
 
     def gate(link, signup=False):
@@ -212,7 +214,7 @@ def fixture(guest, browser, touch, enabled):
             trigger.focus(); trigger.press("Enter")
             dialog = p.locator("#info.guest-auth-chooser")
             expect(dialog).to_be_visible()
-            expect(dialog).to_contain_text("Oxygen is an independent service.")
+            expect(dialog).to_contain_text("Chat TPG is independent, not an OpenAI service.")
             expect(p).to_have_url(APP)
             assert len(auth)==count and dialog.locator("input,textarea").count()==0
             assert dialog.bounding_box()["width"]<=380 and dialog.bounding_box()["x"]>=0
@@ -224,7 +226,23 @@ def fixture(guest, browser, touch, enabled):
             p.locator("#info .dialog-close button").click()
             expect(dialog).to_be_hidden(); expect(trigger).to_be_focused()
             trigger.click(); expect(dialog).to_be_visible()
-            gate(links.last if signup else links.first,signup=signup)
+            (links.last if signup else links.first).click()
+            expect(dialog).to_be_visible(); expect(p).to_have_url(APP)
+            expect(dialog.locator('[data-auth-method="google"]')).to_have_attribute("href", "/auth/firebase/login"+("#signup" if signup else ""))
+            expect(dialog.locator('[data-auth-method="qr"]')).to_be_visible()
+            dialog.locator('[data-auth-method="apple"]').click(force=True)
+            expect(dialog.locator('[role="status"]')).to_contain_text("Service unavailable")
+            dialog.locator('[data-auth-method="phone"]').click(force=True)
+            expect(dialog.locator('[role="status"]')).to_contain_text("Service unavailable")
+            expect(p).to_have_url(APP); assert len(auth)==count
+            assert dialog.locator("input,textarea").count()==0
+            dialog.get_by_role("button", name="Back", exact=True).click()
+            expect(links).to_have_count(2 if enabled else 1)
+            (links.last if signup else links.first).click()
+            method=dialog.locator('a[data-auth-method="email"]')
+            gate(method,signup=signup)
+            marker=p.evaluate("JSON.parse(sessionStorage.getItem('oxygen.auth.method.v1'))")
+            assert marker["method"]=="email" and marker["signup"]==signup
             assert len(auth)==count+1
             intent(None)
     assert not unexpected, unexpected

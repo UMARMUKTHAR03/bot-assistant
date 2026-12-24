@@ -42,7 +42,7 @@ from backend.model import (
     DEFAULT_MODEL, HybridRouterAdapter, MockAdapter, ModelError, OllamaAdapter,
     ReplyCancelled, VoiceTurnCancelled, detect_auto_memory,
 )
-from backend.research import find_sources, research_unavailable, topic_for, search_configured_web
+from backend.research import find_sources, research_unavailable, topic_for, search_browser_web, browser_search_provider
 from backend.scheduler import DotScheduler
 from backend.tts_engine import synthesize_speech, tts_capabilities
 from backend.transcribe import (
@@ -1056,15 +1056,15 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(HTTPStatus.OK, filename.read_bytes(), content_type)
         elif path_only == "/manifest.webmanifest":
             manifest = {
-                "name": "Oxygen — Dot",
-                "short_name": "Oxygen",
+                "name": "Chat TPG — DOD",
+                "short_name": "Chat TPG",
                 "id": "/", "scope": "/",
                 "icons": [{"src": f"/icon-{s}.png", "type": "image/png", "sizes": f"{s}x{s}"} for s in (192,512)],
-                "shortcuts": [{"name":"New chat", "url":"/?view=new"}, {"name":"Dot", "url":"/?thread=dot"}],
+                "shortcuts": [{"name":"New chat", "url":"/?view=new"}, {"name":"DOD", "url":"/?thread=dot"}],
                 "start_url": "/",
                 "display": "standalone",
-                "background_color": "#000000",
-                "theme_color": "#000000",
+                "background_color": "#ffffff",
+                "theme_color": "#ffffff",
             }
             self._send(HTTPStatus.OK, json.dumps(manifest).encode("utf-8"), "application/manifest+json; charset=utf-8")
         elif path_only == "/api/status":
@@ -1858,10 +1858,34 @@ class Handler(BaseHTTPRequestHandler):
                 if accounts and not accounts.allow("browser-search:"+self.owner,6):
                     self._json(HTTPStatus.TOO_MANY_REQUESTS, {"error":"Search rate limit reached. Try again in a minute."})
                     return
-                results = search_configured_web(query,self.chat.state.get_config(),strict=True)
+                config = self.chat.state.get_config()
+                unified = getattr(self.server, "oxygen_unified", None)
+                guest = getattr(unified, "guest_api", None)
+                if accounts and guest is not None and guest.search is not None and browser_search_provider(config) == "builtin":
+                    # This is an explicit authenticated browser search only.
+                    # Same exact origin/transport as guest search plus the
+                    # original workspace document's non-credential context.
+                    from backend.accounts import digest
+                    if (set(data) - {"action", "query", "manual"}
+                            or "manual" in data and type(data["manual"]) is not bool
+                            or self.headers.get_all("Host") != [guest.host]
+                            or self.headers.get_all("Origin") != [guest.origin]
+                            or self.headers.get_all("Sec-Fetch-Site") not in (None, ["same-origin"])
+                            or self.headers.get_all("X-Oxygen-Workspace-Context") != [
+                                digest("oxygen-workspace-context-v1:" + self.session_id)]
+                            or guest.scheme == "https" and not (
+                                hasattr(self.request,"cipher") and callable(self.request.cipher)
+                                or guest.trusted_https_proxy and self.headers.get_all("X-Forwarded-Proto") == ["https"])):
+                        return self._json(HTTPStatus.FORBIDDEN, {"error": "Open the browser search from your current workspace."})
+                    status, reply = guest.search_for_workspace(query, self.client_address[0])
+                    if status != 200:
+                        return self._json(status, reply)
+                    results, source = reply["results"], "Tavily Web (shared free search)"
+                else:
+                    results, source = search_browser_web(query,config)
                 self.chat.browser.require_search(actor)
                 st = {**self.chat.browser.status(), "search":{"query":query.strip(),"results":visible_search_results(results),
-                       "source":"Configured web search"}}
+                       "source":source}}
             elif action == "control":
                 st = self.chat.browser.set_control(data.get("control"))
             elif action in ("click", "type", "key", "scroll", "back", "forward", "reload"):

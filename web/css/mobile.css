@@ -62,8 +62,9 @@
   .phone-tips {margin:1.9rem auto 0;border-top:1px solid var(--border);padding:1.4rem 0 0;max-width:24rem}
   .phone-tips button {font-size:1rem;text-align:left;letter-spacing:-.015em;justify-content:start;gap:.85rem; min-height:3rem;height:auto;font-weight:430;width:100%}
   .phone-tips .ui-icon {width:1.1rem;height:1.1rem;flex:none;color:#9c9c9c;fill:#aaa2}
-  .phone-tips .home-suggestion-row:nth-child(2) .suggestion-choice svg {color:#f5a645}
-  .phone-tips .home-suggestion-row:nth-child(3) .suggestion-choice svg {color:#2699f0}
+  .phone-tips .suggestion-choice[data-symbol="envelope"] svg {color:light-dark(#417ecb,#92bfff)}
+  .phone-tips .suggestion-choice[data-symbol="space"] svg {color:light-dark(#a36317,#ffc273)}
+  .phone-tips .suggestion-choice[data-symbol="reminder"] svg {color:light-dark(#467b54,#86d5a0)}
   .phone-home.is-empty-home .composer-stack:not(.phone-expanded) :is(#composer-model-pill,#voice-shortcut,#send) {display:none}
   .phone-home.is-empty-home .composer-stack:not(.phone-expanded) #message {text-align:center;grid-column:2;grid-row:2}
   .phone-home.is-empty-home .composer-stack:not(.phone-expanded) {padding:.15rem .34rem;min-height:3rem}

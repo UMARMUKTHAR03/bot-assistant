@@ -38,10 +38,12 @@ def journeys(p,width,height,touch):
     expect(dialog.locator('input[type=password]')).to_have_count(0)
     dialog.get_by_role('button',name='Close',exact=True).click()
     if OUT: p.screenshot(path=str(OUT/f'{width}-curated.png'))
-    # The 19 remaining reviewed IDs are visible in the default directory
-    # beneath the curated tools. Two more reviewed IDs are already curated.
+    # The 19 remaining reviewed IDs are prioritized, then ordinary recorded
+    # IDs complete the first page. Full catalog is reachable by default.
     reviewed=view.locator('.directory-reference-row')
-    expect(reviewed).to_have_count(19)
+    expect(reviewed).to_have_count(24)
+    expect(view.locator(".directory-record-count")).to_have_text("6,900 recorded listings")
+    expect(view.get_by_role("button",name="Next page")).to_be_enabled()
     for mark in registry():
         row=reviewed.filter(has=p.locator(f'.directory-art[data-reference-id="{mark["id"]}"]'))
         if mark["path"] in ("./assets/github-mark.svg","./assets/google-drive.png"):

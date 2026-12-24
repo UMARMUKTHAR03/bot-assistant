@@ -22,8 +22,8 @@ request=async(path,opts)=>{
  const body=JSON.parse(opts.body);fx.actions.push(body);
  if(body.action==="search"){
    if(fx.fail)throw Error("The configured search provider could not return valid results.");
-   const value={...fx.state,search:{query:body.query,results:fx.empty?[]:[
-   {title:"<script>literal</script>",detail:"provider snippet",url:"https://docs.python.org/3/",browserAllowed:true},
+   const value={...fx.state,search:{query:body.query,source:"Wikipedia article search (limited; not general web search)",results:fx.empty?[]:[
+   {title:"<script>literal</script>",publisher:"Wikipedia (EN)",detail:"provider snippet",url:"https://docs.python.org/3/",browserAllowed:true},
    {title:"Outside",detail:"informational only",url:"https://other.example/",browserAllowed:false}]}};
    if(fx.defer)return new Promise(resolve=>fx.finish=()=>resolve(value));
    return value;
@@ -54,7 +54,7 @@ def run():
                 p.goto(origin,wait_until="domcontentloaded");ready(p,"window.account&&!document.querySelector('#message').disabled")
                 p.evaluate("() => {"+FIXTURE+"}")
                 l=p.locator
-                if touch:l(".phone-tabs").get_by_role("button",name="Dot",exact=True).tap()
+                if touch:l(".phone-tabs").get_by_role("button",name="DOD",exact=True).tap()
                 else:l("#dot-mode-btn").click()
                 def openpane():
                     l("#assistant-menu summary").click();l("#assistant-computer").click()
@@ -64,6 +64,8 @@ def run():
                 address.fill("Oxygen keyword test");address.press("Enter")
                 expect(results).to_be_visible()
                 expect(results).to_contain_text("<script>literal</script>")
+                expect(results).to_contain_text("Wikipedia article search (limited; not general web search)")
+                expect(results).to_contain_text("Wikipedia (EN)")
                 expect(results.locator("script")).to_have_count(0)
                 expect(results.get_by_role("button",name="Open in Dot browser")).to_have_count(1)
                 expect(results).to_contain_text("Outside the managed browser")

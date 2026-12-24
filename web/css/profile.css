@@ -580,3 +580,17 @@
 @media(max-width:48rem),(pointer:coarse){
   #full-settings-view .settings-category-list .sidebar-item {min-height:44px}
 }
+
+/* Icon-led assistant actions in the compact profile sheet. */
+.assistant-profile-menu > button,
+.assistant-profile-menu .assistant-menu-subgroup > button {display:flex;align-items:center;gap:.6rem;}
+.assistant-profile-menu button > .ui-icon {flex:none;width:1rem;height:1rem;}
+.assistant-profile-menu button > span {flex:1;min-width:0;}
+.assistant-profile-menu > .assistant-menu-disclosure {justify-content:flex-start;}
+.assistant-profile-menu .assistant-menu-disclosure[aria-expanded=true] > .ui-icon {transform:none;}
+#account-menu-panel .account-menu-summary {padding:0;display:block}
+#account-menu-panel .account-menu-switcher {width:100%;min-width:0;padding-inline:.5rem}
+#account-menu-panel .account-menu-switcher .account-menu-label {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+#account-submenu-panel button[aria-current=true] > svg:last-child {margin-inline-start:auto}
+.directory-record-count {white-space:nowrap;color:var(--muted);font-size:.73rem}
+@media(max-width:42rem){#plugins-view .space-toolbar{flex-wrap:wrap}.directory-record-count{flex:none}}

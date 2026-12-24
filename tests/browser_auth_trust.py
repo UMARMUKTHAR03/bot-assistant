@@ -8,7 +8,7 @@ from shutil import copytree
 from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
-from browser_auth_reset import FILES, ORIGIN, ROOT, UI
+from tests.browser_auth_reset import FILES, ORIGIN, ROOT, UI
 
 VERIFICATION = "iFFlpB0a1oGagKmPK-S5Nhvbxm_atff78yzqtI_WcKU"
 REPO = "https://github.com/UMARMUKTHAR03/bot-assistant"
@@ -88,9 +88,9 @@ def run():
                 page = context.new_page()
                 page.goto(ORIGIN+"/oxygen-app/")
                 expect(page.locator('head meta[name="google-site-verification"]')).to_have_attribute("content", VERIFICATION)
-                expect(page.locator("#landing-disclosure")).to_have_text("Oxygen · Not an OpenAI service.")
+                expect(page.locator("#landing-disclosure")).to_have_text("Chat TPG · Independent, not an OpenAI service.")
                 expect(page.locator(".topbar .preview-badge")).to_have_count(0)
-                expect(page).to_have_title("Oxygen")
+                expect(page).to_have_title("Chat TPG")
                 expect(page.locator("#landing-disclosure a")).to_be_visible()
                 expect(page.locator("#landing-disclosure a")).to_have_attribute("href", REPO)
                 if theme=="dark": page.evaluate("document.documentElement.dataset.theme='dark'")
@@ -98,7 +98,7 @@ def run():
                 assert_readable(page.locator("#landing-disclosure a"))
 
                 expect(page.locator('input[type="password"]')).to_have_count(0)
-                page.locator('a[href="/auth/firebase/login"]:visible').first.click()
+                page.goto(ORIGIN+"/auth/firebase/login")
                 for signup in (False, True):
                     if signup:
                         page.goto(ORIGIN+"/auth/firebase/login#signup")
@@ -107,7 +107,7 @@ def run():
                     expect(page.locator("#auth-project")).to_be_visible()
                     expect(page.locator("#auth-project")).to_contain_text("not an OpenAI service")
                     expect(page.locator("#auth-project a")).to_have_attribute("href", REPO)
-                    expect(page.locator("#auth-password")).to_have_accessible_name("Oxygen password")
+                    expect(page.locator("#auth-password")).to_have_accessible_name("Chat TPG password")
                     expect(page.locator("#auth-password")).to_have_attribute("aria-describedby", "auth-password-help")
                     expect(page.locator("#auth-password-help")).to_be_visible()
                     expect(page.locator("#auth-password-help")).to_contain_text("Never enter your Google, Apple or ChatGPT password")

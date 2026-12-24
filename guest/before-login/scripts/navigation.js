@@ -131,7 +131,7 @@ function showPanel(key, focus=true) {
     if (link.dataset.panel === key) link.setAttribute("aria-current","page");
     else link.removeAttribute("aria-current");
   });
-  const brand=document.body.dataset.guestAuth?"Oxygen":uiText("Oxygen preview");
+  const brand=document.body.dataset.guestAuth?"Chat TPG":uiText("Oxygen preview");
   document.title=panel ? uiText(panel.title)+" · "+brand : brand;
   if (!panel) return;
   const back = document.createElement("a");

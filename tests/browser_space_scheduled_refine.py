@@ -54,7 +54,8 @@ def run():
                 def sidebar():
                     if touch and not p.evaluate("document.body.classList.contains('mobile-sidebar-open')"):
                         p.locator("#sidebar-toggle").click()
-                sidebar();p.locator(".sidebar-shortcut").filter(has_text="Images").click()
+                sidebar();p.locator("#sidebar-more-btn").click()
+                p.locator("#sidebar-more-menu").get_by_role("button",name="Images",exact=True).click()
                 space=p.locator("#space-view")
                 expect(space.get_by_role("button",name="Images",exact=True)).to_have_attribute("aria-pressed","true")
                 expect(space.get_by_role("button",name="Fixture photo.png",exact=True)).to_be_visible()

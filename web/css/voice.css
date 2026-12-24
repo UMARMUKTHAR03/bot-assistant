@@ -404,3 +404,8 @@ body.dot-call-active .chat-header:has(#call-options-toggle[aria-expanded=true]) 
 
 /* Keep the menu below the compact card on narrow screens and scroll its own contents if needed. */
 @media(max-width:42rem){.dot-call-secondary-menu{top:calc(100% + 8.75rem);max-height:calc(100dvh - 12.5rem);overflow:auto}}
+
+/* The interrupt action is available when there is real interruptible work,
+   but DOD does not expose a permanent startup/control label. */
+body.call-active .dot-call-secondary-menu > button[hidden] {display:none!important}
+body.call-active .dot-call-secondary-menu #call-interrupt::after {content:none}

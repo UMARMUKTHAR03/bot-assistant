@@ -294,6 +294,52 @@ def search_wikipedia(message):
     return results[:3]
 
 
+
+def browser_search_provider(config):
+    provider = (config or {}).get("search_provider", "builtin")
+    if os.getenv("BOT_HOSTED") == "1":
+        provider = os.getenv("BOT_SEARCH_PROVIDER", "builtin")
+    return provider
+
+
+def search_browser_web(query, config):
+    """Configured broad web search, or explicitly limited public Wiki search.
+
+    Default ("builtin") is keyless Wikipedia article search, not a pretend
+    general search engine. Never switch to a second provider silently when
+    the operator has explicitly configured one.
+    """
+    provider = browser_search_provider(config)
+    if provider != "builtin":
+        return search_configured_web(query, config, strict=True), "Configured web search"
+    if (not isinstance(query, str) or not query.strip() or len(query.strip()) > 160
+            or any(ord(c)<32 or 127<=ord(c)<=159 for c in query)):
+        raise ValueError("Enter a search query of 1–160 characters without control characters.")
+    lang = "ta" if re.search(r"[\u0b80-\u0bff]", query) else "en"
+    host = WIKI_HOSTS[lang]
+    path = ("/w/api.php?action=query&list=search&format=json&utf8=1&srnamespace=0&srlimit=3&srsearch="
+            + quote(query.strip(), safe=""))
+    data = _wiki_json(host, path)
+    items = data.get("query", {}).get("search") if isinstance(data, dict) and isinstance(data.get("query"), dict) else None
+    if not isinstance(items, list):
+        raise ValueError("Wikipedia article search is temporarily unavailable. General web search requires a configured provider.")
+    results = []
+    for item in items[:3]:
+        if not isinstance(item, dict):
+            continue
+        title, snippet = item.get("title"), item.get("snippet")
+        if not isinstance(title, str) or not title.strip() or not isinstance(snippet, str):
+            continue
+        title = " ".join(title.split())[:240]
+        detail = " ".join(html.unescape(re.sub(r"<[^>]+>", "", snippet)).split())[:500]
+        url = "https://" + host + "/wiki/" + quote(title.replace(" ", "_"), safe="")
+        results.append({
+            "title": title, "url": url, "detail": detail,
+            "publisher": f"Wikipedia ({lang.upper()})",
+        })
+    return results, "Wikipedia article search (limited; not general web search)"
+
+
 def search_configured_web(message, config, *, strict=False):
     provider = (config or {}).get("search_provider", "builtin")
     api_key = ((config or {}).get("search_api_key") or "").strip()

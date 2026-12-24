@@ -298,6 +298,7 @@
             await switchThread("__draft__");
             setDraftProject(created.name);
             $("#project-list").hidden = false;
+            $("#projects-toggle-btn").setAttribute("aria-expanded","true");
             syncShell();
         } catch (error) {showTurnStatus(error.message, true);}
     });
@@ -357,8 +358,16 @@
     }
     window.renderProjects = () => {
         const list = $("#project-list");
-        const names = projects();
-        list.replaceChildren(...names.map(name => {
+        const ordered=[...(window.projectCatalog || [])];
+        const manual=read("projectSort","updated")==="manual";
+        const saved=read("projectManualOrder",[]);
+        const ids=Array.isArray(saved)?saved:[];
+        const order=new Map(ids.map((id,i)=>[id,i]));
+        const latest=project=>Math.max(Date.parse(project.createdAt)||0,...threadListData.filter(c=>c.space===project.name).map(c=>Date.parse(c.updatedAt)||0));
+        const byUpdated=(a,b)=>latest(b)-latest(a)||a.name.localeCompare(b.name);
+        ordered.sort(manual?(a,b)=>(order.get(a.id)??Infinity)-(order.get(b.id)??Infinity)||byUpdated(a,b):byUpdated);
+        const names=ordered.map(p=>p.name);
+        list.replaceChildren(...names.map((name,index) => {
             const li = make("li", "", "project-row");
             const open = button(name, async () => {
                 sidebarSearchWrap.hidden = false;
@@ -383,6 +392,22 @@
                 edit.setAttribute("aria-label", edit.title);
                 edit.append(icon(remove ? "close" : "edit"));
                 li.append(edit);
+            }
+            if(manual && project){
+                for(const dir of [-1,1]){
+                    const label=(dir<0?"Move up ":"Move down ")+name;
+                    const move=button("",()=>{
+                        const next=ordered.map(p=>p.id),i=index+dir;
+                        if(i<0 || i>=next.length)return;
+                        [next[index],next[i]]=[next[i],next[index]];
+                        save("projectManualOrder",next);window.renderProjects();
+                        [...list.querySelectorAll("button")].find(b=>b.getAttribute("aria-label")===label)?.focus({preventScroll:true});
+                    },"icon-btn project-order-btn");
+                    const glyph=icon("chevron-right");glyph.style.transform="rotate("+(dir<0?-90:90)+"deg)";
+                    move.append(glyph);move.title=label;move.setAttribute("aria-label",label);
+                    move.disabled=index+dir<0 || index+dir>=ordered.length;
+                    li.append(move);
+                }
             }
             return li;
         }));
@@ -453,7 +478,9 @@
             if (["All","Actions"].includes(category)) {
                 const actions = [["New chat", newChatBtn], [assistantName, dotModeBtn], ["Space", sidebarSpaceBtn],
                     ["Plugins", sidebarPluginsBtn], ["Coding workspace",$("#more-coding-btn")],
-                    ["Scheduled tasks",$("#more-tasks-btn")], ["New project",$("#new-project-btn")]];
+                    ["Scheduled tasks",$("#more-tasks-btn")], ["Memory",$("#more-memory-btn")],
+                    ["Diagnostics",$("#more-diagnostics-btn")], ["Contact anywhere",$("#more-contact-btn")],
+                    ["New project",$("#new-project-btn")]];
                 for (const [name, action] of actions) {
                     if (name.toLowerCase().includes(filter.toLowerCase())) add(name, "chevron-right", () => action.click());
                 }
@@ -525,52 +552,274 @@
     }, true);
 
     const extraItems = [
-        ["Images", "images", () => openSpaceView("Images")],
-        ["Sites", "site", () => openSpaceView("Sites")],
-        ["Scheduled", "scheduled", () => $("#more-tasks-btn").click()],
+        ["Images", "sidebar-images", () => openSpaceView("Images")],
+        ["Sites", "sidebar-sites", () => openSpaceView("Sites")],
+        ["Scheduled", "sidebar-scheduled", () => $("#more-tasks-btn").click()],
+        ["Deep research", "sidebar-research", openDeepResearch],
         ["Memory", "bulb", () => $("#more-memory-btn").click()],
     ];
-    // Exactly one visible entry per pinned destination. The underlying Scheduled
-    // and Memory actions maintain their IDs so callers keep the same behaviour.
+    // More matches the observed sidebar order. Existing private workspace
+    // actions remain accessible through search, Settings and mobile navigation,
+    // not extra rows in this menu. No pretend map capability.
     const extraMenuOptions = new Map();
-    for (const [name, image, open] of extraItems.slice(0,2).reverse()) {
-        const option = button(name, () => {closeSidebarPopovers();open();});
-        option.prepend(icon(image));
-        extraMenuOptions.set(name, option);
-        sidebarMoreMenu.prepend(option);
+    const actionBank=make("div","","workspace-action-bank");actionBank.hidden=true;
+    for(const id of ["more-coding-btn","more-memory-btn","more-research-btn","more-contact-btn","more-diagnostics-btn"])actionBank.append($("#"+id));
+    document.body.append(actionBank);
+    for(const [name,glyph,open] of extraItems.slice(0,2)){
+        const option=button(name,()=>{closeSidebarPopovers();return open();});
+        option.prepend(icon(glyph));extraMenuOptions.set(name,option);
+        sidebarMoreMenu.append(option);
     }
-    for (const [name, id, symbol] of [["Scheduled","more-tasks-btn","scheduled"],["Memory","more-memory-btn","bulb"]]) {
-        const option = $("#"+id);
-        option.prepend(icon(symbol));
-        if (name === "Scheduled") option.lastChild.textContent = "Scheduled";
-        extraMenuOptions.set(name, option);
+    const scheduled=$("#more-tasks-btn");
+    scheduled.replaceChildren(icon("sidebar-scheduled"),make("span","Scheduled"));
+    extraMenuOptions.set("Scheduled",scheduled);
+    sidebarMoreMenu.append(scheduled);
+    const maps=make("button","","unavailable-menu-option");maps.type="button";maps.disabled=true;
+    maps.setAttribute("aria-label","Maps (unavailable)");
+    maps.append(icon("sidebar-map"),make("span","Maps"),make("small","Unavailable"));
+    sidebarMoreMenu.append(maps);
+    async function openDeepResearch(){
+        closeSidebarPopovers();closeMobileSidebar();closeSpaceView();
+        await switchThread("__draft__");research(true);
     }
-    for (const [id, symbol] of [["more-coding-btn","sidebar"],["more-research-btn","search"],
-        ["more-contact-btn","envelope"],["more-diagnostics-btn","gear"]]) $("#"+id).prepend(icon(symbol));
-    const groupHeading = make("div","Workspace tools","sidebar-more-heading");
-    sidebarMoreMenu.insertBefore($("#more-tasks-btn"),$("#more-coding-btn"));
-    sidebarMoreMenu.insertBefore($("#more-research-btn"),$("#more-coding-btn"));
-    sidebarMoreMenu.insertBefore(groupHeading,$("#more-coding-btn"));
+    const deep=button("Deep research",openDeepResearch);deep.prepend(icon("sidebar-research"));
+    deep.title="Prepare a research question using your configured provider";
+    extraMenuOptions.set("Deep research",deep);sidebarMoreMenu.append(deep);
+    // Fixed overlays are outside the sidebar's scroll/clipping container.
+    function positionSidebarMenu(menu,opener) {
+        if(menu.hidden) return;
+        const r=opener.getBoundingClientRect(), vp=window.visualViewport;
+        const left=vp?.offsetLeft||0,top=vp?.offsetTop||0,width=vp?.width||innerWidth,height=vp?.height||innerHeight;
+        const right=left+width,bottom=top+height,safe=8,gap=5;
+        menu.style.inset="auto";
+        menu.style.maxHeight=Math.max(44,Math.min(450,height-2*safe))+"px";
+        const sidebarRight=$("#sidebar").getBoundingClientRect().right;
+        const touch=mobileCall.matches || matchMedia("(pointer: coarse)").matches;
+        let y=r.top;
+        if(touch){
+            // Preserve a tappable opener even when a long menu cannot fit.
+            // Measure the menu first, then clamp to the actual side of the
+            // opener and let the menu itself scroll.
+            const above=Math.max(0,r.top-top-safe-gap);
+            const below=Math.max(0,bottom-safe-r.bottom-gap);
+            const preferBelow=menu.offsetHeight<=below || below>=above;
+            menu.style.maxHeight=Math.max(0,Math.min(450,preferBelow?below:above))+"px";
+            y=preferBelow?r.bottom+gap:r.top-gap-menu.offsetHeight;
+        }
+        const w=menu.offsetWidth,h=menu.offsetHeight;
+        const anchorRight=Math.max(r.right,sidebarRight);
+        let x=touch?r.left:anchorRight+6;
+        if(x+w>right-safe) x=touch?right-w-safe:r.left-w-6;
+        if(x<left+safe)x=left+safe;
+        menu.style.left=Math.max(left+safe,Math.min(x,right-w-safe))+"px";
+        menu.style.top=Math.max(top+safe,Math.min(y,bottom-h-safe))+"px";
+    }
+    document.body.append(sidebarMoreMenu,organizeMenu);
+    const projectSortBtn=button("",e=>{
+        e.stopPropagation();const open=projectSortMenu.hidden;
+        closeSidebarPopovers();
+        if(!open)return;
+        projectSortMenu.hidden=false;projectSortBtn.setAttribute("aria-expanded","true");
+        for(const option of projectSortMenu.querySelectorAll("[data-project-sort]"))option.setAttribute("aria-pressed",String(option.dataset.projectSort===read("projectSort","updated")));
+        positionSidebarMenu(projectSortMenu,projectSortBtn);
+        if(e.detail===0)projectSortGroup.focus();
+    },"icon-btn");
+    projectSortBtn.id="project-sort-btn";projectSortBtn.title="Sort projects";
+    projectSortBtn.setAttribute("aria-label","Sort projects");projectSortBtn.setAttribute("aria-expanded","false");projectSortBtn.setAttribute("aria-controls","project-sort-menu");
+    projectSortBtn.append(icon("sliders"));
+    const projectActions=make("div","","recents-actions");
+    $("#new-project-btn").before(projectActions);projectActions.append(projectSortBtn,$("#new-project-btn"));
+    const projectSortMenu=make("div","","sidebar-popover");projectSortMenu.id="project-sort-menu";projectSortMenu.hidden=true;
+    projectSortMenu.setAttribute("aria-label","Sort chats by");
+    const projectSortGroup=make("button","Sort chats by","organize-group-trigger");
+    projectSortGroup.type="button";projectSortGroup.append(icon("chevron-right"));
+    projectSortGroup.setAttribute("aria-controls","project-sort-submenu");projectSortGroup.setAttribute("aria-expanded","false");
+    const projectSortPanel=make("div","","sidebar-popover project-sort-submenu");projectSortPanel.id="project-sort-submenu";projectSortPanel.hidden=true;
+    projectSortMenu.append(projectSortGroup,projectSortPanel);
+    let projectSortTimer;
+    const resetProjectSort=()=>{
+        clearTimeout(projectSortTimer);projectSortPanel.hidden=true;projectSortGroup.setAttribute("aria-expanded","false");
+    };
+    function openProjectSortOptions(focus=false){
+        clearTimeout(projectSortTimer);
+        projectSortPanel.hidden=false;projectSortGroup.setAttribute("aria-expanded","true");
+        const touch=mobileCall.matches || matchMedia("(pointer: coarse)").matches;
+        projectSortPanel.classList.toggle("organize-submenu-inline",touch);
+        projectSortPanel.style.inset="auto";
+        if(touch)positionSidebarMenu(projectSortMenu,projectSortBtn);
+        else{
+            const a=projectSortMenu.getBoundingClientRect(),w=projectSortPanel.offsetWidth;
+            projectSortPanel.style.left=Math.max(8,a.right+w+14<=innerWidth?a.right+4:a.left-w-4)+"px";
+            projectSortPanel.style.top=Math.max(8,Math.min(a.top,innerHeight-projectSortPanel.offsetHeight-8))+"px";
+        }
+        if(focus)projectSortPanel.querySelector("button")?.focus({preventScroll:true});
+    }
+    projectSortGroup.addEventListener("pointerenter",e=>{if(fineHover.matches&&e.pointerType==="mouse")openProjectSortOptions();});
+    projectSortGroup.addEventListener("click",e=>{
+        e.stopPropagation();
+        if(fineHover.matches&&e.detail!==0){openProjectSortOptions();return;}
+        if(!projectSortPanel.hidden)resetProjectSort();else openProjectSortOptions(e.detail===0);
+        positionSidebarMenu(projectSortMenu,projectSortBtn);
+    });
+    projectSortGroup.addEventListener("keydown",e=>{if(e.key==="ArrowRight"){e.preventDefault();openProjectSortOptions(true);}});
+    for(const node of [projectSortGroup,projectSortPanel]){
+        node.addEventListener("pointerenter",()=>clearTimeout(projectSortTimer));
+        node.addEventListener("pointerleave",e=>{
+            if(!fineHover.matches||e.pointerType!=="mouse")return;
+            clearTimeout(projectSortTimer);projectSortTimer=setTimeout(()=>{
+                if(!projectSortGroup.matches(":hover,:focus-visible")&&!projectSortPanel.matches(":hover,:focus-within"))resetProjectSort();
+            },220);
+        });
+    }
+    for(const [id,label] of [["updated","Last updated"],["manual","Manual order"]]){
+        const option=button(label,()=>{
+            if(id==="manual" && !Array.isArray(read("projectManualOrder",null))){
+                const current=[...$("#project-list").querySelectorAll(".project-row .sidebar-item")].map(row=>row.textContent.trim());
+                save("projectManualOrder",current.map(name=>(window.projectCatalog||[]).find(p=>p.name===name)?.id).filter(Boolean));
+            }
+            save("projectSort",id);window.renderProjects();window.closeProjectSort();projectSortBtn.focus({preventScroll:true});
+        });
+        option.dataset.projectSort=id;option.setAttribute("aria-pressed","false");projectSortPanel.append(option);
+    }
+    document.body.append(projectSortMenu);
+    window.closeProjectSort=()=>{resetProjectSort();projectSortMenu.hidden=true;projectSortBtn.setAttribute("aria-expanded","false");};
+    projectSortMenu.addEventListener("keydown",e=>{if(e.key==="Escape"){e.preventDefault();e.stopPropagation();window.closeProjectSort();projectSortBtn.focus();}});
+    window.addEventListener("resize",()=>positionSidebarMenu(projectSortMenu,projectSortBtn));
+    // Space create is a real action through the existing private-workspace menu,
+    // independently focusable rather than a nested interactive button.
+    const spaceMain=$("#sidebar-space-btn"),spaceWrapper=make("div","","sidebar-space-wrap");
+    spaceMain.before(spaceWrapper);spaceWrapper.append(spaceMain);
+    const spaceCreate=button("",async()=>{
+        closeSidebarPopovers();await window.openSpaceView("Suggested");$("#space-view .ws-primary")?.click();
+    },"icon-btn sidebar-space-create");
+    spaceCreate.title="Create in Space";spaceCreate.setAttribute("aria-label","Create in Space");spaceCreate.append(icon("plus"));
+    spaceWrapper.append(spaceCreate);
+    function syncThreadListFade(){
+        const moreBelow=threadListEl.scrollHeight-threadListEl.clientHeight-threadListEl.scrollTop>2;
+        threadListEl.classList.toggle("has-scroll-fade",!threadListEl.hidden&&moreBelow);
+    }
+    threadListEl.addEventListener("scroll",syncThreadListFade,{passive:true});
+    new ResizeObserver(syncThreadListFade).observe(threadListEl);
+    new MutationObserver(syncThreadListFade).observe(threadListEl,{childList:true,attributes:true,attributeFilter:["hidden"]});
+    window.positionOrganizeMenu=()=>positionSidebarMenu(organizeMenu,recentsOrganizeBtn);
+    recentsOrganizeBtn.setAttribute("aria-controls",organizeMenu.id);
+    recentsOrganizeBtn.setAttribute("aria-expanded","false");
+    recentsOrganizeBtn.setAttribute("aria-haspopup","true");
+    // Sort and Filter groups open sideways after mouse hover or explicit
+    // keyboard/touch activation; the options retain their original action IDs.
+    let activeOrganizeGroup=null,organizeTimer;
+    function resetOrganizeSubmenu(){
+        clearTimeout(organizeTimer);
+        if(activeOrganizeGroup){
+            activeOrganizeGroup.trigger.setAttribute("aria-expanded","false");
+            activeOrganizeGroup.panel.hidden=true;
+            activeOrganizeGroup=null;
+        }
+    }
+    window.resetOrganizeSubmenu=resetOrganizeSubmenu;
+    function positionOrganizeSubmenu(panel,trigger) {
+        if(mobileCall.matches || matchMedia("(pointer: coarse)").matches) {
+            panel.classList.add("organize-submenu-inline");panel.style.inset="auto";
+            positionSidebarMenu(organizeMenu,recentsOrganizeBtn);
+            return;
+        }
+        panel.classList.remove("organize-submenu-inline");
+        const m=organizeMenu.getBoundingClientRect(),r=trigger.getBoundingClientRect();
+        panel.style.inset="auto";
+        const w=panel.offsetWidth;
+        panel.style.left=Math.max(8,m.right+w+14<=innerWidth?m.right+4:m.left-w-4)+"px";
+        panel.style.top=Math.max(8,Math.min(r.top,innerHeight-panel.offsetHeight-8))+"px";
+    }
+    function addOrganizeGroup(label,selector){
+        const trigger=make("button",label,"organize-group-trigger");trigger.type="button";
+        trigger.dataset.organizeGroup=label;
+        trigger.append(icon("chevron-right"));
+        const panel=make("div","","sidebar-popover organize-submenu");
+        panel.id="organize-submenu-"+label.toLowerCase().replace(/\s+/g,"-");
+        trigger.setAttribute("aria-controls",panel.id);trigger.setAttribute("aria-expanded","false");
+        panel.hidden=true;
+        const options=[...organizeMenu.querySelectorAll(selector)];
+        for(const option of options)panel.append(option);
+        organizeMenu.append(trigger,panel);
+        const group={trigger,panel};
+        function show(focus=false){
+            clearTimeout(organizeTimer);
+            if(activeOrganizeGroup!==group)resetOrganizeSubmenu();
+            activeOrganizeGroup=group;panel.hidden=false;trigger.setAttribute("aria-expanded","true");
+            positionOrganizeSubmenu(panel,trigger);
+            if(focus)panel.querySelector("button")?.focus({preventScroll:true});
+        }
+        trigger.addEventListener("pointerenter",e=>{if(fineHover.matches && e.pointerType==="mouse")show();});
+        trigger.addEventListener("click",e=>{
+            e.stopPropagation();
+            if(fineHover.matches && e.detail!==0){show();return;}
+            if(activeOrganizeGroup===group)resetOrganizeSubmenu();else show(e.detail===0);
+        });
+        trigger.addEventListener("keydown",e=>{if(e.key==="ArrowRight"){e.preventDefault();show(true);}});
+        panel.addEventListener("keydown",e=>{
+            if(["ArrowLeft","Escape"].includes(e.key)){e.preventDefault();e.stopPropagation();resetOrganizeSubmenu();trigger.focus();}
+        });
+        for(const node of [trigger,panel]){
+            node.addEventListener("pointerenter",()=>clearTimeout(organizeTimer));
+            node.addEventListener("pointerleave",e=>{
+                if(!fineHover.matches || e.pointerType!=="mouse")return;
+                clearTimeout(organizeTimer);organizeTimer=setTimeout(()=>{
+                    if(activeOrganizeGroup===group && !trigger.matches(":hover,:focus-visible") && !panel.matches(":hover,:focus-within"))resetOrganizeSubmenu();
+                },220);
+            });
+        }
+    }
+    organizeMenu.querySelectorAll(".attach-section-label,.menu-divider").forEach(e=>e.remove());
+    addOrganizeGroup("Sort by","[data-sort]");
+    addOrganizeGroup("Filter by","[data-filter],#filter-archived-btn");
+    organizeMenu.addEventListener("keydown",e=>{
+        if(e.key==="Escape"){e.preventDefault();e.stopPropagation();closeSidebarPopovers();recentsOrganizeBtn.focus();}
+    });
+    window.addEventListener("resize",()=>{window.positionOrganizeMenu();if(activeOrganizeGroup)positionOrganizeSubmenu(activeOrganizeGroup.panel,activeOrganizeGroup.trigger);});
     function positionMore() {
         if (sidebarMoreMenu.hidden) return;
         const r = sidebarMoreBtn.getBoundingClientRect();
-        if(mobileCall.matches){
-            const top=window.visualViewport?.offsetTop||0;
-            const height=window.visualViewport?.height||innerHeight;
-            const above=Math.max(0,r.top-top-10),below=Math.max(0,top+height-r.bottom-10);
-            sidebarMoreMenu.style.left="0";
-            sidebarMoreMenu.style.maxHeight=Math.max(44,Math.min(450,Math.max(above,below)))+"px";
-            sidebarMoreMenu.style.top=(below>=above?r.height+4:-sidebarMoreMenu.offsetHeight-4)+"px";
-        }else{
-            sidebarMoreMenu.style.maxHeight="";
-            sidebarMoreMenu.style.left = Math.max(8,Math.min(r.right + 8, innerWidth - sidebarMoreMenu.offsetWidth - 8)) + "px";
-            sidebarMoreMenu.style.top = Math.max(8,Math.min(r.top,innerHeight - sidebarMoreMenu.offsetHeight - 8))+"px";
-        }
+        positionSidebarMenu(sidebarMoreMenu,sidebarMoreBtn);
     }
     sidebarMoreBtn.setAttribute("aria-controls",sidebarMoreMenu.id);
-    sidebarMoreBtn.addEventListener("click",event=>{
+    sidebarMoreBtn.setAttribute("aria-haspopup","true");
+    const fineHover=matchMedia("(hover: hover) and (pointer: fine)");
+    let moreTimer;
+    function openMore(focus=false) {
+        clearTimeout(moreTimer);
+        if(sidebarMoreMenu.hidden) {
+            closeSidebarPopovers();
+            sidebarMoreMenu.hidden=false;
+            sidebarMoreBtn.setAttribute("aria-expanded","true");
+        }
         positionMore();
-        if (!sidebarMoreMenu.hidden && event.detail===0) sidebarMoreMenu.querySelector("button:not([hidden]):not(:disabled)")?.focus();
+        if(focus) sidebarMoreMenu.querySelector("button:not([hidden]):not(:disabled)")?.focus({preventScroll:true});
+    }
+    sidebarMoreBtn.addEventListener("pointerenter",event=>{
+        if(fineHover.matches && event.pointerType==="mouse") openMore();
+    });
+    function leaveMore(event) {
+        if(!fineHover.matches || event.pointerType!=="mouse") return;
+        clearTimeout(moreTimer);
+        moreTimer=setTimeout(()=>{
+            if(!sidebarMoreBtn.matches(":hover") && !sidebarMoreMenu.matches(":hover,:focus-within")) {
+                sidebarMoreMenu.hidden=true;
+                sidebarMoreBtn.setAttribute("aria-expanded","false");
+            }
+        },220);
+    }
+    sidebarMoreBtn.addEventListener("pointerleave",leaveMore);
+    sidebarMoreMenu.addEventListener("pointerleave",leaveMore);
+    sidebarMoreMenu.addEventListener("pointerenter",()=>clearTimeout(moreTimer));
+    sidebarMoreBtn.addEventListener("click",event=>{
+        event.stopPropagation();
+        if(fineHover.matches && event.detail!==0){openMore();return;}
+        if(sidebarMoreMenu.hidden)openMore(event.detail===0);
+        else closeSidebarPopovers();
+    });
+    sidebarMoreBtn.addEventListener("keydown",event=>{
+        if(event.key==="ArrowRight" || event.key==="ArrowDown"){event.preventDefault();openMore(true);}
+        else if(event.key==="Escape" && !sidebarMoreMenu.hidden){event.stopPropagation();event.preventDefault();closeSidebarPopovers();}
     });
     sidebarMoreMenu.addEventListener("keydown",event=>{
         if(event.key==="Escape"){event.preventDefault();event.stopPropagation();closeSidebarPopovers();sidebarMoreBtn.focus();return;}
@@ -585,7 +834,7 @@
     window.addEventListener("resize",positionMore);
     window.visualViewport?.addEventListener("resize",positionMore);
     function renderPins() {
-        const names = read("sidebarPins",["Images"]);
+        const names = read("sidebarPins",[]);
         document.querySelectorAll(".sidebar-shortcut").forEach(item=>item.remove());
         for (const [name,option] of extraMenuOptions) option.hidden=Array.isArray(names) && names.includes(name);
         for (const [name,image,open] of extraItems) {
@@ -599,7 +848,7 @@
     const customize = button("Customize sidebar",()=>{
         closeSidebarPopovers();
         const dialog = modal("Customize sidebar");
-        const names = read("sidebarPins",["Images"]);
+        const names = read("sidebarPins",[]);
         const pins = new Set(Array.isArray(names) ? names : []);
         dialog.append(make("p","Choose extra shortcuts for this browser."));
         for (const [name,image] of extraItems) {
@@ -924,7 +1173,10 @@
     };
 
     const repositionTools = () => {
-        if (!attachmentMenu.hidden) fitTools(attachmentMenu);
+        if (!attachmentMenu.hidden) {
+            fitTools(attachmentMenu);
+            window.positionAdditionalTools?.();
+        }
         const modelMenu = $(".model-select");
         if (modelMenu && !modelMenu.hidden) fitTools(modelMenu);
     };
@@ -1082,20 +1334,92 @@
     secondaryTools.setAttribute("role","group");
     secondaryTools.setAttribute("aria-label","Additional composer tools");
     secondaryTools.append(studyTool,planTool,flashcardTool,documentTool,scheduledTool,workHistoryTool);
+    const desktopToolHover = matchMedia("(min-width:60rem) and (hover:hover) and (pointer:fine)");
+    let moreHoverTimer = 0, morePinned = false;
+    function positionAdditionalTools() {
+        if (secondaryTools.hidden || attachmentMenu.hidden) return;
+        const vv = window.visualViewport;
+        const vx = vv?.offsetLeft ?? 0, vy = vv?.offsetTop ?? 0;
+        const vw = vv?.width ?? innerWidth, vh = vv?.height ?? innerHeight;
+        const menuBounds = attachmentMenu.getBoundingClientRect();
+        const row = moreTools.getBoundingClientRect();
+        const panelWidth = 272, gap = 4;
+        const rightSpace = vx + vw - menuBounds.right - gap;
+        const leftSpace = menuBounds.left - vx - gap;
+        const side = desktopToolHover.matches && typeof secondaryTools.showPopover === "function" &&
+            Math.max(rightSpace,leftSpace) >= panelWidth + 4;
+        if (!side) {
+            if (typeof secondaryTools.hidePopover === "function" && secondaryTools.matches(":popover-open")) secondaryTools.hidePopover();
+            secondaryTools.removeAttribute("popover");
+            secondaryTools.style.cssText = "";
+            return;
+        }
+        if (!secondaryTools.hasAttribute("popover")) {
+            secondaryTools.setAttribute("popover","manual");
+            secondaryTools.showPopover();
+        }
+        const left = rightSpace >= panelWidth + 4 ? menuBounds.right + gap : menuBounds.left - panelWidth - gap;
+        const maxHeight = Math.max(72, Math.min(vh-16, 336));
+        secondaryTools.style.cssText = "position:fixed;inset:auto;margin:0;width:"+panelWidth+"px;max-height:"+maxHeight+
+            "px;left:"+left+"px;top:"+Math.max(vy+8,Math.min(row.top,vy+vh-maxHeight-8))+"px";
+        const h=secondaryTools.getBoundingClientRect().height;
+        secondaryTools.style.top=Math.max(vy+8,Math.min(row.top,vy+vh-h-8))+"px";
+    }
+    function setMoreTools(open) {
+        clearTimeout(moreHoverTimer);
+        if (!open) {
+            morePinned=false;
+            if (typeof secondaryTools.hidePopover === "function" && secondaryTools.matches(":popover-open")) secondaryTools.hidePopover();
+            secondaryTools.removeAttribute("popover");
+            secondaryTools.style.cssText="";
+        }
+        secondaryTools.hidden=!open;
+        moreTools.setAttribute("aria-expanded",String(open));
+        if (!attachmentMenu.hidden) fitTools(attachmentMenu);
+        if (open) positionAdditionalTools();
+    }
     const moreTools = button("", () => {
-        secondaryTools.hidden = !secondaryTools.hidden;
-        moreTools.setAttribute("aria-expanded",String(!secondaryTools.hidden));
-        fitTools(attachmentMenu);
+        if (desktopToolHover.matches) {
+            // A hover-open menu is pinned by the first click instead of
+            // unexpectedly closing beneath the mouse.
+            if (morePinned) setMoreTools(false);
+            else {morePinned=true;setMoreTools(true);}
+        } else setMoreTools(secondaryTools.hidden);
     },"more-composer-tools");
     moreTools.id = "more-composer-tools";
     moreTools.setAttribute("aria-controls",secondaryTools.id);
     moreTools.setAttribute("aria-expanded","false");
     moreTools.append(icon("more"),make("span","More tools","tool-name"),icon("chevron-right"));
     attachmentMenu.append(moreTools,secondaryTools);
-    window.resetAdditionalTools=()=>{
-        secondaryTools.hidden=true;
-        moreTools.setAttribute("aria-expanded","false");
-    };
+    window.resetAdditionalTools=()=>setMoreTools(false);
+    window.positionAdditionalTools=positionAdditionalTools;
+    function scheduleMoreClose() {
+        clearTimeout(moreHoverTimer);
+        if (morePinned || !desktopToolHover.matches) return;
+        moreHoverTimer=setTimeout(()=>{
+            if (!moreTools.matches(":hover") && !secondaryTools.matches(":hover,:focus-within") && !morePinned) {
+                setMoreTools(false);
+            }
+        },180);
+    }
+    moreTools.addEventListener("pointerenter",event=>{
+        if (desktopToolHover.matches && event.pointerType==="mouse") setMoreTools(true);
+    });
+    moreTools.addEventListener("pointerleave",scheduleMoreClose);
+    secondaryTools.addEventListener("pointerenter",()=>clearTimeout(moreHoverTimer));
+    secondaryTools.addEventListener("pointerleave",scheduleMoreClose);
+    moreTools.addEventListener("keydown",event=>{
+        if(event.key==="ArrowRight"){
+            event.preventDefault();morePinned=true;setMoreTools(true);
+            secondaryTools.querySelector("button:not([hidden]):not(:disabled)")?.focus({preventScroll:true});
+        }
+    });
+    secondaryTools.addEventListener("keydown",event=>{
+        if(event.key==="ArrowLeft"){
+            event.preventDefault();setMoreTools(false);moreTools.focus({preventScroll:true});
+        }
+    });
+    attachmentMenu.addEventListener("scroll",positionAdditionalTools,{passive:true});
     // One directory entry: a publisher listing does not mean its service is connected.
     tool("Plugins and integrations","Browse Oxygen tools and check availability","plugins",()=>pluginsBtn.click());
     const classic = button("Switch layout",async () => {

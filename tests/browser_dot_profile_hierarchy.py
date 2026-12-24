@@ -13,7 +13,7 @@ def exercise(page,w,h,touch):
     page.on("pageerror",lambda exc: errors.append(str(exc)))
     loc=page.locator
     snap=lambda name: page.screenshot(path=OUTPUT/f"{w}-{name}.png")
-    if touch:loc(".phone-tabs").get_by_role("button",name="Dot",exact=True).tap()
+    if touch:loc(".phone-tabs").get_by_role("button",name="DOD",exact=True).tap()
     else:loc("#dot-mode-btn").click()
     expect(loc("#dot-intro")).to_be_visible()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
@@ -31,7 +31,15 @@ def exercise(page,w,h,touch):
     expect(advanced).to_have_attribute("aria-expanded","false")
     expect(menu.get_by_role("button",name="Delete assistant data")).not_to_be_visible()
     snap("menu")
-    advanced.click()
+    if touch:
+        advanced.tap()
+    else:
+        # No click required on fine-pointer desktop; moving into the
+        # separate side panel must keep its actions available.
+        advanced.hover()
+        expect(advanced).to_have_attribute("aria-expanded","true")
+        menu.get_by_role("button",name="Reboot assistant").hover()
+        expect(advanced).to_have_attribute("aria-expanded","true")
     sub=menu.locator("#assistant-menu-advanced").bounding_box()
     assert sub and sub["x"]>=0 and sub["x"]+sub["width"]<=w+.5,sub
     if touch: assert sub["y"]>menu_box["y"]
@@ -127,7 +135,7 @@ def exercise(page,w,h,touch):
     dlg=loc("#assistant-dialog")
     expect(dlg).to_be_visible()
     expect(dlg.locator("#avatar-name-input")).to_be_focused()
-    expect(dlg.locator("#avatar-name-input")).to_have_value("Dot")
+    expect(dlg.locator("#avatar-name-input")).to_have_value("DOD")
     dlg.locator("#assistant-dialog-close").click()
     expect(dlg).not_to_be_visible()
     # No action besides opening/cancelling dialogs; assistant remains intact.

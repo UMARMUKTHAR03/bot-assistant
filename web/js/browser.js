@@ -28,7 +28,7 @@ function closeBrowserPane() {
     address.placeholder = "Enter URL or search keywords";
     const searchHelp = document.createElement("p");
     searchHelp.id = "browser-search-help";
-    searchHelp.textContent = "Search sends your typed keywords to the configured web search provider. Public results are not verified by Oxygen.";
+    searchHelp.textContent = "Search sends only the typed keywords to the configured web provider, shared free web search, or Wikipedia article search when no web provider is available.";
     searchHelp.hidden = true;
     address.setAttribute("aria-describedby",searchHelp.id);
     const frameNote = document.createElement("p");
@@ -70,14 +70,14 @@ function closeBrowserPane() {
         const heading=document.createElement("h3");
         heading.textContent="Search results for "+view.query;
         const source=document.createElement("p");
-        source.textContent="Configured web search · Results from the provider; not independently verified.";
+        source.textContent=(typeof view.source==="string"?view.source:"Configured web search")+" · Public results are not independently verified.";
         const back=document.createElement("button");
         back.type="button";back.textContent="Return to browser page";
         back.onclick=()=>{clearSearch();addressDirty=false;address.value=state.active?state.url:"";render();void refreshFrame();};
         resultsPanel.replaceChildren(heading,source,back);
         if(!view.results.length) {
             const empty=document.createElement("p");
-            empty.textContent="No displayable matches from the configured provider.";
+            empty.textContent="No displayable matches from this provider.";
             resultsPanel.append(empty);
         }
         for (const result of view.results) {
@@ -86,7 +86,11 @@ function closeBrowserPane() {
             url.textContent=result.url;
             url.className="browser-result-url";
             detail.textContent=result.detail;
-            row.append(title,url,detail);
+            if(result.publisher) {
+                const publisher=document.createElement("p");
+                publisher.textContent=result.publisher;
+                row.append(title,publisher,url,detail);
+            } else row.append(title,url,detail);
             if(result.browserAllowed) {
                 const open=document.createElement("button");
                 open.type="button";open.textContent="Open in Dot browser";
@@ -188,7 +192,7 @@ function closeBrowserPane() {
             if (!addressDirty && !resultsVisible && !searching) address.value = state.url;
         } else { el("external").removeAttribute("href"); el("external").hidden = true; }
         status.hidden = !ending && !connecting && !lastError && !searching;
-        status.textContent = ending ? "Ending browser session…" : searching ? "Searching configured web provider…" : lastError || "Connecting to browser…";
+        status.textContent = ending ? "Ending browser session…" : searching ? "Searching…" : lastError || "Connecting to browser…";
         retry.hidden = !pollError || pending || ending;
         button.disabled = queued > 0 || pollError || connecting;
         help.textContent = loading || ending ? "" : pollError ? "The browser connection is unavailable. Retry to reconnect." : active && !frameUrl ? "Browser page opened; waiting for its image." :  "This separate Oxygen browser does not control your computer or personal tabs. " + (state.restricted

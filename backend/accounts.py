@@ -115,6 +115,13 @@ class Accounts:
             # The client distinguishes account-session failures from unrelated
             # provider errors. It never tries to silently renew credentials.
             h.workspace_sign_in = "/auth/firebase/login" if unified else "/"
+            # OAuth top-level returns need a safe recovery page if the
+            # external navigation omitted the session cookie. API 401s still
+            # lock a stale workspace, and a different login cannot claim state.
+            if unified and context is None and path == "/provider-auth/openrouter/callback":
+                from backend.hosted_oauth import callback_session_required
+                if callback_session_required(h):
+                    return False
             if h.command == "POST":
                 h.close_connection = True
             h._json(401, {"error": "Sign in to continue."})

@@ -45,7 +45,7 @@ copyFileSync(join(root,"guest/public-preview/unified-guest-router.js"),join(gues
 for (const file of ["demo-auth.js","chooser-preview.js"]) unlinkSync(join(guest,"scripts",file));
 // The standalone preview badge describes the offline build, not this site.
 replaceOnce("index.html",'<span class="preview-badge">Public demo</span>',"");
-replaceOnce("index.html","<title>Oxygen · Public demo</title>","<title>Oxygen</title>");
+replaceOnce("index.html","<title>Oxygen · Public demo</title>","<title>Chat TPG</title>");
 copyFileSync(join(root,"guest/public-preview/guest-voice.js"),join(guest,"scripts/guest-voice.js"));
 // The unified runtime provisions bounded guest chat + mic together. Keep the
 // button inert until its controller really initializes; don't inherit the
@@ -61,14 +61,19 @@ if (!markup.includes('href="#login"')) throw Error("Missing released login links
 writeFileSync(entryPage,markup
   .replace('<html lang="en">', '<html lang="en" data-theme="light">')
   .replace('<body class="sidebar-closed"', '<body class="sidebar-closed" data-guest-auth="login"')
-  .replaceAll('href="#login"','href="/auth/firebase/login"')
+  .replaceAll('> Oxygen</a>', '> Chat TPG</a>')
+  .replaceAll('aria-label="Oxygen home"', 'aria-label="Chat TPG home"')
+  .replaceAll('aria-label="Ask Oxygen"', 'aria-label="Ask Chat TPG"')
+  .replaceAll('>Message Oxygen</span>', '>Message Chat TPG</span>')
+  .replaceAll('data-oxygen-text="Message Oxygen"', 'data-oxygen-text="Message Chat TPG"')
+  .replaceAll('href="#login"', 'href="/auth/firebase/login"')
   .replace('href="#login?view=chat-search" aria-haspopup="dialog"','href="/auth/firebase/login"')
   .replaceAll('href="#signup"','hidden data-signup-gate href="/auth/firebase/login"')
   .replaceAll("Try the demo sign-in flow. This preview does not browse, compare sources or save research reports.","Guest research briefs are off in this build. Signing in does not run research.")
   .replaceAll("Learn more about preview data","Data use")
   .replaceAll("Try a sample workspace without creating an account.","Sign in to open your Oxygen workspace.")
   .replace("Public Oxygen Chat and dictation preview. Accounts and search are off.","Public Oxygen guest chat, dictation and account sign-in.")
-  .replace("Limited public Chat and dictation. Voice calls, web search and accounts are off.",'<a href="https://github.com/UMARMUKTHAR03/bot-assistant" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Oxygen</a> · Not an OpenAI service.'));
+  .replace("Limited public Chat and dictation. Voice calls, web search and accounts are off.",'<a href="https://github.com/UMARMUKTHAR03/bot-assistant" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Chat TPG</a> · Independent, not an OpenAI service.'));
 
 
 // Public ownership proof supplied by this deployment's owner. The unified guest

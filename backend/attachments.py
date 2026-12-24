@@ -31,7 +31,7 @@ MAX_TOTAL_ATTACHMENT_BYTES = 48 * 1024
 
 TEXT_EXTENSIONS = {
     ".py", ".js", ".ts", ".jsx", ".tsx", ".css", ".sql", ".go", ".rs", ".java", ".c", ".cpp", ".h", ".sh",
-    ".eml", ".txt", ".md", ".markdown", ".csv", ".tsv", ".json", ".log", ".yaml", ".yml", ".xml", ".html", ".htm",
+    ".eml", ".txt", ".md", ".markdown", ".csv", ".tsv", ".json", ".ipynb", ".log", ".yaml", ".yml", ".xml", ".html", ".htm",
 }
 DOC_EXTENSIONS = {".pdf", ".docx", ".xlsx", ".pptx"}
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif"}

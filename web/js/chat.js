@@ -36,7 +36,7 @@ let composing = false;
 let handleCallText;
 let chatTail = Promise.resolve();
 let assistantPaused = false;
-let assistantName = "Dot";
+let assistantName = "DOD";
 let assistantGeneration = 0;
 let workspaceSessionBlocked = false;
 const workspaceSessionAbort = new AbortController();
@@ -207,7 +207,7 @@ function requireWorkspaceSignIn(signIn) {
     });
     panel.append(title, explanation, login, reload);
     document.body.append(panel);
-    document.title = "Sign in to Oxygen again";
+    document.title = "Sign in to Chat TPG again";
     login.focus();
 }
 
@@ -2147,6 +2147,7 @@ function restoreChatDraft({ message, files }) {
 function setAttachmentMenu(open) {
     attachmentMenu.hidden = !open;
     attach.setAttribute("aria-expanded", String(open));
+    if (!open) window.resetAdditionalTools?.();
     if (open) {
         window.resetAdditionalTools?.();
         window.syncAttachmentChoices?.();
@@ -2375,7 +2376,10 @@ function closeSidebarPopovers() {
     }
     if (organizeMenu) {
         organizeMenu.hidden = true;
+        recentsOrganizeBtn?.setAttribute("aria-expanded", "false");
+        window.resetOrganizeSubmenu?.();
     }
+    window.closeProjectSort?.();
     if (threadContextMenu) {
         threadContextMenu.hidden = true;
         contextTargetRow?.querySelector?.(".thread-more-btn")?.setAttribute("aria-expanded","false");
@@ -2395,12 +2399,9 @@ function renderThreadRow(conv) {
     titleSpan.className = "thread-title-text";
     titleSpan.textContent = (conv.space && conv.space !== "General") ? `${conv.title} · ${conv.space}` : conv.title;
     selectBtn.append(titleSpan);
-    if (conv.pinned || conv.locked) {
+    if (conv.locked) {
         const badges = document.createElement("span");
         badges.className = "thread-badges";
-        if (conv.pinned) {
-            badges.innerHTML += '<svg class="ui-icon" aria-label="Pinned"><use href="#icon-pin"/></svg>';
-        }
         if (conv.locked) {
             badges.innerHTML += '<svg class="ui-icon" aria-label="Locked"><use href="#icon-lock"/></svg>';
         }
@@ -2421,7 +2422,21 @@ function renderThreadRow(conv) {
         event.stopPropagation();
         openThreadContextMenu(conv, row);
     });
-    row.append(selectBtn, moreBtn);
+    const pinBtn = document.createElement("button");
+    pinBtn.type="button";pinBtn.className="thread-pin-btn";
+    pinBtn.dataset.threadId=conv.id;
+    pinBtn.title=conv.pinned?"Unpin chat":"Pin chat";
+    pinBtn.setAttribute("aria-label",conv.pinned?"Pinned":"Pin "+conv.title);
+    pinBtn.setAttribute("aria-pressed",String(Boolean(conv.pinned)));
+    pinBtn.innerHTML='<svg class="ui-icon" aria-hidden="true"><use href="#icon-pin"/></svg>';
+    pinBtn.addEventListener("click",async event=>{
+        event.stopPropagation();closeSidebarPopovers();
+        try {
+            await runThreadAction("pin",conv,{pinned:!conv.pinned});
+            if(event.detail===0)[...threadListEl.querySelectorAll(".thread-pin-btn")].find(b=>b.dataset.threadId===conv.id)?.focus({preventScroll:true});
+        }catch(error){showTurnStatus(error.message,true);}
+    });
+    row.append(selectBtn,pinBtn,moreBtn);
     return row;
 }
 
@@ -2658,6 +2673,8 @@ async function switchThread(threadId) {
     clearReplyQuote();
     clearAttachments();
     showTurnStatus("");
+    // Do not save provisional dictation into another chat or draft.
+    if (typeof capture !== "undefined" && capture) cancelMic("", false);
     window.changeDraft?.(threadId);
     window.draftProject = "";
     window.draftProjectId = null;
@@ -2691,7 +2708,7 @@ async function switchThread(threadId) {
     if (empty) {
         empty.textContent = isTemp
             ? "Temporary chat — messages here are not saved to history or memory."
-            : `Your conversation with ${isDot ? assistantName : "Oxygen"} will appear here.`;
+            : `Your conversation with ${isDot ? assistantName : "Chat TPG"} will appear here.`;
     }
     if (typeof syncCallSurface === "function") {
         syncCallSurface();
@@ -2763,15 +2780,7 @@ sidebarSearchBtn?.addEventListener("click", () => {
 
 sidebarSearchInput?.addEventListener("input", renderFilteredConversations);
 
-sidebarMoreBtn?.addEventListener("click", (event) => {
-    event.stopPropagation();
-    const willOpen = sidebarMoreMenu?.hidden;
-    closeSidebarPopovers();
-    if (sidebarMoreMenu && willOpen) {
-        sidebarMoreMenu.hidden = false;
-        sidebarMoreBtn.setAttribute("aria-expanded", "true");
-    }
-});
+// More's desktop hover and touch/keyboard disclosure are handled in shell.js.
 
 document.querySelector("#more-contact-btn")?.addEventListener("click", () => {
     closeSidebarPopovers();
@@ -2782,6 +2791,7 @@ document.querySelector("#more-contact-btn")?.addEventListener("click", () => {
 recentsToggleBtn?.addEventListener("click", () => {
     if (threadListEl) {
         threadListEl.hidden = !threadListEl.hidden;
+        recentsToggleBtn.setAttribute("aria-expanded", String(!threadListEl.hidden));
     }
 });
 
@@ -2791,6 +2801,9 @@ recentsOrganizeBtn?.addEventListener("click", (event) => {
     closeSidebarPopovers();
     if (organizeMenu && willOpen) {
         organizeMenu.hidden = false;
+        recentsOrganizeBtn.setAttribute("aria-expanded", "true");
+        window.positionOrganizeMenu?.();
+        if(event.detail===0) organizeMenu.querySelector("button")?.focus({preventScroll:true});
     }
 });
 
@@ -2799,6 +2812,7 @@ organizeMenu?.addEventListener("click", (event) => {
     if (!btn) {
         return;
     }
+    if (btn.dataset.organizeGroup) return;
     if (btn.dataset.sort) {
         sidebarSort = btn.dataset.sort;
     } else if (btn.dataset.filter) {
@@ -2944,7 +2958,7 @@ threadContextMenu?.addEventListener("click", async (event) => {
 });
 
 document.addEventListener("click", (event) => {
-    if (!event.target.closest("#sidebar-more-menu, #sidebar-more-btn, #organize-menu, #recents-organize-btn, #thread-context-menu, .thread-more-btn")) {
+    if (!event.target.closest("#sidebar-more-menu, #sidebar-more-btn, #organize-menu, #recents-organize-btn, #thread-context-menu, .thread-more-btn, #project-sort-menu, #project-sort-btn")) {
         closeSidebarPopovers();
     }
 });

@@ -35,7 +35,7 @@ function publicPreviewLimitHint(response) {
  }
  panels.terms.intro="Public AI replies can be wrong. Do not rely on them for important decisions or share sensitive information.";
  $("conversation-disclosure").removeAttribute("data-oxygen-text");
- $("conversation-disclosure").textContent="Oxygen can make mistakes. Verify important replies.";
+ $("conversation-disclosure").textContent=(document.body.dataset.guestAuth?"Chat TPG":"Oxygen")+" can make mistakes. Verify important replies.";
  const status=(t,s)=>{t.article.querySelector(".message-text").textContent=s;say(s);};
  function finish(t,pointerStop=false){
   clearTimeout(t.timer);if(request!==t)return false;

@@ -1,6 +1,7 @@
 """Optional provider authorization, separate from Firebase and raw local keys."""
 import base64
 import hashlib
+import html
 import re
 import secrets
 import threading
@@ -12,6 +13,12 @@ DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file"
 DRIVE_CALLBACK = "/provider-auth/drive/callback"
 OPENROUTER_CALLBACK = "/provider-auth/openrouter/callback"
 FREE_MODEL = "openrouter/free"
+DRIVE_IMPORT_MAX = 20 * 1024 * 1024
+
+
+def drive_import_limit():
+    from backend import storage
+    return min(DRIVE_IMPORT_MAX, storage.REMOTE_BLOB_MAX) if storage.remote_enabled() else DRIVE_IMPORT_MAX
 
 
 class Ephemeral:
@@ -220,6 +227,55 @@ def clean_redirect(h, path):
     h.end_headers()
 
 
+
+def callback_session_required(h):
+    """Recover a missing navigation cookie without authorizing another session.
+
+    Some external/in-app browsers omit the Lax cookie on the initial return.
+    A user-initiated link on our own HTTPS origin gives the same browser one
+    chance to send its existing cookie. A new login has a different session
+    digest and cannot consume the original pending PKCE state.
+    """
+    manager = getattr(h.server, "hosted_oauth", None)
+    if (not manager or not manager.enabled("openrouter") or h.command != "GET"
+            or h.headers.get_all("Host") != [manager.host]
+            or h.path.partition("?")[0] != OPENROUTER_CALLBACK):
+        return False
+    retry = ""
+    try:
+        query = urlsplit(h.path).query
+        if len(query) <= 4096:
+            q = parse_qs(query, keep_blank_values=True, max_num_fields=8)
+            state, code = q.get("state", []), q.get("code", [])
+            if ("error" not in q and "_retry" not in q and len(state) == len(code) == 1
+                    and re.fullmatch(r"[A-Za-z0-9_-]{43}", state[0])
+                    and re.fullmatch(r"[!-~]{1,2048}", code[0])):
+                # Never use an incoming redirect destination, echo arbitrary
+                # parameters, or allow external scripts, iframes or referrers.
+                target = OPENROUTER_CALLBACK + "?" + urlencode({
+                    "state": state[0], "code": code[0], "_retry": "1"})
+                retry = '<p><a href="' + html.escape(target, quote=True) + '">Retry in this browser</a></p>'
+    except (ValueError, TypeError):
+        pass
+    body = ("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
+            "<title>Restore your Oxygen session</title><h1>Sign in session required</h1>"
+            "<p>The original workspace session was not available on return from OpenRouter. "
+            "This authorization response did not connect a key to Oxygen.</p>" + retry +
+            "<p>If retry still fails, return to your original browser, sign in to Oxygen and start a fresh connection. "
+            "A fresh login cannot reuse this authorization. Review any created key on the OpenRouter account page.</p>"
+            "<p><a href='/'>Return to Oxygen</a></p>").encode()
+    h.send_response(401)
+    for key, value in (
+        ("Content-Type", "text/html; charset=utf-8"), ("Content-Length", str(len(body))),
+        ("Cache-Control", "no-store"), ("Referrer-Policy", "no-referrer"),
+        ("X-Content-Type-Options", "nosniff"), ("X-Frame-Options", "DENY"),
+        ("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'")):
+        h.send_header(key, value)
+    h.end_headers()
+    h.wfile.write(body)
+    return True
+
+
 def handle(h, root):
     """Called only after accounts has authenticated the owner and session."""
     path = h.path.partition("?")[0]
@@ -290,6 +346,8 @@ def handle(h, root):
         return h._json(404, {"error": "Provider connection unavailable."})
     action = path.removeprefix("/provider-auth/drive/")
     try:
+        if action == "state" and h.command == "GET" and h.path == path:
+            return h._json(200, {"connected": bool(manager.store.get((session,"drive","credential"),owner)), "maxBytes": drive_import_limit()})
         if action == "start" and h.command == "POST":
             if h._read_json_body(128) != {}:
                 raise ValueError("Invalid request.")
@@ -336,7 +394,7 @@ def handle(h, root):
             if not token:
                 raise ValueError("Connection expired. Reconnect to Google Drive.")
             return h._json(200, {"accessToken": token, "pickerKey": manager.drive["picker_key"],
-                                 "appId": manager.drive["project_number"]})
+                                 "appId": manager.drive["project_number"], "maxBytes": drive_import_limit()})
     except ValueError:
         if action == "callback":
             return clean_redirect(h, "/provider-auth/drive/failed")

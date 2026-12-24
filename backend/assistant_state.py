@@ -15,7 +15,7 @@ from backend.vault import reveal, seal
 from backend.research import terms
 
 
-DEFAULT_NAME = "Dot"
+DEFAULT_NAME = "DOD"
 AVATARS = {
     "cloud", "moon", "sprout", "kite", "pebble", "lantern", "star", "raindrop",
     "bot-yellow", "bot-tri", "bot-heart", "bot-sun", "bot-frog", "bot-bunny", "bot-cap",
@@ -71,6 +71,7 @@ class AssistantState:
                 CREATE TABLE IF NOT EXISTS assistant_profile (
                     id INTEGER PRIMARY KEY CHECK (id = 1),
                     name TEXT NOT NULL,
+                    name_default_version INTEGER NOT NULL DEFAULT 1,
                     avatar TEXT NOT NULL,
                     instructions TEXT NOT NULL DEFAULT '',
                     paused INTEGER NOT NULL DEFAULT 0,
@@ -155,6 +156,16 @@ class AssistantState:
                 connection.execute("ALTER TABLE call_ends ADD COLUMN thread_id TEXT NOT NULL DEFAULT 'dot'")
             if "online_research" not in {row[1] for row in connection.execute("PRAGMA table_info(assistant_profile)")}:
                 connection.execute("ALTER TABLE assistant_profile ADD COLUMN online_research INTEGER NOT NULL DEFAULT 0")
+            if "name_default_version" not in {row[1] for row in connection.execute("PRAGMA table_info(assistant_profile)")}:
+                # One-time legacy-default migration. Preserve a customized name
+                # (including an explicitly renamed Dot) and its saved history.
+                connection.execute("ALTER TABLE assistant_profile ADD COLUMN name_default_version INTEGER NOT NULL DEFAULT 1")
+                connection.execute(
+                    """UPDATE assistant_profile SET name = ?
+                       WHERE id = 1 AND name = 'Dot'
+                       AND NOT EXISTS (SELECT 1 FROM assistant_activity WHERE event = 'Assistant renamed')""",
+                    (DEFAULT_NAME,),
+                )
             connection.execute(
                 "INSERT OR IGNORE INTO assistant_profile (id, name, avatar) VALUES (1, ?, 'cloud')",
                 (DEFAULT_NAME,),
@@ -170,8 +181,9 @@ class AssistantState:
                 (DEFAULT_NAME, now, now),
             )
             connection.execute(
-                "UPDATE conversations SET title = ? WHERE id = 'dot' AND title IN ('Dot', 'Local Assistant')",
-                (DEFAULT_NAME,),
+                """UPDATE conversations SET title = ? WHERE id = 'dot' AND title IN ('Dot', 'Local Assistant')
+                   AND (SELECT name FROM assistant_profile WHERE id=1) = ?""",
+                (DEFAULT_NAME, DEFAULT_NAME),
             )
 
             for key, raw in connection.execute("SELECT key, value FROM assistant_config").fetchall():

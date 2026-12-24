@@ -20,11 +20,11 @@ def exercise(p,w,h,touch):
     expect(menu).to_be_visible()
     primary=menu.locator(":scope > button")
     expect(primary).to_have_count(6)
-    assert [b.inner_text().strip() for b in primary.all()]==["Plans & usage","Personalize","Settings","Account","Help","Log out"]
+    assert [b.inner_text().strip() for b in primary.all()]==["Upgrade plan","Personalization","Profile","Settings","Help","Log out"]
     expect(menu.locator(":scope > button > .ui-icon:first-child")).to_have_count(6)
-    # Two additional chevrons indicate the actionable Account and Help submenus.
+    # Two additional chevrons indicate the actionable Help and Log out submenus.
     expect(menu.locator(":scope > button > .ui-icon")).to_have_count(8)
-    for label in ("Account", "Help"):
+    for label in ("Help", "Log out"):
         expect(menu.get_by_role("button",name=label,exact=True)).to_have_attribute("aria-expanded","false")
     expect(primary.last).to_have_text("Log out")
     b=menu.bounding_box();assert b["x"]>=0 and b["y"]>=0 and b["x"]+b["width"]<=w+1

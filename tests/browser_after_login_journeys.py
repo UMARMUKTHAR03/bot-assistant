@@ -25,7 +25,7 @@ def journeys(p, width, height, touch):
         p.locator('#message').fill(text); p.locator('#send').click()
         expect(p.locator('#messages .assistant').last).to_contain_text(text)
     def archived_toggle():
-        side('#recents-organize-btn'); p.locator('#filter-archived-btn').click()
+        side('#recents-organize-btn'); p.locator("#organize-menu [data-organize-group='Filter by']").click();p.locator('#filter-archived-btn').click()
     A='Cobalt fixture'; B='Saffron fixture'; R='Renamed cobalt'
     turn(A); side('#new-chat-btn'); expect(p.locator('#messages .message')).to_have_count(0); turn(B)
     choose(A); expect(p.locator('#messages')).to_contain_text(A); expect(p.locator('#messages')).not_to_contain_text(B)

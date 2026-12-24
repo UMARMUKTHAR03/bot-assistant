@@ -59,7 +59,7 @@ def exercise(browser,origin,width,height):
     def inside(element):
         b=element.bounding_box()
         assert b and b["x"]>=-.5 and b["y"]>=-.5 and b["x"]+b["width"]<=width+.5 and b["y"]+b["height"]<=height+.5,b
-    if phone:go(loc(".phone-tabs").get_by_role("button",name="Dot",exact=True))
+    if phone:go(loc(".phone-tabs").get_by_role("button",name="DOD",exact=True))
     else:go(loc("#dot-mode-btn"))
     go(loc("#assistant-menu summary"));go(loc("#assistant-computer"))
     expect(loc("#browser-control-bar")).to_be_visible()

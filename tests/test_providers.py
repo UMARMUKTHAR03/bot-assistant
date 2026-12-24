@@ -154,6 +154,8 @@ class ProviderTests(unittest.TestCase):
     def test_public_install_assets_and_private_workspace(self):
         manifest = self.a.get("/manifest.webmanifest").json()
         self.assertEqual(manifest["display"],"standalone")
+        self.assertEqual(manifest["background_color"],"#ffffff")
+        self.assertEqual(manifest["theme_color"],"#ffffff")
         for icon in manifest["icons"]:
             self.assertEqual(self.a.get(icon["src"]).headers["content-type"],"image/png")
         self.assertEqual(self.a.get("/sw.js").status_code,200)

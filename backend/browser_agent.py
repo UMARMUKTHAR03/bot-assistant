@@ -17,7 +17,7 @@ VIEWPORT = {"width": 1024, "height": 640}
 # curated public origins are available, with no credentials or cookie jar.
 PUBLIC_SITES = frozenset("""
 example.com www.example.com www.iana.org www.bing.com www.google.com
-www.wikipedia.org en.wikipedia.org github.com github.githubassets.com
+www.wikipedia.org en.wikipedia.org ta.wikipedia.org github.com github.githubassets.com
 docs.github.com python.org www.python.org docs.python.org pypi.org
 developer.mozilla.org www.w3.org www.rfc-editor.org www.nasa.gov
 """.split())

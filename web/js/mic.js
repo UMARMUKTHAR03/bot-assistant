@@ -11,14 +11,21 @@ const MIC_SAMPLE_RATE = 16_000;
 const CHUNK_SOFT_FRAMES = 18 * MIC_SAMPLE_RATE;
 const CHUNK_HARD_FRAMES = 25 * MIC_SAMPLE_RATE;
 const SILENCE_FLUSH_FRAMES = Math.round(0.4 * MIC_SAMPLE_RATE);
+const LIVE_PHRASE_FRAMES = Math.round(1.25 * MIC_SAMPLE_RATE);
+const LIVE_SILENCE_FRAMES = Math.round(0.65 * MIC_SAMPLE_RATE);
 const PREVIEW_WINDOW_FRAMES = Math.round(6.5 * MIC_SAMPLE_RATE);
 const PREVIEW_INTERVAL_MS = 1600;
 const MIN_DICTATION_PEAK = 64 / 32768;
 const WAVE_BARS = 48;
-const micSupported = Boolean(navigator.mediaDevices?.getUserMedia && window.AudioContext && window.AudioWorkletNode);
+const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+const micSupported = Boolean(navigator.mediaDevices?.getUserMedia && AudioContextClass && window.AudioWorkletNode);
 let micConfig;
 let capture = null;
 let cloudApproved = false;
+// Personal cloud providers do not expose a preview endpoint. Do not show a
+// toggle that promises live text or dispatch additional paid requests.
+const liveDictationAvailable = () => Boolean(micConfig?.ready && !micConfig.cloud);
+const callOwnsMicrophone = () => Boolean(handleCallText || (typeof activeCall !== "undefined" && activeCall));
 const voiceClips = [];
 
 function voiceHeaders() {
@@ -123,17 +130,18 @@ function syncDictationUI() {
     mic.hidden = active || window.prefs?.dictation === false;
     dictationBar.classList.toggle("has-live-preview", Boolean(capture?.liveEnabled));
     dictationWave?.setAttribute("aria-pressed", String(Boolean(capture?.liveEnabled)));
-    dictationWave?.setAttribute("aria-disabled", String(capture?.phase !== "recording"));
+    dictationWave?.setAttribute("aria-disabled", String(capture?.phase !== "recording" || !liveDictationAvailable()));
     if (dictationWave) {
         const hint = capture?.phase === "starting" ? "Waiting for microphone permission"
             : transcribing ? "Transcribing dictation"
+            : !liveDictationAvailable() ? "Live preview unavailable for this transcription provider. Stop to transcribe."
             : capture?.liveEnabled ? "Live transcript preview on. Toggle to pause preview"
             : "Live transcript preview off. Toggle to enable preview";
         dictationWave.setAttribute("aria-label", hint);
         dictationWave.title = hint;
     }
     dictationConfirm.setAttribute("aria-label", transcribing ? "Transcribing dictation" : "Stop recording and transcribe");
-    mic.disabled = !ready || active || Boolean(handleCallText);
+    mic.disabled = !ready || active || callOwnsMicrophone();
     dictationCancel.disabled = !active;
     dictationConfirm.disabled = capture?.phase !== "recording";
     dictationConfirm.classList.toggle("is-busy", transcribing);
@@ -199,7 +207,9 @@ function releaseMic(session) {
 }
 
 async function openMicrophone(session, current, onSamples, onEnded) {
-    const context = new AudioContext({ sampleRate: MIC_SAMPLE_RATE });
+    let context;
+    try { context = new AudioContextClass({sampleRate:MIC_SAMPLE_RATE}); }
+    catch { context = new AudioContextClass(); }
     session.context = context;
     const permission = navigator.mediaDevices.getUserMedia({ audio: {
         echoCancellation: true,
@@ -220,10 +230,31 @@ async function openMicrophone(session, current, onSamples, onEnded) {
         channelCount: 1, channelCountMode: "explicit",
     });
     session.node = node;
+    // Some mobile browsers ignore the requested 16kHz context sample rate.
+    // Resample continuously, including the fractional remainder across packets,
+    // so the WAV header always matches the actual samples.
+    const rate = context.sampleRate || MIC_SAMPLE_RATE;
+    const ratio = rate / MIC_SAMPLE_RATE;
+    let phase = 0, sum = 0, weight = 0;
     node.port.onmessage = ({ data }) => {
-        if (current()) {
-            onSamples(data);
+        if (!current() || !(data instanceof Float32Array)) return;
+        if (rate === MIC_SAMPLE_RATE) return onSamples(data);
+        const converted = [];
+        for (const sample of data) {
+            let remaining = 1;
+            while (remaining > 1e-8) {
+                const part = Math.min(remaining, ratio - phase);
+                sum += sample * part;
+                weight += part;
+                phase += part;
+                remaining -= part;
+                if (phase >= ratio - 1e-8) {
+                    converted.push(sum / weight);
+                    phase = sum = weight = 0;
+                }
+            }
         }
+        if (converted.length) onSamples(Float32Array.from(converted));
     };
     const track = session.stream.getAudioTracks()[0];
     track.addEventListener("ended", () => {
@@ -292,24 +323,41 @@ function joinDraftParts(base, parts) {
     return out;
 }
 
+function dictationDraftChanged(session) {
+    return session.edited || input.value !== session.appliedDraft;
+}
+
+function writeDictationDraft(session, draft) {
+    session.appliedDraft = draft;
+    input.value = draft;
+    resizeComposer();
+    syncSendButton();
+}
+
+function revertDictationDraft(session) {
+    if (!dictationDraftChanged(session)) writeDictationDraft(session, session.baseDraft);
+}
+
 function renderDictationDraft(session) {
-    if (capture !== session || !session.liveEnabled) {
+    if (capture !== session || !session.liveEnabled || dictationDraftChanged(session)) {
         return;
     }
     const draft = joinDraftParts(session.baseDraft, [...session.segments, session.livePreview]);
     if (draft.length <= input.maxLength) {
-        input.value = draft;
-        if (typeof resizeComposer === "function") {
-            resizeComposer();
-        }
-        if (typeof syncSendButton === "function") {
-            syncSendButton();
-        }
+        writeDictationDraft(session, draft);
     }
 }
 
+function abortLivePreview(session) {
+    session.previewAbort?.abort();
+    session.previewAbort = null;
+    session.previewPending = false;
+    session.previewRevision++;
+}
+
 async function enqueueLivePreview(session) {
-    if (capture !== session || session.phase !== "recording" || !session.liveEnabled || session.previewPending) {
+    if (capture !== session || session.phase !== "recording" || !session.liveEnabled || session.previewPending ||
+        session.pendingChunks || dictationDraftChanged(session)) {
         return;
     }
     if (session.frames < MIC_SAMPLE_RATE * 0.5 || session.chunkPeak < MIN_DICTATION_PEAK) {
@@ -320,14 +368,17 @@ async function enqueueLivePreview(session) {
     const index = session.chunkIndex;
     session.previewPending = true;
     session.lastPreviewAt = performance.now();
+    const revision = session.previewRevision;
+    const controller = new AbortController();
+    session.previewAbort = controller;
     try {
         const data = await request("/api/transcribe/preview", {
             method: "POST",
             headers: voiceHeaders(),
             body: wav,
-            signal: session.abort.signal,
+            signal: controller.signal,
         });
-        if (capture === session && session.phase === "recording" && index === session.chunkIndex &&
+        if (capture === session && session.phase === "recording" && session.liveEnabled && revision === session.previewRevision && index === session.chunkIndex &&
             data.outcome === "transcript" && typeof data.text === "string" && data.text.trim()) {
             session.livePreview = data.text.trim();
             renderDictationDraft(session);
@@ -335,7 +386,10 @@ async function enqueueLivePreview(session) {
     } catch {
         // Ignore transient preview errors; final chunk transcription guarantees accuracy.
     } finally {
-        session.previewPending = false;
+        if (session.previewAbort === controller) {
+            session.previewAbort = null;
+            session.previewPending = false;
+        }
     }
 }
 
@@ -357,10 +411,13 @@ function enqueueDictationChunk(session, finalFlush = false) {
     }
     session.anySignal = true;
     session.chunkIndex++;
+    abortLivePreview(session);
     session.livePreview = "";
+    session.pendingChunks++;
     const wav = encodeWav(chunkSession, chunkSession.frames);
     chunkSession.chunks = [];
     const clip = rememberClip(wav);
+    if (clip) session.clips.push(clip);
     session.queue = session.queue.then(async () => {
         if (capture !== session) {
             return;
@@ -385,22 +442,28 @@ function enqueueDictationChunk(session, finalFlush = false) {
         if (capture !== session) return;
         session.chunkError = error.message;
         showMicError(session.chunkError);
-    });
+    }).finally(() => { session.pendingChunks--; });
 }
 
-function cancelMic(errorMessage = "") {
+function cancelMic(errorMessage = "", focus = true) {
     if (!capture) {
         return;
     }
     const session = capture;
     session.abort.abort();
+    abortLivePreview(session);
     releaseMic(session);
-    if (typeof session.baseDraft === "string") {
-        input.value = session.baseDraft;
-    }
+    revertDictationDraft(session);
     session.chunks = [];
     session.segments = [];
     session.livePreview = "";
+    // Cancel discards this recording's temporary history, including chunks
+    // committed while live preview was active.
+    for (const clip of session.clips) {
+        const index = voiceClips.indexOf(clip);
+        if (index >= 0) voiceClips.splice(index,1);
+    }
+    session.clips.length=0;
     setCapture(null);
     showMicError(errorMessage);
     if (typeof resizeComposer === "function") {
@@ -409,11 +472,11 @@ function cancelMic(errorMessage = "") {
     if (typeof syncSendButton === "function") {
         syncSendButton();
     }
-    input.focus();
+    if (focus) input.focus({preventScroll:true});
 }
 
 async function startMic() {
-    if (capture || mic.disabled || handleCallText) {
+    if (capture || mic.disabled || callOwnsMicrophone()) {
         return;
     }
     if (assistantPaused) {
@@ -431,8 +494,14 @@ async function startMic() {
         phase: "starting",
         abort: new AbortController(),
         baseDraft: input.value,
-        liveEnabled: !micConfig.cloud && window.prefs?.liveTranscript !== false,
+        appliedDraft: input.value,
+        edited: false,
+        liveEnabled: liveDictationAvailable() && window.prefs?.liveTranscript !== false,
         chunkIndex: 0,
+        previewRevision: 0,
+        previewAbort: null,
+        pendingChunks: 0,
+        clips: [],
         livePreview: "",
         previewPending: false,
         lastPreviewAt: performance.now(),
@@ -483,7 +552,13 @@ async function startMic() {
                 session.meterPeak = 0;
                 session.meterUpdated = now;
             }
-            if (session.frames >= CHUNK_HARD_FRAMES ||
+            // A complete utterance followed by a pause can be committed while
+            // recording. This uses the existing configured local transcriber,
+            // not a second provider; final Stop cannot duplicate it.
+            const phraseReady = session.liveEnabled && !session.pendingChunks &&
+                session.chunkPeak >= MIN_DICTATION_PEAK && session.frames >= LIVE_PHRASE_FRAMES &&
+                session.silenceFrames >= LIVE_SILENCE_FRAMES;
+            if (session.frames >= CHUNK_HARD_FRAMES || phraseReady ||
                 (session.frames >= CHUNK_SOFT_FRAMES && session.silenceFrames >= SILENCE_FLUSH_FRAMES)) {
                 enqueueDictationChunk(session, false);
             } else if (session.liveEnabled && now - session.lastPreviewAt >= PREVIEW_INTERVAL_MS) {
@@ -513,6 +588,7 @@ async function finishMic(session) {
         return;
     }
     session.phase = "transcribing";
+    abortLivePreview(session);
     releaseMic(session);
     syncDictationUI();
     try {
@@ -526,19 +602,22 @@ async function finishMic(session) {
         session.livePreview = "";
         setCapture(null);
         if (!session.anySignal) {
-            input.value = baseDraft;
+            revertDictationDraft(session);
             showMicError("No usable microphone signal. Check your input device.");
             return;
         }
         if (!text) {
-            input.value = baseDraft;
+            revertDictationDraft(session);
             showMicError(session.chunkError || "No words were recognized.");
             return;
         }
         const draft = joinDraftParts(baseDraft, [text]);
-        if (draft.length > input.maxLength) {
-            input.value = baseDraft;
-            showMicError("Dictation exceeds the message length limit.");
+        if (dictationDraftChanged(session) || draft.length > input.maxLength) {
+            const edited = dictationDraftChanged(session);
+            revertDictationDraft(session);
+            reviewDictation(text, edited
+                ? "Your edits were kept. Review the transcript separately."
+                : "Dictation exceeds the message length limit. Review the transcript separately.");
             return;
         }
         input.value = draft;
@@ -552,15 +631,67 @@ async function finishMic(session) {
         input.setSelectionRange(draft.length, draft.length);
     } catch (error) {
         if (capture === session) {
+            revertDictationDraft(session);
             setCapture(null);
             showMicError(error.message || "Transcription failed. Try again.");
         }
     }
 }
 
+// Keep the user's edits, and present the final text separately when the
+// field was changed mid-dictation. No automatic message submission.
+function reviewDictation(text, message) {
+    const dialog = document.createElement("dialog");
+    dialog.className = "shell-dialog";
+    dialog.id = "dictation-review";
+    dialog.setAttribute("aria-label", "Review dictation");
+    const title = document.createElement("h2");
+    title.textContent = "Review dictation";
+    const detail = document.createElement("p");
+    detail.textContent = message;
+    const field = document.createElement("textarea");
+    field.value = text;
+    field.setAttribute("aria-label", "Transcribed text");
+    const actions = document.createElement("footer");
+    const close = document.createElement("button");
+    close.type = "button";
+    close.textContent = "Keep current draft";
+    close.onclick = () => dialog.close();
+    const insert = document.createElement("button");
+    insert.type = "button";
+    insert.textContent = "Append transcript";
+    insert.onclick = () => {
+        const next = joinDraftParts(input.value, [field.value]);
+        if (next.length > input.maxLength) {
+            detail.textContent = "The combined draft is too long. Edit or copy the transcript first.";
+            return;
+        }
+        input.value = next;
+        input.dispatchEvent(new Event("input", {bubbles:true}));
+        dialog.close();
+    };
+    actions.append(close, insert);
+    dialog.append(title, detail, field, actions);
+    const leave = () => dialog.close();
+    window.addEventListener("threadchange", leave);
+    dialog.addEventListener("close", () => {
+        window.removeEventListener("threadchange", leave);
+        dialog.remove();
+        input.focus({preventScroll:true});
+    }, {once:true});
+    document.body.append(dialog);
+    dialog.showModal();
+}
+
+input.addEventListener("input", () => {
+    if (capture && input.value !== capture.appliedDraft) {
+        capture.edited = true;
+        abortLivePreview(capture);
+    }
+});
 mic.addEventListener("click", () => startMic());
 function toggleLiveTranscribe() {
-    if (!capture || capture.phase !== "recording") {
+    if (!capture || capture.phase !== "recording" || !liveDictationAvailable()) {
         return;
     }
     capture.liveEnabled = !capture.liveEnabled;
@@ -570,13 +701,9 @@ function toggleLiveTranscribe() {
         renderDictationDraft(capture);
         void enqueueLivePreview(capture);
     } else {
-        input.value = capture.baseDraft || "";
-        if (typeof resizeComposer === "function") {
-            resizeComposer();
-        }
-        if (typeof syncSendButton === "function") {
-            syncSendButton();
-        }
+        abortLivePreview(capture);
+        capture.livePreview = "";
+        revertDictationDraft(capture);
     }
 }
 dictationWave?.addEventListener("click", toggleLiveTranscribe);
@@ -622,7 +749,15 @@ async function setupMic() {
     }
 }
 
-window.addEventListener("prefchange", syncDictationUI);
+window.addEventListener("prefchange", () => {
+    if (capture?.liveEnabled && window.prefs?.liveTranscript === false) {
+        capture.liveEnabled=false;
+        abortLivePreview(capture);
+        capture.livePreview="";
+        revertDictationDraft(capture);
+    }
+    syncDictationUI();
+});
 window.addEventListener("threadchange", () => {
     if (capture) {
         const nextDraft = input.value;

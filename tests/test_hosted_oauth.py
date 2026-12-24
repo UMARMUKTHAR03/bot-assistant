@@ -212,6 +212,43 @@ class OAuthFixture(unittest.TestCase):
         self.a.post("/auth/logout",json={}).raise_for_status()
         self.assertFalse(self.manager.store.rows)
 
+    def test_openrouter_callback_missing_cookie_recovery_remains_session_bound(self):
+        import html
+        import re
+        self.configured()
+        self.manager.openrouter=True
+        self.stub.post.return_value.json.return_value={"key":"synthetic-router-key"}
+        start=self.a.post("/provider-auth/openrouter/start",json={})
+        state=parse_qs(urlsplit(start.json()["url"]).query)["state"][0]
+        cb="/provider-auth/openrouter/callback"
+        no_cookie=self.client()
+        no_cookie.headers["Origin"]=self.accounts.origin
+        params={"state":state,"code":"synthetic-router-code","next":"https://evil.test"}
+        response=no_cookie.get(cb,params=params)
+        self.assertEqual(response.status_code,401)
+        self.assertEqual(response.headers["cache-control"],"no-store")
+        self.assertEqual(response.headers["referrer-policy"],"no-referrer")
+        self.assertIn("default-src 'none'",response.headers["content-security-policy"])
+        self.assertIn("Retry in this browser",response.text)
+        self.assertNotIn("evil.test",response.text)
+        retry=html.unescape(re.search(r'href="([^"]+)">Retry in this browser',response.text).group(1))
+        self.assertTrue(retry.startswith(cb+"?"))
+        self.stub.post.assert_not_called()
+        # Another anonymous attempt has no recovery loop and no code echo.
+        repeat=no_cookie.get(retry)
+        self.assertEqual(repeat.status_code,401)
+        self.assertNotIn("Retry in this browser",repeat.text)
+        self.assertNotIn("synthetic-router-code",repeat.text)
+        # A different logged-in owner cannot consume original pending PKCE.
+        self.assertEqual(self.b.get(retry).headers["location"],"/provider-auth/openrouter/failed")
+        self.stub.post.assert_not_called()
+        # If the browser restores its original cookie on the user-initiated
+        # same-origin retry, existing session/state guards permit one exchange.
+        self.assertEqual(self.a.get(retry).headers["location"],"/provider-auth/openrouter/connected")
+        self.assertEqual(self.stub.post.call_count,1)
+        self.assertEqual(self.a.get(retry).headers["location"],"/provider-auth/openrouter/failed")
+        self.assertEqual(self.stub.post.call_count,1)
+
     def test_openrouter_session_free_route_and_raw_key_rejection(self):
         from unittest.mock import patch, MagicMock
         from backend.providers import OPENROUTER_FREE

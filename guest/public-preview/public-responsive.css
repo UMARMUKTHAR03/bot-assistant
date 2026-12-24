@@ -561,3 +561,8 @@ body[data-guest-auth] #sidebar .sidebar-account .pill {margin-block-start:4px}
 #info.guest-auth-chooser .dialog-actions {display:grid;grid-template-columns:1fr;gap:8px;justify-items:stretch}
 #info.guest-auth-chooser .dialog-actions a {width:100%;justify-content:center;min-height:44px}
 #info.guest-auth-chooser .dialog-actions a[hidden] {display:none}
+
+#info.guest-auth-chooser .dialog-actions button {width:100%;justify-content:center;min-height:44px}
+#info.guest-auth-chooser .dialog-actions [aria-disabled="true"] {opacity:.72}
+#info.guest-auth-chooser .auth-method-status {font-size:13px;margin:2px 0;min-height:18px}
+#info.guest-auth-chooser .auth-method-back {background:transparent}

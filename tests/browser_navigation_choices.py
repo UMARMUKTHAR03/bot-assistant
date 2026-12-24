@@ -83,7 +83,9 @@ def run():
                 expect(recent).not_to_contain_text("Field notes");expect(recent).not_to_contain_text("Locked ledger")
                 expect(p.locator("#project-list")).to_contain_text("Orchard")
                 def org(selector):
-                    p.locator("#recents-organize-btn").click();p.locator("#organize-menu "+selector).click()
+                    p.locator("#recents-organize-btn").click()
+                    p.locator("#organize-menu [data-organize-group='Filter by']").click()
+                    p.locator("#organize-menu "+selector).click()
                 org('[data-filter="pinned"]');expect(recent).to_contain_text("Pinned ledger");expect(recent).not_to_contain_text("Ordinary")
                 org('[data-filter="locked"]');expect(recent).to_contain_text("Locked ledger");expect(recent).not_to_contain_text("Ordinary")
                 org('[data-filter="all"]');org("#filter-archived-btn");expect(recent).to_contain_text("Archived ledger")

@@ -110,7 +110,9 @@ document.addEventListener("pointerdown", e => {
 });
 const interruptButton = document.createElement("button");
 interruptButton.type = "button";
+interruptButton.id = "call-interrupt";
 interruptButton.textContent = "Interrupt";
+interruptButton.setAttribute("aria-label", "Interrupt voice response");
 interruptButton.hidden = true;
 callManual.after(interruptButton);
 interruptButton.addEventListener("click", () => {
@@ -229,6 +231,9 @@ function syncCallSurface() {
     callPanel.hidden = !(expanded || (!mobileCall.matches && ((activeCall && !minimized) || fullProfile)));
     const voiceMode = activeCall?.mode === "voice";
     syncCallControls(dotMode);
+    if (dotMode) {
+        if (interruptButton.parentElement !== secondaryMenu) secondaryMenu.append(interruptButton);
+    } else if (interruptButton.parentElement !== callManual.parentElement) callManual.after(interruptButton);
     // A minimized card cannot preview a source. Do not allow a new share from
     // the separate header menu until the user restores the visible call card.
     const videoControl = document.querySelector("#call-video");
@@ -266,7 +271,9 @@ function syncCallSurface() {
     title.title = activeCall && !mobileCall.matches ? "Arrow keys move the call card; Home resets its position" : "";
     const sidebarCallDot = document.querySelector("#sidebar-call-dot");
     if (sidebarCallDot) {
-        sidebarCallDot.toggleAttribute("hidden", !activeCall);
+        const inDODCall = Boolean(activeCall?.mode === "dot" && activeCall.connected);
+        sidebarCallDot.hidden = !inDODCall;
+        document.querySelector("#dot-mode-btn").toggleAttribute("data-active-call", inDODCall);
     }
     const avatarBtn = document.querySelector("#profile-avatar");
     if (avatarBtn) {
@@ -380,7 +387,17 @@ function showCall(call, phase, detail = "") {
     callStatus.textContent = call.mode==="dot" && phase==="Listening" ? "Mic on" : phase;
     callPanel.classList.toggle("call-needs-attention", Boolean(detail) || ["Microphone unavailable", "Recording limit reached", "Call interrupted"].includes(phase));
     callDetail.textContent = detail || "";
+    // Keep interruption functional, but the DOD call uses a quiet secondary
+    // icon instead of repeatedly inserting an extra text row.
     interruptButton.hidden = !call.work?.abort;
+    if (call.mode === "dot") {
+        if (phase === "Listening") call.connected = true;
+        const indicator = document.querySelector("#sidebar-call-dot");
+        if (indicator) {
+            indicator.hidden = !call.connected;
+            document.querySelector("#dot-mode-btn").toggleAttribute("data-active-call", Boolean(call.connected));
+        }
+    }
     const ring = document.querySelector("#profile-avatar");
     if (ring) {
         ring.classList.toggle("is-listening", phase === "Listening");
@@ -486,7 +503,7 @@ async function listenToCall(call) {
     const recording = call.recording ??= {
         chunks: [], frames: 0, voiced: 0, heardSpeech: false, lastVoice: 0, noise: 0.0025,
     };
-    showCall(call, call.retries ? "Reconnecting" : "Connecting", "Waiting for microphone access. You can end the call to cancel.");
+    showCall(call, call.retries ? "Reconnecting" : "Connecting", call.mode === "dot" ? "Allow microphone access to start." : "Waiting for microphone access. You can end the call to cancel.");
     try {
         await openMicrophone(device, current, (samples) => callSamples(call, recording, samples),
             () => {
@@ -1005,6 +1022,7 @@ function endCall(restoreFocus = true, record = true) {
     stopVoiceMonitor(call);
     caption.textContent = "";
     activeCall = null;
+    interruptButton.hidden = true;
     clearTimeout(call.retryTimer);
     syncThinking();
     clearInterval(call.timer);
@@ -1081,7 +1099,7 @@ callOpen.addEventListener("click", async () => {
             callOpen.setAttribute("aria-busy", "true");
             callOpen.setAttribute("aria-label", "Cancel call setup");
             callOpen.title = "Cancel call setup";
-            showTurnStatus("Checking microphone availability… Select Cancel call setup to stop.");
+            showTurnStatus("Checking microphone…");
             try { await setupMic(); } finally {
                 if (pendingCallSetup !== attempt) return;
                 clearCallSetup(attempt);
@@ -1306,7 +1324,28 @@ callRetry.addEventListener("click", () => {
     }
 });
 window.addEventListener("threadchange", () => {
-    if (activeCall && activeCall.threadId !== activeThreadId) endCall(false);
+    if (activeCall && activeCall.threadId !== activeThreadId) {
+        if (activeCall.mode !== "dot" || !activeCall.connected) {
+            endCall(false);
+        } else {
+            // DOD may keep listening while the user intentionally navigates.
+            // End any screen/camera sharing and collapse its card so the new
+            // chat is private and distinct. Only DOD's own thread uses the
+            // call text queue; the other thread has its normal composer.
+            window.stopCallVideo?.();
+            activeCall.minimized = true;
+            handleCallText = null;
+            if (activeCall.queuedText) {
+                displacedCallDrafts.set(callDraftKey(activeCall.threadId), activeCall.queuedText);
+                activeCall.queuedText = null;
+            }
+            syncDictationUI();
+        }
+    } else if (activeCall) {
+        const call = activeCall;
+        handleCallText = turn => submitCallText(call, turn);
+        syncDictationUI();
+    }
     const key = callDraftKey(activeThreadId), displaced = displacedCallDrafts.get(key);
     if (displaced) {
         displacedCallDrafts.delete(key);
@@ -1361,6 +1400,8 @@ const themeKey = "local-assistant-theme:" + (window.account?.storageKey || windo
 
 function applyTheme(choice) {
     document.documentElement.dataset.theme = choice;
+    const themeColor=document.querySelector('meta[name="theme-color"]');
+    if(themeColor)themeColor.content=choice==="black"?"#000000":choice==="dark"?"#12151a":"#ffffff";
     for (const button of themeChoices) {
         button.setAttribute("aria-pressed", String(button.dataset.themeChoice === choice));
     }

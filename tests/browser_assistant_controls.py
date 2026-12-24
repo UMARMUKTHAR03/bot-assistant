@@ -160,11 +160,16 @@ def exercise(p,origin,ctx):
     assert p.evaluate('fx.streams[1].stops===0')
     # Queue an unsent private file/message behind an in-progress synthetic turn.
     p.evaluate("""activeCall.work={}; activeCall.queuedText={id:'fixture-q',message:'only in the original chat',files:[new File(['test'],'local-only.txt',{type:'text/plain'})]};""")
-    loc('#new-chat-btn').click();ready(p,'activeCall===null')
-    assert p.evaluate('fx.micStops===2 && fx.streams[1].stops===1')
+    session=p.evaluate("activeCall.id")
+    loc('#new-chat-btn').click();ready(p,'activeCall?.minimized && !handleCallText')
+    assert p.evaluate("activeCall.id")==session
+    assert p.evaluate('fx.micStops===1 && fx.streams[1].stops===1')
     expect(editor).to_have_value('');expect(loc('#selected-files > *')).to_have_count(0)
     loc('#dot-mode-btn').click();expect(editor).to_have_value('only in the original chat')
     expect(loc('#selected-files')).to_contain_text('local-only.txt')
+    assert p.evaluate("activeCall.id")==session
+    loc('#bar-end').click();ready(p,'activeCall===null')
+    assert p.evaluate('fx.micStops===2')
     assert [t['id'] for t in ctx.request.get(origin+'/api/tasks').json()['tasks']]==original_ids
     # Browser via Dot profile; no network, real end/control actions hit our isolated fake.
     if not loc('[data-profile-tab=customize]').is_visible():loc('#profile-identity').click()

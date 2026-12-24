@@ -27,6 +27,17 @@ function reviewConnectorIntent(){
 reviewConnectorIntent();
 document.querySelectorAll('a[href="/oxygen-app/"]').forEach(link=>link.addEventListener("click",clearConnectorIntent));
 const form=document.querySelector("form"), status=document.querySelector("#status");
+// A short-lived same-tab UI preference; never authorizes or triggers provider sign-in.
+let selectedMethod=null;
+try {
+  const key="oxygen.auth.method.v1", raw=sessionStorage.getItem(key);
+  sessionStorage.removeItem(key);
+  if(raw){
+    const v=JSON.parse(raw),now=Date.now();
+    if(["google","qr","email"].includes(v.method)&&typeof v.signup==="boolean"&&v.signup===(location.hash==="#signup")&&["","#signup"].includes(location.hash)&&Number.isSafeInteger(v.expiresAt)&&v.expiresAt>now&&v.expiresAt<=now+120000) selectedMethod=v.method;
+  }
+}catch{}
+
 try {
   const response=await fetch("/auth/firebase/config",{credentials:"same-origin",cache:"no-store",redirect:"error"});
   if (!response.ok) throw new Error("Configuration unavailable");
@@ -34,9 +45,9 @@ try {
   const qrPhone=["#qr-phone","#qr-phone-signup"].includes(location.hash);
   if(qrPhone)document.querySelector("#qr-phone-instructions").hidden=false;
   const signupMode=["#signup","#qr-phone-signup"].includes(location.hash) && typeof flow?.signup==="function";
-  if(signupMode){document.title="Create your Oxygen account";document.querySelector("#auth-title").textContent="Create your Oxygen account";document.querySelector("#auth-email-mode").textContent="Use Oxygen email";const login=document.querySelector("#return-login");login.hidden=false;
+  if(signupMode){document.title="Create your Chat TPG account";document.querySelector("#auth-title").textContent="Create your Chat TPG account";document.querySelector("#auth-email-mode").textContent="Use Chat TPG email";const login=document.querySelector("#return-login");login.hidden=false;
     login.addEventListener("click",event=>{event.preventDefault();history.replaceState(null,"",qrPhone?"/auth/firebase/login#qr-phone":"/auth/firebase/login");location.reload();});
-    form.querySelector("button[type=submit]").textContent="Create account";form.setAttribute("aria-label","Create your Oxygen account");form.elements.password.autocomplete="new-password";document.querySelector("#signup-notice").hidden=false;}
+    form.querySelector("button[type=submit]").textContent="Create account";form.setAttribute("aria-label","Create your Chat TPG account");form.elements.password.autocomplete="new-password";document.querySelector("#signup-notice").hidden=false;}
   const passwordToggle=document.querySelector("#auth-password-toggle");
   const hidePassword=()=>{
     form.elements.password.type="password";
@@ -73,7 +84,7 @@ try {
     try{await flow.resetPassword(input.value.trim());}
     catch{/* Do not disclose account status or provider errors. */}
     finally{
-      status.textContent="If an eligible account exists, check its inbox or spam folder for the reset link. After resetting, sign in to Oxygen with your new password.";
+      status.textContent="If an eligible account exists, check its inbox or spam folder for the reset link. After resetting, sign in to Chat TPG with your new password.";
       if(returnHome)returnHome.hidden=false;
       checking=false;clearResetTimer();
       showResetCooldown(resetPassword,waitUntil,{later:(fn,ms)=>{resetTimer=setTimeout(fn,ms);}});
@@ -284,5 +295,8 @@ try {
     if(result==="onboarding_required")showSetup();
     else if(result==="signed_in_for_qr")showPhoneReady();
     else if(result==="no_redirect"){form.hidden=false;offerPopup();status.textContent="Choose a sign-in method to continue.";}
-  }else{form.hidden=false;status.textContent="";}
-} catch { status.textContent="Oxygen sign-in is unavailable right now."; }
+  }else{form.hidden=false;status.textContent="";
+    const target=selectedMethod==="google"?document.querySelector("#google-login"):selectedMethod==="qr"?document.querySelector("#qr-login"):selectedMethod==="email"?document.querySelector("#auth-email"):null;
+    if(target&&!target.hidden&&!target.disabled)target.focus({preventScroll:false});
+  }
+} catch { status.textContent="Chat TPG sign-in is unavailable right now."; }

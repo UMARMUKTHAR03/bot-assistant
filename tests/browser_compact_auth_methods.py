@@ -1,0 +1,63 @@
+"""Actual built guest chooser, no external service/credentials."""
+import os
+from pathlib import Path
+from urllib.parse import urlsplit
+from playwright.sync_api import sync_playwright, expect
+from backend.guest_static import GuestStatic
+ROOT=Path(__file__).resolve().parents[1]
+HOST="https://oxygen.test"
+APP=HOST+"/oxygen-app/"
+def run():
+    guest=GuestStatic(ROOT/"public-preview-dist")
+    guest.enable_signup()
+    with sync_playwright() as pw:
+        b=pw.chromium.launch(executable_path=os.getenv("OXYGEN_TEST_CHROMIUM"))
+        for width,height in [(1363,936),(500,850),(390,844),(320,568)]:
+            ctx=b.new_context(viewport={"width":width,"height":height},is_mobile=width<500,has_touch=width<500,service_workers="block")
+            nav=[]; errors=[]; unexpected=[]
+            cfg={"enabled":True,"signupEnabled":True,"googleEnabled":True,"qrEnabled":True}
+            def route(r):
+                u=urlsplit(r.request.url)
+                if u.netloc=="oxygen.test" and r.request.method=="GET":
+                    if u.path=="/auth/firebase/config": return r.fulfill(json=cfg)
+                    if u.path=="/auth/firebase/login" and r.request.is_navigation_request():
+                        nav.append(u.path);return r.fulfill(content_type="text/html",body="<h1>Secure route fixture</h1>")
+                    key=u.path.removeprefix("/oxygen-app/") or "index.html"
+                    if u.path.startswith("/oxygen-app/") and key in guest.assets:
+                        mime,body=guest.assets[key];return r.fulfill(content_type=mime,body=body)
+                unexpected.append(r.request.url);r.abort()
+            ctx.route("**/*",route)
+            p=ctx.new_page();p.set_default_timeout(30000);p.set_default_navigation_timeout(60000)
+            p.on("pageerror",lambda e: errors.append(str(e)))
+            p.goto(APP,wait_until="domcontentloaded")
+            trigger=p.locator("#demo-account-actions a:visible").first
+            trigger.click();d=p.locator("#info.guest-auth-chooser");expect(d).to_be_visible()
+            expect(d).to_contain_text("Chat TPG is independent")
+            d.get_by_role("link",name="Log in",exact=True).click()
+            expect(d.locator('a[data-auth-method="google"]')).to_be_visible()
+            expect(d.locator('a[data-auth-method="qr"]')).to_be_visible()
+            expect(d.locator('a[data-auth-method="email"]')).to_be_visible()
+            assert not nav and p.url==APP and d.locator("input,textarea").count()==0
+            assert d.bounding_box()["width"]<=width and d.bounding_box()["height"]<=height
+            for method in ("apple","phone"):
+                d.locator('button[data-auth-method="'+method+'"]').click(force=True)
+                expect(d.locator('[role="status"]')).to_contain_text("Service unavailable")
+                assert not nav
+            d.get_by_role("button",name="Back",exact=True).click()
+            d.get_by_role("link",name="Sign up for free",exact=True).click()
+            expect(d.locator('a[data-auth-method="email"]')).to_have_attribute("href","/auth/firebase/login#signup")
+            p.keyboard.press("Escape")
+            expect(d).to_be_hidden()
+            expect(trigger).to_be_focused()
+            trigger.click();d.get_by_role("link",name="Log in",exact=True).click()
+            method=d.locator('a[data-auth-method="email"]');expect(method).to_be_visible()
+            method.click();expect(p.get_by_role("heading",name="Secure route fixture")).to_be_visible()
+            assert len(nav)==1
+            marker=p.evaluate("JSON.parse(sessionStorage.getItem('oxygen.auth.method.v1'))")
+            assert marker["method"]=="email" and not marker["signup"]
+            assert not errors,errors
+            assert not unexpected,unexpected
+            ctx.close()
+            print(f"PASS compact method chooser {width}x{height}",flush=True)
+        b.close()
+if __name__=="__main__":run()

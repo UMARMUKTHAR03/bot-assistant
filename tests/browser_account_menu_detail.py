@@ -31,9 +31,9 @@ def run():
                 menu=page.locator("#account-menu-panel")
                 submenu=page.locator("#account-submenu-panel")
                 expect(menu).to_be_visible()
-                assert [b.inner_text().strip() for b in menu.locator(":scope > button").all()]==["Plans & usage","Personalize","Settings","Account","Help","Log out"]
+                assert [b.inner_text().strip() for b in menu.locator(":scope > button").all()]==["Upgrade plan","Personalization","Profile","Settings","Help","Log out"]
                 assert menu.locator(":scope > button").first.evaluate("e=>e.getBoundingClientRect().height") >= (44 if touch else 36)
-                expand=menu.get_by_role("button",name="Account",exact=True)
+                expand=menu.get_by_role("button",name="Fixture account options",exact=True)
                 if touch:expand.click()
                 else:expand.hover()
                 expect(submenu).to_be_visible()
@@ -42,9 +42,11 @@ def run():
                     a=menu.bounding_box();b=submenu.bounding_box()
                     assert b["x"]>=a["x"]+a["width"]-1, (a,b)
                 else:
-                    assert submenu.evaluate("e=>e.parentElement.id==='account-menu-panel'")
+                    assert menu.evaluate("e=>e.contains(document.querySelector('#account-submenu-panel'))")
                 for box in [menu.bounding_box(),submenu.bounding_box()]:
                     assert box["x"]>=-1 and box["x"]+box["width"]<=w+1 and box["y"]>=-1 and box["y"]+box["height"]<=h+1, box
+                expect(submenu.get_by_role("button",name="Fixture",exact=True)).to_have_attribute("aria-current","true")
+                expect(submenu.get_by_role("button",name="Add account",exact=True)).to_be_visible()
                 submenu.get_by_role("button",name="Add account",exact=True).click()
                 dlg=page.get_by_role("dialog",name="Add account")
                 expect(dlg).to_be_visible()
@@ -56,6 +58,9 @@ def run():
                 helpbtn=menu.get_by_role("button",name="Help",exact=True)
                 if touch:helpbtn.click()
                 else:helpbtn.hover()
+                expect(submenu.get_by_role("button",name="Help center",exact=True)).to_be_visible()
+                expect(submenu.get_by_role("button",name="Privacy center",exact=True)).to_be_visible()
+                expect(submenu.get_by_role("button",name="Report a bug",exact=True)).to_be_visible()
                 expect(submenu.get_by_role("button",name="Keyboard shortcuts")).to_be_visible()
                 submenu.get_by_role("button",name="Keyboard shortcuts").click()
                 expect(page.locator("#full-settings-view")).to_be_visible()

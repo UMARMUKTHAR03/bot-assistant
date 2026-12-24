@@ -453,7 +453,7 @@
             () => window.searchChats(),
         ],
         [/\bnew chat\b/i, "New chat", "#new-chat-btn", () => newChatBtn.click()],
-        [/\bdot\b/i, "Dot", "#dot-mode-btn", () => $("#dot-mode-btn").click()],
+        [/\b(?:dot|dod)\b/i, "DOD", "#dot-mode-btn", () => $("#dot-mode-btn").click()],
         [/\b(attach|upload)\b/i, "Add photos & files", "#attach-files", () => attachmentPicker.click()],
     ];
     async function local(question) {

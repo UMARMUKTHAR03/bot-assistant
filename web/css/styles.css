@@ -2948,3 +2948,67 @@ dialog[aria-label="Export chat text"] a[download] {color:var(--ink);text-decorat
 :root[data-code-size="small"] .message-body pre code {font-size:.66rem}
 :root[data-code-size="large"] .message-body pre code {font-size:.95rem}
 :root[data-code-size="default"] .message-body pre code {font-size:.756rem}
+
+/* DOD has an independent, neutral launcher; its blue profile avatar is separate. */
+.sidebar-brand-wrap {display:grid;gap:.12rem;min-width:0;}
+.sidebar-brand-independence {font-size:.62rem;color:var(--muted);font-weight:400;line-height:1.15;}
+.sidebar-item .sidebar-dot-icon {width:1.05rem;height:1.05rem;}
+.sidebar-call-dot {display:inline-flex;align-items:center;gap:.22rem;width:auto!important;height:auto!important;font-size:.67rem;white-space:nowrap;color:var(--muted)!important;}
+.sidebar-call-dot[hidden] {display:none!important;}
+.sidebar-call-dot .ui-icon {width:.85rem;height:.85rem;color:#168047;}
+@media (min-width:42.01rem) {
+    body.sidebar-collapsed .sidebar-brand-wrap {display:none;}
+    body.sidebar-collapsed #dot-mode-btn[data-active-call] {position:relative;}
+    body.sidebar-collapsed #dot-mode-btn[data-active-call] #sidebar-call-dot:not([hidden]) {
+        display:inline-flex!important;position:absolute;top:-.05rem;right:-.05rem;
+        padding:.08rem;border-radius:100%;background:var(--surface);margin:0;
+    }
+    body.sidebar-collapsed #dot-mode-btn #sidebar-call-dot .sidebar-call-label {display:none;}
+}
+/* Composer detail: keep a single coherent pill and a compact plus menu.
+   More's desktop popover retains its DOM relationship for keyboard handling. */
+.composer .composer-stack {
+    border:1px solid var(--border);
+    box-shadow:0 2px 8px color-mix(in srgb,var(--ink) 7%,transparent);
+}
+.composer .composer-stack:focus-within {
+    box-shadow:0 2px 8px color-mix(in srgb,var(--ink) 9%,transparent);
+}
+.composer .work-bar:not([hidden]) {
+    width:100%;
+    margin-top:.45rem;
+    padding:.4rem;
+    border:1px solid var(--border);
+    border-radius:1rem;
+}
+.composer #attachment-menu {
+    right:auto;
+    width:min(19rem,100%);
+    max-width:calc(100vw - 24px);
+}
+.composer #secondary-composer-tools[popover] {
+    position:fixed;
+    box-sizing:border-box;
+    border:1px solid var(--border);
+    border-radius:.85rem;
+    background:var(--popup-bg);
+    color:var(--ink);
+    box-shadow:0 10px 25px #0002;
+    padding:.4rem;
+    overflow:auto;
+    overscroll-behavior:contain;
+}
+#home-suggestions .suggestion-choice[data-symbol="envelope"] .ui-icon {color:light-dark(#417ecb,#92bfff)}
+#home-suggestions .suggestion-choice[data-symbol="space"] .ui-icon {color:light-dark(#a36317,#ffc273)}
+#home-suggestions .suggestion-choice[data-symbol="reminder"] .ui-icon {color:light-dark(#467b54,#86d5a0)}
+@media(hover:hover) and (pointer:fine) {
+    #home-suggestions .home-suggestion-row:not(:hover,:focus-within) .suggestion-dismiss {
+        opacity:0;
+    }
+}
+@media(max-width:42rem) {
+    .composer #attachment-menu {width:min(19rem,100%);min-width:min(14.5rem,100%)}
+}
+#dictation-wave[aria-disabled="true"] {cursor:default}
+#dictation-review {max-width:min(30rem,calc(100vw - 24px))}
+#dictation-review textarea {box-sizing:border-box}
