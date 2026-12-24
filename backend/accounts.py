@@ -21,6 +21,12 @@ def digest(token):
     return sha256(token.encode()).hexdigest()
 
 
+def workspace_context(token):
+    # A non-credential correlation tag, distinct from the stored session digest.
+    # It guards a workspace document against cookie changes in another tab.
+    return digest("oxygen-workspace-context-v1:" + digest(token))
+
+
 def hash_password(password, salt):
     return scrypt(password.encode(), salt=salt, n=32768, r=8, p=1, maxmem=64 << 20)
 
@@ -95,6 +101,19 @@ class Accounts:
             jar.clear()
         token = jar["bot_session"].value if "bot_session" in jar else ""
         unified = getattr(h.server, "oxygen_unified", None)
+        def sign_in_required():
+            # The client distinguishes account-session failures from unrelated
+            # provider errors. It never tries to silently renew credentials.
+            h.workspace_sign_in = "/auth/firebase/login" if unified else "/"
+            if h.command == "POST":
+                h.close_connection = True
+            h._json(401, {"error": "Sign in to continue."})
+            return False
+
+        context = h.headers.get_all("X-Oxygen-Workspace-Context")
+        if context is not None and (not token or len(context) != 1 or
+                context[0] != workspace_context(token)):
+            return sign_in_required()
         if unified and path == "/auth/register" and h.command == "POST":
             h._json(410, {"error": "Use Oxygen sign up from the start page."})
             return False
@@ -120,7 +139,7 @@ class Accounts:
                         b"Free server. Accounts, files and chats may disappear after sleep or restart. Use a unique password and avoid sensitive data.")
                 h._send(200, page, "text/html; charset=utf-8")
             else:
-                h._json(401, {"error": "Sign in to continue."})
+                return sign_in_required()
             return False
         uid, name, email, legacy_password = account
         if path in ("/auth/password", "/auth/logout-others") and h.command == "POST":
@@ -148,8 +167,11 @@ class Accounts:
             h._json(200, {"ok":True})
             return False
         if path == "/account.js":
-            body = "window.account=" + json.dumps(dict(name=name, email=email, passwordManagement="local" if legacy_password and not unified else "sign-in-provider", referenceCatalog=bool(unified), **({"storageKey":"phone-"+uid,"signInMethod":"phone"} if email is None else {}))) + ";"
+            body = "window.account=" + json.dumps(dict(name=name, email=email, passwordManagement="local" if legacy_password and not unified else "sign-in-provider", referenceCatalog=bool(unified), sessionContext=workspace_context(token), **({"storageKey":"phone-"+uid,"signInMethod":"phone"} if email is None else {}))) + ";"
             h._send(200, body.encode(), "text/javascript; charset=utf-8")
+            return False
+        if path == "/api/session" and h.command == "GET":
+            h._json(200, {"ok": True})
             return False
         if h.command == "POST" and not self.allow(uid, 100):
             h._json(429, {"error": "Too many requests. Try again in a minute."})

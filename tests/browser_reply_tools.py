@@ -69,6 +69,7 @@ def exercise(page,context,other,origin,width):
     assert not cmd(other,"list")["files"]
     expect(rows).to_have_count(6)
     # Unselected complete reply is an explicitly reviewed keyboard path, not autosave.
+    ui("button","More response actions").last.click()
     entire=ui("button","Save reply to Space").last
     entire.focus();entire.press("Enter");expect(d.get_by_label("Note text")).to_have_value(
         "Mock reply: Passage 6: before — selected தமிழ் 6 — after")

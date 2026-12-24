@@ -6,7 +6,7 @@ import unittest
 from functools import partial
 from pathlib import Path
 import httpx
-from backend.accounts import Accounts
+from backend.accounts import Accounts, digest, workspace_context
 from app import Chat, Handler, ThreadingHTTPServer
 from backend.model import MockAdapter
 from backend.transcribe import TranscriptionJobs, TestTranscriptionAdapter
@@ -86,6 +86,37 @@ class HostedTests(unittest.TestCase):
         self.assertIn('"passwordManagement": "sign-in-provider"', self.a.get("/account.js").text)
         response = self.a.post("/auth/password", json={"current":self.password,"new":secrets.token_urlsafe()})
         self.assertEqual(response.status_code,403)
+
+    def test_workspace_context_expiration_and_account_switch(self):
+        self.signup(self.a, "OldContext")
+        old_token = self.a.cookies.get("bot_session")
+        old_tag = workspace_context(old_token)
+        self.assertNotEqual(old_tag, digest(old_token))
+        self.assertIn(old_tag, self.a.get("/account.js").text)
+        self.assertNotIn(old_token, self.a.get("/account.js").text)
+        context = {"X-Oxygen-Workspace-Context": old_tag}
+        self.assertEqual(self.a.get("/api/session", headers=context).status_code, 200)
+        with sqlite3.connect(self.root / "accounts.sqlite3") as db:
+            db.execute("UPDATE sessions SET expires=0 WHERE digest=?", (digest(old_token),))
+        for path in ("/api/tasks", "/api/settings", "/api/session"):
+            response = self.a.get(path, headers=context)
+            self.assertEqual(response.status_code, 401)
+            self.assertEqual(response.headers["X-Oxygen-Sign-In"], "/")
+        self.assertEqual(self.a.post("/api/workspace", json={"action": "list"}, headers=context).status_code, 401)
+        self.signup(self.b, "NewContext")
+        # A stale document must not read or mutate a replacement cookie's owner,
+        # including logging that newer account out.
+        for path in ("/api/session", "/api/conversations", "/api/settings"):
+            self.assertEqual(self.b.get(path, headers=context).status_code,401)
+        self.assertEqual(self.b.post("/api/workspace",json={"action":"create","name":"stale.txt","text":"stale"},headers=context).status_code,401)
+        self.assertEqual(self.b.post("/auth/logout",json={},headers=context).status_code,401)
+        new_tag = workspace_context(self.b.cookies.get("bot_session"))
+        new_context = {"X-Oxygen-Workspace-Context": new_tag}
+        self.assertEqual(self.b.get("/api/session",headers=new_context).status_code,200)
+        self.assertEqual(self.b.post("/api/workspace",json={"action":"list"},headers=new_context).json()["files"],[])
+        # This correlation tag alone is not an authentication credential.
+        self.a.cookies.clear()
+        self.assertEqual(self.a.get("/api/session",headers=new_context).status_code,401)
 
     def test_isolation_and_temp(self):
         self.signup(self.a,"Alex")

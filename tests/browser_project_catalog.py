@@ -54,10 +54,20 @@ def run():
                 if not new.is_visible(): page.locator("#sidebar-toggle").click()
                 new.click()
                 dialog=page.get_by_role("dialog",name="New project")
-                dialog.locator("input").fill("Fixture project")
+                expect(dialog.get_by_role("button",name="Create",exact=True)).to_be_disabled()
+                dialog.get_by_role("textbox",name="Project name").fill("general")
+                expect(dialog.get_by_role("button",name="Create",exact=True)).to_be_disabled()
+                expect(dialog).to_contain_text("General is reserved")
+                dialog.get_by_role("textbox",name="Project name").fill("Fixture project")
+                dialog.get_by_role("button",name="Idea",exact=True).click()
+                dialog.get_by_role("button",name="Purple",exact=True).click()
+                expect(dialog.get_by_role("button",name="Idea",exact=True)).to_have_attribute("aria-pressed","true")
+                expect(dialog.get_by_role("button",name="Purple",exact=True)).to_have_attribute("aria-pressed","true")
                 dialog.get_by_role("button",name="Create",exact=True).click()
                 until(page,"() => window.draftProject === 'Fixture project'")
                 expect(page.locator("#project-list")).to_contain_text("Fixture project")
+                expect(page.locator("#project-list .project-glyph")).to_have_attribute("data-project-color","purple")
+                expect(page.locator("#project-list .project-glyph use")).to_have_attribute("href","#icon-bulb")
                 # Edit the real per-project setting; cancel must not write.
                 if touch and not page.evaluate("document.body.classList.contains('mobile-sidebar-open')"):
                     page.locator("#sidebar-toggle").click()
@@ -132,6 +142,7 @@ def run():
                 result=ctx.request.get(origin+"/api/conversations").json()
                 assert any(c["space"]=="Fixture project" and c["mode"]=="chat" for c in result["conversations"]),result
                 pid=next(p["id"] for p in result["projects"] if p["name"]=="Fixture project")
+                page.get_by_role("button",name="More response actions").last.click()
                 save_source=page.get_by_role("button",name="Save reply to project sources")
                 expect(save_source).to_be_visible()
                 save_source.click()
@@ -149,6 +160,8 @@ def run():
                 linked=ctx.request.post(origin+"/api/workspace",headers={"Origin":origin},
                     data={"action":"project-files","projectId":pid}).json()["files"]
                 assert len(linked)==2 and any(f["name"].startswith("Reply-") for f in linked) and any(f["name"]=="project-reference.txt" for f in linked)
+                item=next(p for p in ctx.request.get(origin+"/api/conversations").json()["projects"] if p["id"]==pid)
+                assert (item["icon"],item["color"])==("bulb","purple")
                 assert not blocked
                 print(f"PASS {width}x{height}: create, scoped instructions save/cancel/reload, saved file search/cancel/attach/send, explicit project file upload/preview/download/link/remove/attach and save-reply cancel/save",flush=True)
                 ctx.close()

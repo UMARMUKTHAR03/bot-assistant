@@ -104,3 +104,8 @@
 @media(prefers-reduced-motion:reduce) {
   .browser-loading #browser-welcome::before {animation:none}
 }
+
+/* Status is distinct from connection/control messages; never present a broken image as a live viewport. */
+#browser-frame-note {margin:.25rem auto;max-width:90%;text-align:center;color:var(--muted);font-size:.8rem;line-height:1.4}
+#browser-options button:disabled {opacity:.45;cursor:not-allowed}
+#browser-expand[aria-pressed=true] {background:var(--subtle);color:var(--accent-text)}

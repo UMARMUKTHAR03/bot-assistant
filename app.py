@@ -85,6 +85,22 @@ STATIC_ROUTES = {
     "/favicon.ico": ("dot.svg", "image/svg+xml"),
     "/runner.html": ("runner.html", "text/html; charset=utf-8"),
 }
+# Read-only directory data and reviewed artwork shared by the guest and workspace.
+# This is an explicit allowlist, never a general repository file server.
+PLUGIN_REFERENCE_ASSETS = {
+    "/plugin-reference/catalog.js": ("data/plugin-catalog.js", "text/javascript; charset=utf-8"),
+    "/plugin-reference/marks.js": ("data/plugin-logo-registry.js", "text/javascript; charset=utf-8"),
+    "/plugin-reference/assets/github-mark.svg": ("assets/github-mark.svg", "image/svg+xml"),
+    "/plugin-reference/assets/google-drive.png": ("assets/google-drive.png", "image/png"),
+    **{"/plugin-reference/assets/plugin-logos/"+name+".svg":
+       ("assets/plugin-logos/"+name+".svg", "image/svg+xml")
+       for name in ("cal-com", "figma", "hugging-face", "linear", "neon", "netlify",
+                    "posthog", "redis", "clickup", "framer", "supabase", "vercel")},
+    **{"/plugin-reference/assets/plugin-logos/"+name+".png":
+       ("assets/plugin-logos/"+name+".png", "image/png")
+       for name in ("firecrawl", "metabase", "prisma", "mongodb-atlas", "pinecone", "trello", "airtable")},
+}
+
 # Keep public URLs stable. Only serve these bundled scripts and styles.
 for folder, assets in {
     "js": ("account", "chat", "mic", "mic-capture", "call", "profile", "memory",
@@ -1012,6 +1028,18 @@ class Handler(BaseHTTPRequestHandler):
                 if start and end:
                     body = prefix + (ROOT / "web/local-provider-settings.html").read_bytes() + suffix
             self._send(HTTPStatus.OK, body, content_type)
+        elif path_only in PLUGIN_REFERENCE_ASSETS:
+            asset, content_type = PLUGIN_REFERENCE_ASSETS[path_only]
+            # Unified hosting already holds the deterministic, validated guest
+            # build in memory. Local installs use the exact same checked-in source.
+            mounted = unified.guest.assets.get(asset) if unified else None
+            if mounted is not None:
+                self._send(HTTPStatus.OK, mounted[1], content_type)
+            else:
+                filename = ROOT / "guest" / "before-login" / asset
+                if not filename.is_file() or filename.is_symlink():
+                    return self._json(404, {"error": "Directory asset unavailable."})
+                self._send(HTTPStatus.OK, filename.read_bytes(), content_type)
         elif path_only == "/manifest.webmanifest":
             manifest = {
                 "name": "Oxygen — Dot",
@@ -1876,6 +1904,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         if getattr(self, "session_cookie", None):
             self.send_header("Set-Cookie", self.session_cookie)
+        if getattr(self, "workspace_sign_in", None):
+            self.send_header("X-Oxygen-Sign-In", self.workspace_sign_in)
+            self.workspace_sign_in = None
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))

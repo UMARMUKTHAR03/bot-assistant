@@ -14,9 +14,12 @@ function imageComposer(panel) {
   form.className = "composer image-composer"; form.setAttribute("aria-label","Oxygen Images preview");
   const label = textNode("label","Image description"); label.htmlFor = "image-description"; label.className = "sr-only";
   const field = document.createElement("textarea");
-  Object.assign(field,{id:"image-description",dir:"auto",rows:2,maxLength:1000,placeholder:"Describe an image",value:imageDraft});
+  Object.assign(field,{id:"image-description",dir:"auto",rows:1,maxLength:1000,placeholder:"Describe an image",value:imageDraft});
   const status = document.createElement("p"); status.id = "image-status"; status.className = "status"; status.setAttribute("role","status"); status.hidden = true;
-  const note = textNode("p","Preview only. Your description and reference photo stay in this tab. Image generation and editing are not connected. Continue to see the demo sign-in screen.");
+  const unified=!!document.body.dataset.guestAuth;
+  const note = textNode("p",unified
+    ? "Guest image generation is unavailable here. Your description and photo stay in this tab; signing in does not submit them."
+    : "Preview only. Your description and reference photo stay in this tab. Image generation and editing are not connected. Continue to see the demo sign-in screen.");
   note.id = "image-help"; note.className = "panel-note";
   field.setAttribute("aria-describedby",note.id);
   form.setAttribute("aria-describedby",note.id);
@@ -47,7 +50,7 @@ function imageComposer(panel) {
   microphone.disabled = true;
   microphone.setAttribute("aria-label","Image dictation unavailable in this preview");
   microphone.title = "Image dictation unavailable in this preview";
-  const send = iconButton("image-send","arrow","Continue to demo sign-in"); send.classList.add("round","primary"); send.type = "submit";
+  const send = iconButton("image-send","arrow",unified?"Continue to sign in":"Continue to demo sign-in"); send.classList.add("round","primary"); send.type = "submit";
   right.append(microphone,send); actions.append(left,right);
   const attachment = document.createElement("div"); attachment.className = "attachment";
   const thumb = document.createElement("img"); thumb.width = 38; thumb.height = 38; thumb.alt = "";

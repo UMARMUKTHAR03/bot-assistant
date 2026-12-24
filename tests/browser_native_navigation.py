@@ -67,7 +67,7 @@ def run():
                 if touch:
                     act(p.locator(".phone-tabs").get_by_role("button",name="More",exact=True))
                     grid=p.locator(".phone-grid")
-                    assert grid.get_by_role("button").evaluate_all("(buttons)=>buttons.slice(0,8).map(b=>b.getAttribute('aria-label'))")==["Space","Projects","Images","Scheduled","Codex","Plugins","Customize","Sites"]
+                    assert grid.get_by_role("button").evaluate_all("(buttons)=>buttons.slice(0,8).map(b=>b.getAttribute('aria-label'))")==["Space","Projects","Images","Scheduled","Coding workspace","Plugins","Customize","Sites"]
                     act(grid.get_by_role("button",name="Space",exact=True))
                 else:
                     act(p.locator("#sidebar-space-btn"))

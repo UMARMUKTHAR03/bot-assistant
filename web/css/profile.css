@@ -314,3 +314,146 @@
         padding-inline-end:1.5rem;
     }
 }
+
+/* Workspace plugin listings: use publisher marks only from exact reviewed IDs;
+   original category images are function-specific and visible while loading. */
+#plugins-view .directory-art {display:grid;place-items:center;width:2.4rem;height:2.4rem;flex:0 0 2.4rem;border-radius:.6rem;background:var(--subtle);overflow:hidden}
+#plugins-view .directory-art[data-mark="publisher"],.directory-detail-art .directory-art[data-mark="publisher"] {background:#fff}
+#plugins-view .directory-art img,.directory-detail-art img {width:100%;height:100%;object-fit:contain;border-radius:inherit;display:block}
+#plugins-view .directory-art[data-mark="publisher"] img {padding:.2rem;box-sizing:border-box}
+#plugins-view .directory-entry {grid-template-columns:2.5rem minmax(0,1fr) auto;min-height:62px;border-radius:.65rem;text-align:start;min-width:0;}
+#plugins-view .directory-entry>span:first-of-type,#plugins-view .directory-reference-button>span:first-of-type {font-size:.9rem;color:var(--ink);min-width:0;overflow-wrap:anywhere}
+#plugins-view .directory-entry small,#plugins-view .directory-reference-button small {display:block;font-size:.76rem;line-height:1.4;color:var(--muted);white-space:normal;overflow-wrap:anywhere}
+#plugins-view .directory-reference-note,#plugins-view .directory-reference-pager,#plugins-view .directory-reference-toggle {grid-column:1/-1;min-width:0}
+#plugins-view .directory-reference-note {font-size:.82rem;color:var(--muted);line-height:1.5;margin:.1rem 0 .55rem}
+#plugins-view .directory-reference-toggle {justify-self:start;min-height:44px;background:var(--surface);border-radius:2rem;border:1px solid var(--line);color:var(--ink);padding:.5rem .85rem}
+#plugins-view .directory-reference-row {display:flex;min-width:0;align-items:center;border-radius:.65rem}
+#plugins-view .directory-reference-row:hover {background:var(--surface)}
+#plugins-view .directory-reference-button {background:transparent;color:var(--ink);border:0;display:grid;grid-template-columns:2.5rem minmax(0,1fr) auto;gap:.65rem;align-items:center;text-align:start;min-width:0;width:100%;min-height:62px;padding:.45rem .35rem}
+#plugins-view .publisher-linked .directory-reference-button {grid-template-columns:minmax(0,1fr) auto;flex:1 1 auto}
+.directory-publisher-link {display:inline-grid;place-items:center;flex:0 0 2.75rem;min-height:44px;color:var(--ink);border-radius:.65rem}
+.directory-publisher-link:focus-visible,.directory-reference-button:focus-visible,.directory-entry:focus-visible {outline:2px solid currentColor;outline-offset:2px}
+.directory-detail-art {display:flex;align-items:center;gap:.75rem;color:var(--muted);font-size:.82rem}
+.directory-detail-art .directory-art {width:3.5rem;height:3.5rem;border-radius:.7rem;display:grid;place-items:center;overflow:hidden;background:var(--subtle)}
+.directory-detail-art .directory-art[data-mark="publisher"] img {box-sizing:border-box;padding:.3rem}
+#plugins-view .directory-reference-pager {display:flex;align-items:center;flex-wrap:wrap;gap:.55rem;font-size:.8rem;color:var(--muted)}
+#plugins-view .directory-reference-pager button {min-height:44px;padding:.45rem .8rem;color:var(--ink);border:1px solid var(--line);border-radius:1.2rem;background:var(--surface)}
+#plugins-view .directory-reference-pager button:disabled {opacity:.45}
+#plugins-view .space-toolbar {flex-wrap:wrap}
+#plugins-view .space-toolbar select {max-width:100%;min-width:0;font-size:.8rem}
+#plugins-view .space-toolbar select[hidden] {display:none}
+@media(max-width:42rem) {
+    #plugins-directory-grid li {grid-template-columns:minmax(0,1fr);gap:.25rem}
+    #plugins-view .space-header {position:relative}
+    #plugins-view .space-toolbar {position:relative;top:auto;justify-content:start;gap:.4rem}
+    #plugins-view .space-toolbar select {min-height:44px}
+    #plugins-view .directory-entry,#plugins-view .directory-reference-button {min-height:60px}
+}
+
+/* Respect the exact reviewed publisher artwork's background and clear space,
+   both in list rows and the separate detail panel. */
+.directory-art[data-reference-id="plugin_asdk_app_6ac3c5787b388191a9fad3e356d1bd3f"][data-mark="publisher"] {background:#171717!important}
+.directory-art[data-reference-id="plugin_asdk_app_6ac3c5787b388191a9fad3e356d1bd3f"][data-mark="publisher"] img {padding:0!important}
+#plugins-view .directory-reference-button:has(>.directory-art[data-reference-id="plugin_asdk_app_6ab4ed5292d48191bc192893c8c83045"][data-mark="publisher"]) {grid-template-columns:50px minmax(0,1fr) auto}
+#plugins-view .directory-reference-button:has(>.directory-art[data-reference-id="Plugin_b823126599908191973c3f6b7592b1c5"][data-mark="publisher"]) {grid-template-columns:84px minmax(0,1fr) auto}
+#plugins-view .directory-art[data-reference-id="plugin_asdk_app_6ab4ed5292d48191bc192893c8c83045"][data-mark="publisher"],
+.directory-detail-art .directory-art[data-reference-id="plugin_asdk_app_6ab4ed5292d48191bc192893c8c83045"][data-mark="publisher"] {width:50px;height:50px;flex-basis:50px}
+.directory-art[data-reference-id="plugin_asdk_app_6ab4ed5292d48191bc192893c8c83045"][data-mark="publisher"] img {width:16px!important;height:16px!important;padding:0!important}
+#plugins-view .directory-art[data-reference-id="Plugin_b823126599908191973c3f6b7592b1c5"][data-mark="publisher"],
+.directory-detail-art .directory-art[data-reference-id="Plugin_b823126599908191973c3f6b7592b1c5"][data-mark="publisher"] {width:84px;flex-basis:84px}
+.directory-art[data-reference-id="Plugin_b823126599908191973c3f6b7592b1c5"][data-mark="publisher"] img {width:76px!important;height:22px!important;padding:0!important}
+
+/* A wrapping catalog header must occupy its actual height instead of
+   shrinking behind the search field or intercepting the catalog link. */
+#plugins-view > * {flex-shrink:0}
+#plugins-view .space-header,#plugins-view .space-toolbar {position:relative;top:auto}
+#plugins-view .space-toolbar {min-height:3rem}
+
+/* Assistant controls: one primary action hierarchy, with dangerous settings
+   reachable only inside an explicit Advanced disclosure. */
+#assistant-menu .theme-options {
+    min-width: min(14rem,calc(100vw - 1.25rem));
+    max-width: calc(100vw - 1.25rem);
+    gap: .12rem;
+}
+#assistant-menu .theme-options button {min-height:36px;}
+#assistant-menu .assistant-menu-disclosure, .assistant-profile-menu .assistant-menu-disclosure {
+    display:flex;align-items:center;justify-content:space-between;width:100%;
+}
+.assistant-menu-disclosure .ui-icon {width:1rem;height:1rem;transition:transform .15s;}
+.assistant-menu-disclosure[aria-expanded=true] .ui-icon {transform:rotate(90deg)}
+.assistant-menu-subgroup {
+    display:grid;gap:.12rem;margin:.05rem .35rem;
+    padding:.1rem 0 .1rem .4rem;border-inline-start:1px solid var(--line);
+}
+.assistant-menu-subgroup[hidden] {display:none!important;}
+.assistant-profile-menu {max-width:min(92vw,23rem);}
+.assistant-profile-menu > button,.assistant-profile-menu .assistant-menu-subgroup > button {
+    display:block;text-align:start;max-width:none;width:100%;margin:.1rem 0;
+    min-height:40px;border-radius:.55rem;background:transparent;
+}
+.assistant-profile-menu > .assistant-menu-disclosure::after {content:"";width:.43rem;height:.43rem;border-top:1.4px solid currentColor;border-right:1.4px solid currentColor;transform:rotate(45deg);margin-inline-end:.2rem}
+.assistant-profile-menu > .assistant-menu-disclosure[aria-expanded=true]::after {transform:rotate(135deg)}
+.assistant-profile-menu .danger-text {color:var(--error)}
+#profile-tab-customize {display:grid;gap:1rem;}
+#profile-tab-customize[hidden] {display:none;}
+.profile-option-group {display:grid;gap:0;min-width:0;}
+#profile-details .profile-option-group h3 {
+    margin:.25rem .6rem .3rem;font-size:.73rem;letter-spacing:.02em;
+    font-weight:600;color:var(--muted);
+}
+#profile-details .profile-option-group button {
+    min-width:0;min-height:36px;padding:.49rem .65rem;
+    border-radius:.55rem;background:transparent;
+    color:var(--ink);font-size:.85rem;font-weight:500;
+    display:flex;align-items:center;justify-content:space-between;gap:.5rem;
+}
+#profile-details .profile-option-group button::after {content:"";width:.38rem;height:.38rem;border-top:1.4px solid var(--muted);border-right:1.4px solid var(--muted);transform:rotate(45deg);margin-inline-end:.18rem;flex:none;}
+#profile-details .profile-option-group button:is(:hover,:focus-visible) {background:var(--subtle);}
+#profile-details .profile-tabs {display:flex;gap:.1rem;justify-content:center;}
+#profile-details .profile-tabs button {min-width:0;flex:1;font-size:.78rem;white-space:nowrap;}
+.desktop-profile-open #profile-last-active {display:block;}
+.desktop-profile-open #profile-last-active[hidden] {display:none;}
+#mobile-profile .mobile-profile-toolbar {position:sticky;top:0;z-index:2;background:var(--surface);display:flex;align-items:center;justify-content:space-between;}
+#mobile-profile .mobile-profile-toolbar button {min-height:44px;min-width:44px;display:grid;place-items:center;background:transparent;}
+#mobile-profile .mobile-profile-toolbar .ui-icon {width:1.25rem;height:1.25rem;}
+#mobile-profile .call-identity {flex-direction:column;gap:.3rem;text-align:center;padding:.2rem 0 .35rem;}
+#mobile-profile .call-identity h2 {margin:0;font-size:1.15rem;}
+#mobile-profile .call-identity .cloud-avatar {width:4.5rem;height:3.3rem;}
+#mobile-profile .profile-session-label {font-size:.75rem;margin:.2rem 0;color:var(--muted);}
+#mobile-profile .assistant-dialog-actions[hidden] {display:none;}
+@media(max-width:42rem) {
+    #assistant-menu .theme-options button, #profile-details .profile-option-group button {min-height:44px;}
+    #mobile-profile {padding:.75rem 1rem;max-height:85dvh;}
+}
+
+/* Independent settings surface: anchored categories and clear visual groups. */
+#full-settings-view .settings-nav {padding:12px;gap:8px}
+#full-settings-view .settings-category-list {gap:2px}
+#full-settings-view .settings-category-list small {font-size:.75rem;font-weight:600;letter-spacing:.015em;margin:1rem .5rem .35rem}
+#full-settings-view .settings-category-list .sidebar-item {min-height:36px}
+#full-settings-content {padding:clamp(1.25rem,3vw,2.5rem);min-width:0}
+#full-settings-content > section {max-width:48rem}
+#full-settings-content h2 {font-size:1.5rem;margin:0 0 .45rem;font-weight:600}
+#full-settings-content .settings-page-description {margin:0 0 1.4rem;line-height:1.5}
+#full-settings-content .settings-group-heading {margin:1.5rem 0 .45rem;font-size:.88rem;font-weight:650;color:var(--ink);border-bottom:1px solid var(--line);padding-bottom:.55rem}
+#full-settings-content .settings-row > div:first-child {min-width:0;flex:1 1 auto}
+#full-settings-content .settings-static-value {flex:0 1 auto;max-width:52%;text-align:end;color:var(--muted);overflow-wrap:anywhere}
+#full-settings-content .settings-advanced summary {padding:.85rem 0;font-weight:600}
+#full-settings-content .settings-control:focus-visible,#full-settings-content .settings-row input:focus-visible {outline:2px solid var(--accent);outline-offset:2px}
+#full-settings-content .settings-control:disabled {opacity:.7;cursor:wait}
+@media(max-width:48rem){
+  #full-settings-view:not([hidden]) {grid-template-rows:auto minmax(0,1fr)}
+  #full-settings-view .settings-nav {padding:.65rem max(.85rem,env(safe-area-inset-right)) .65rem max(.85rem,env(safe-area-inset-left));gap:.5rem}
+  #full-settings-content {padding:1rem max(.95rem,env(safe-area-inset-right)) max(1rem,env(safe-area-inset-bottom)) max(.95rem,env(safe-area-inset-left))}
+  #full-settings-content .settings-group-heading {margin:1.15rem 0 .4rem;padding-bottom:.4rem}
+  #full-settings-content .settings-row {border:1px solid var(--line);margin:.45rem 0;padding:.75rem;border-radius:.85rem}
+  #full-settings-content .settings-row:has(> .settings-static-value) {display:flex;align-items:flex-start}
+  #full-settings-content .settings-static-value {max-width:48%}
+}
+/* Read-only values can be long (emails, capability names, storage locations).
+   On mobile, stack them rather than wrapping a status into isolated letters. */
+@media(max-width:48rem){
+    #full-settings-content .settings-row:has(> .settings-static-value) {display:grid;grid-template-columns:minmax(0,1fr);gap:.45rem}
+    #full-settings-content .settings-static-value {max-width:none;width:100%;text-align:start}
+}

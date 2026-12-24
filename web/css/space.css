@@ -160,3 +160,8 @@
  #space-view .grid .ws-row-controls{justify-self:end}
  #space-view .ws-row-controls{gap:0}
 }
+
+#space-view .ws-load-state{grid-column:1/-1;padding:.9rem;color:var(--muted);overflow-wrap:anywhere}
+.ws-create-menu .ws-create-group{margin:.5rem .75rem .15rem;color:var(--muted);font-size:.75rem;font-weight:500}
+.ws-create-menu>button{min-height:36px}
+@media(pointer:coarse){.ws-create-menu>button{min-height:44px}}

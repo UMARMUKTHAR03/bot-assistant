@@ -96,7 +96,7 @@ body.oxygen-auth {
 .oxygen-auth :where(button, .auth-links a, #qr-direct-login, #qr-return){font:inherit;font-weight:520;min-height:44px;cursor:pointer;line-height:1.25}
 .oxygen-auth :where(button, #qr-direct-login, #qr-return) {border:1px solid var(--line);border-radius:999px;padding:.6rem 1rem;overflow-wrap:anywhere}
 .oxygen-auth :is(button:focus-visible,a:focus-visible,input:focus-visible){outline:3px solid light-dark(#175ecc,#91bbfd);outline-offset:2px}
-.oxygen-auth :is(button[type=submit],#qr-approve,#qr-direct-login,#qr-close-tab,#qr-restart,#check-verification){min-height:52px;background:var(--action);color:var(--bg);border-color:var(--action)}
+.oxygen-auth :is(button[type=submit],#qr-approve,#qr-direct-login,#qr-close-tab,#check-verification){min-height:52px;background:var(--action);color:var(--bg);border-color:var(--action)}
 .oxygen-auth button:disabled{opacity:.55;cursor:default}
 .oxygen-auth .provider-list {display:grid;gap:.55rem}
 .oxygen-auth .provider-list:not(:has(button:not([hidden]))),.oxygen-auth .provider-list:not(:has(button:not([hidden])))+.auth-divider{display:none}
@@ -118,7 +118,7 @@ body.oxygen-auth {
 .oxygen-auth #qr-picture{display:block;width:min(100%,230px);height:auto;margin:.35rem auto;filter:none}
 .oxygen-auth .comparison strong,.oxygen-auth .expiry span {font-variant-numeric:tabular-nums;color:var(--ink)}
 .oxygen-auth #qr-compare {letter-spacing:.15em}
-.oxygen-auth :is(#qr-restart,#qr-check,#qr-return){margin-top:.75rem}
+.oxygen-auth :is(#qr-check,#qr-return){margin-top:.75rem}
 @media(min-width:760px){.oxygen-auth .auth-brand{margin-left:.5rem}}
 @media(max-width:340px){.oxygen-auth .provider{gap:.5rem;padding-inline:.75rem}.oxygen-auth .provider small{font-size:.64rem}}
 
@@ -133,3 +133,91 @@ body.oxygen-auth {
 .oxygen-auth #auth-password-help {font-size:.875rem;line-height:1.45;color:var(--ink);margin:0 .1rem .12rem}
 .oxygen-auth #auth-email-mode {color:var(--ink)}
 .oxygen-auth .auth-password-toggle {width:44px;height:44px;min-height:44px}
+
+/* Compact independent Oxygen sign-in. Preserve an unobscured, readable
+   project/credential warning and the full keyboard-accessible hit areas. */
+body.oxygen-auth {
+    padding-inline:max(1rem,env(safe-area-inset-left)) max(1rem,env(safe-area-inset-right));
+    gap:.75rem;
+}
+.oxygen-auth .auth-column {
+    width:min(100%,21.75rem);
+    padding:clamp(.4rem,1.5vh,1rem) 0 .75rem;
+}
+.oxygen-auth h1 {
+    margin:0 0 .8rem;
+    font-size:clamp(1.55rem,5vw,1.875rem);
+    line-height:1.18;
+}
+.oxygen-auth .auth-project {
+    padding:.65rem .75rem;
+    margin:0 0 1rem;
+    border:1px solid var(--line);
+    border-radius:.75rem;
+    background:light-dark(#f7f8fa,#1b1b1e);
+    font-size:.875rem;
+    text-align:start;
+    line-height:1.4;
+}
+.oxygen-auth #auth-form {gap:.68rem}
+.oxygen-auth .provider-list {gap:.4rem}
+.oxygen-auth .provider {
+    min-height:46px;
+    padding:.5rem .9rem;
+    gap:.65rem;
+}
+.oxygen-auth .auth-divider {margin:0;font-size:.75rem;gap:.65rem}
+.oxygen-auth #auth-email-mode {margin:0;line-height:1.32;font-size:.9rem}
+.oxygen-auth .auth-field {display:grid;gap:.33rem;min-width:0;text-align:start}
+.oxygen-auth input:not([type=checkbox]) {
+    min-height:46px;
+    border-radius:.9rem;
+    padding:.55rem .85rem;
+}
+.oxygen-auth .auth-password-field input {padding-inline-end:3rem}
+.oxygen-auth .auth-password-toggle {inset-inline-end:1px}
+.oxygen-auth #auth-password-help {margin:0;line-height:1.4}
+.oxygen-auth :is(button[type=submit],#qr-approve,#qr-direct-login,#qr-close-tab,#check-verification) {
+    min-height:46px;
+    padding:.65rem .85rem;
+}
+.oxygen-auth .auth-links {gap:0 .85rem}
+.oxygen-auth .auth-links :is(a,button) {padding:.25rem .12rem}
+.oxygen-auth #signup-notice {margin:0;text-align:start;font-size:.85rem}
+.oxygen-auth #status:not(:empty),.oxygen-auth #qr-status:not(:empty) {
+    padding:.65rem .75rem;
+    margin:0 0 .7rem;
+    line-height:1.4;
+}
+.oxygen-auth .qr-challenge {padding:.85rem;text-align:center;gap:.65rem}
+.oxygen-auth .qr-challenge h2 {margin:0}
+.oxygen-auth .qr-challenge p {margin:0}
+.oxygen-auth #qr-picture {width:min(100%,216px);margin:.15rem auto;height:auto}
+.oxygen-auth .qr-challenge-details {
+    display:grid;
+    grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);
+    align-items:start;
+    gap:.4rem;
+    padding:.6rem;
+    border:1px solid var(--line);
+    border-radius:.65rem;
+    background:var(--surface);
+}
+.oxygen-auth .qr-challenge-details :is(strong,span) {
+    display:block;
+    margin-top:.15rem;
+    font-size:1rem;
+    line-height:1.35;
+}
+.oxygen-auth .qr-challenge-details strong {letter-spacing:.045em;overflow-wrap:normal}
+.oxygen-auth .qr-approval-note {font-size:.82rem;line-height:1.4}
+.oxygen-auth #qr-cancel {width:100%}
+@media(max-width:340px) {
+    .oxygen-auth {gap:.35rem}
+    .oxygen-auth .auth-project {padding:.55rem .65rem}
+    .oxygen-auth .provider {padding-inline:.65rem}
+}
+@media(max-width:340px) {
+    .oxygen-auth #qr-picture {width:min(100%,184px)}
+    .oxygen-auth .qr-challenge {gap:.5rem}
+}

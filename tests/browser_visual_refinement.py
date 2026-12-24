@@ -10,7 +10,7 @@ def exercise(page,w,h,touch):
     def save(name):
         page.screenshot(path=str(output/f"{w}-{name}.png"),animations="disabled",caret="hide")
     expect(page.locator(".sidebar-shortcut").filter(has_text="Images")).to_have_count(1)
-    starters=page.locator(".phone-tips button" if touch else "#home-suggestions button")
+    starters=page.locator(".phone-tips .suggestion-choice" if touch else "#home-suggestions .suggestion-choice")
     expect(starters).to_have_count(3)
     save("home")
     editor=page.locator("#message")

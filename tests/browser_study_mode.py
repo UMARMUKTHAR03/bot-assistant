@@ -11,6 +11,7 @@ def exercise(p,w,h,touch):
         if touch:p.locator("#sidebar-toggle").click()
     def select():
         p.locator("#attach").click()
+        p.locator('#more-composer-tools').click()
         p.locator("#attachment-menu").get_by_role("button",name="Study and learn",exact=False).click()
     def send(text):
         ed.fill(text);p.locator("#send").click()

@@ -62,8 +62,8 @@
   .phone-tips {margin:1.9rem auto 0;border-top:1px solid var(--border);padding:1.4rem 0 0;max-width:24rem}
   .phone-tips button {font-size:1rem;text-align:left;letter-spacing:-.015em;justify-content:start;gap:.85rem; min-height:3rem;height:auto;font-weight:430;width:100%}
   .phone-tips .ui-icon {width:1.1rem;height:1.1rem;flex:none;color:#9c9c9c;fill:#aaa2}
-  .phone-tips button:nth-child(2) svg {color:#f5a645}
-  .phone-tips button:nth-child(3) svg {color:#2699f0}
+  .phone-tips .home-suggestion-row:nth-child(2) .suggestion-choice svg {color:#f5a645}
+  .phone-tips .home-suggestion-row:nth-child(3) .suggestion-choice svg {color:#2699f0}
   .phone-home.is-empty-home .composer-stack:not(.phone-expanded) :is(#composer-model-pill,#voice-shortcut,#send) {display:none}
   .phone-home.is-empty-home .composer-stack:not(.phone-expanded) #message {text-align:center;grid-column:2;grid-row:2}
   .phone-home.is-empty-home .composer-stack:not(.phone-expanded) {padding:.15rem .34rem;min-height:3rem}
@@ -184,3 +184,48 @@
     padding-bottom:calc(var(--tabs-height) + .45rem)
   }
 }
+
+@media(max-width:42rem) {
+  .phone-tips .home-suggestion-row {display:flex;gap:.15rem;align-items:center;min-width:0}
+  .phone-tips .suggestion-choice {flex:1;min-width:0;width:auto}
+  .phone-tips .suggestion-dismiss {
+    width:44px;min-width:44px;min-height:44px;height:44px;flex:none;
+    display:grid;place-items:center;padding:0;background:transparent;border:0;border-radius:.75rem
+  }
+  .phone-tips .suggestion-restore {
+    width:auto;min-height:44px;background:transparent;border:0;color:var(--muted);font-size:.82rem
+  }
+}
+
+/* Scheduled list first: only reveal the editor when Add is requested. */
+#tasks-dialog{width:min(43rem,calc(100vw - 2rem));max-height:90dvh}
+#tasks-dialog .tasks-heading{position:sticky;top:0;background:var(--surface);z-index:1}
+#tasks-dialog .tasks-heading button{flex:none}
+#tasks-dialog #tasks-form[hidden],#tasks-dialog #tasks-retry-btn[hidden]{display:none!important}
+#tasks-dialog #tasks-form:not([hidden]){border:1px solid var(--line);border-radius:1rem;padding:.85rem;margin-top:.8rem}
+#tasks-dialog #tasks-form h3{margin:.05rem 0 .6rem;font-size:.95rem}
+#tasks-dialog #tasks-form>input{width:100%;margin-top:.5rem}
+#tasks-dialog #tasks-status:empty{display:none}
+#tasks-dialog .scheduled-task-row{padding:.8rem;border-radius:.85rem;align-items:flex-start}
+#tasks-dialog .scheduled-task-meta{min-width:0;flex:1;overflow-wrap:anywhere}
+#tasks-dialog .scheduled-task-heading{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;margin-bottom:.25rem}
+#tasks-dialog .scheduled-status{font-size:.74rem;padding:.2rem .45rem;border:1px solid var(--line);border-radius:1rem;color:var(--muted)}
+#tasks-dialog .scheduled-status[data-status=active]{color:light-dark(#236c3b,#8fe4a6)}
+#tasks-dialog .scheduled-status[data-status=failed]{color:light-dark(#9b2d26,#ffaaa4)}
+#tasks-dialog .scheduled-task-time{display:block;margin-top:.35rem;color:var(--muted)}
+#tasks-dialog .scheduled-task-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.35rem}
+#tasks-dialog .scheduled-footer{display:flex;justify-content:flex-end;margin-top:.6rem}
+#tasks-dialog .tasks-empty{justify-content:center;border:0;min-height:7rem;text-align:center}
+@media(max-width:42rem){
+ #tasks-dialog{width:100vw;max-width:100vw;max-height:100dvh}
+ #tasks-dialog .scheduled-task-actions{justify-content:flex-start}
+ #tasks-dialog .tasks-empty{align-items:center}
+}
+/* Keep list navigation calm; reserve the accent for the actual Add/Save actions. */
+#tasks-dialog #tasks-filters button{background:transparent;color:var(--muted);border:1px solid transparent;box-shadow:none}
+#tasks-dialog #tasks-filters button[aria-pressed=true]{background:var(--subtle);color:var(--ink);border-color:var(--line)}
+#tasks-dialog #tasks-filters button:hover{background:var(--subtle);color:var(--ink)}
+#tasks-dialog :is(#tasks-close-btn,#tasks-run-now,#tasks-cancel-add,#tasks-retry-btn,.scheduled-task-actions button){background:var(--composer-bg);color:var(--ink);border:1px solid var(--line);border-radius:.65rem;font-weight:500}
+#tasks-dialog :is(#tasks-close-btn,#tasks-run-now,#tasks-cancel-add,#tasks-retry-btn,.scheduled-task-actions button):hover{background:var(--subtle)}
+#tasks-dialog #tasks-add-btn{border-radius:50%;min-width:36px;min-height:36px}
+@media(max-width:42rem){#tasks-dialog #tasks-add-btn{min-width:44px;min-height:44px}}

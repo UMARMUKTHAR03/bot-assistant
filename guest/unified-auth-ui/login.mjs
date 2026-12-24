@@ -120,18 +120,17 @@ try {
     finally{code.value="";checking=false;confirmCode.disabled=false;}
   });
   const qr=document.querySelector("#qr-login"),qrPanel=document.querySelector("#qr-panel"),qrImage=document.querySelector("#qr-picture"),qrCode=document.querySelector("#qr-code"),qrCancel=document.querySelector("#qr-cancel");
-  qr.hidden=qrPhone;
+  qr.hidden=qrPhone||config.qrEnabled!==true;
   for (const [button,available] of [[apple,typeof flow.appleLogin==="function"],[phone,typeof flow.requestPhoneCode==="function"],[qr,config.qrEnabled===true]]) {
     button.querySelector(".availability").hidden=available;
     if(!available)button.setAttribute("aria-label",button.querySelector("span").textContent+", unavailable");
   }
-  const qrRestart=document.querySelector("#qr-restart"),qrTime=document.querySelector("#qr-time");
+  const qrLabel=qr.querySelector(".provider-label"),qrTime=document.querySelector("#qr-time");
   let qrGrant=null,qrTimer=null,qrClock=null,qrExpiry=0,qrPolling=false;
   const showTime=()=>{const n=Math.max(0,Math.ceil((qrExpiry-Date.now())/1000));qrTime.textContent=Math.floor(n/60)+":"+String(n%60).padStart(2,"0");};
   const qrRequest=async(path,payload)=>fetch("/auth/qr/"+path,{method:"POST",credentials:"same-origin",mode:"same-origin",cache:"no-store",redirect:"error",...authPostReferrer,headers:{"Content-Type":"application/json","X-Oxygen-Auth":"1"},body:JSON.stringify(payload)});
   const clearQR=()=>{const old=qrGrant;qrGrant=null;clearInterval(qrClock);clearTimeout(qrTimer);qrTimer=null;qrPanel.hidden=true;qrImage.removeAttribute("src");qrCode.textContent="";return old;};
-  const qrEnded=message=>{clearQR();restore(message);qrRestart.hidden=false;qrRestart.focus();};
-  qrRestart.addEventListener("click",()=>qr.click());
+  const qrEnded=(message,restart=true)=>{clearQR();restore(message);qrLabel.textContent=restart?"Get a new QR code":"Continue with QR code";qr.focus();};
   const pollQR=async()=>{
     const current=qrGrant;if(!current||qrPolling)return;
     if(Date.now()>=qrExpiry){qrEnded("This QR code expired. Stay signed in on your phone and scan a new code.");return;}
@@ -148,7 +147,7 @@ try {
   };
   qr.addEventListener("click",async()=>{
     if(config.qrEnabled!==true){status.textContent="QR sign-in is not available yet.";return;}
-    if(checking||qrGrant)return;checking=true;qr.disabled=true;qrRestart.hidden=true;
+    if(checking||qrGrant)return;checking=true;qr.disabled=true;qrLabel.textContent="Continue with QR code";
     try{
       const response=await qrRequest("create",{}),data=await response.json();
       if(!response.ok||!Number.isInteger(data.expiresIn)||data.expiresIn<1||data.expiresIn>120||!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(data.image)||!/^\d{8}$/.test(data.code))throw Error();
@@ -156,14 +155,14 @@ try {
       showTime();qrClock=setInterval(showTime,1000);qrImage.src=data.image;qrCode.textContent=data.code;form.hidden=true;qrPanel.hidden=false;status.textContent="Waiting for explicit approval on your signed-in device.";
       qrTimer=setTimeout(pollQR,3000);
     }catch{qrEnded("Could not start QR sign-in. Wait before requesting a new code.");}
-    finally{checking=false;qr.disabled=false;}
+    finally{checking=false;qr.disabled=false;if(!form.hidden)qr.focus();}
   });
   qrCancel.addEventListener("click",async()=>{
     // No cancel versus in-flight redeem race: disable while polling and offer a retry.
     if(qrPolling){status.textContent="Checking approval. Try cancel again in a moment.";return;}
     const grant=clearQR();let confirmed=false;
     if(grant){try{confirmed=(await qrRequest("cancel",grant)).ok;}catch{}}
-    qrEnded(confirmed?"QR sign-in cancelled.":"Stopped watching this code. Cancellation was not confirmed; do not approve the old request.");
+    qrEnded(confirmed?"QR sign-in cancelled.":"Stopped watching this code. Cancellation was not confirmed; do not approve the old request.",!confirmed);
   });
   create.addEventListener("click",()=>{
     if(!signupAvailable||checking)return;

@@ -179,26 +179,141 @@
         setDraftProject(name);
         syncShell();
     }
+    const projectIcons = [
+        ["space","Folder"], ["newchat","Chat"], ["bulb","Idea"],
+        ["images","Images"], ["site","Website"], ["scheduled","Schedule"]
+    ];
+    const projectColors = [
+        ["neutral","Default"], ["blue","Blue"], ["green","Green"],
+        ["purple","Purple"], ["amber","Amber"], ["rose","Rose"]
+    ];
+    function projectGlyph(project) {
+        const glyph = icon(projectIcons.some(([id]) => id === project?.icon) ? project.icon : "space");
+        glyph.classList.add("project-glyph");
+        glyph.dataset.projectColor = projectColors.some(([id]) => id === project?.color) ? project.color : "neutral";
+        return glyph;
+    }
+    function projectEditor(project) {
+        return new Promise(resolve => {
+            const dialog = modal(project ? "Rename project" : "New project");
+            dialog.classList.add("project-editor");
+            const description = make("p","Keep related chats, files and project instructions together.");
+            dialog.append(description);
+            const form = make("form");
+            const nameLabel = make("label","Project name");
+            nameLabel.htmlFor = "project-editor-name";
+            const field = make("input");
+            field.id = nameLabel.htmlFor;
+            field.value = project?.name || "";
+            field.placeholder = "e.g. Learning, Work, Travel";
+            field.maxLength = 40;
+            field.setAttribute("aria-describedby","project-editor-status");
+            const preview = make("div","","project-editor-name");
+            let selectedIcon = project?.icon || "space", selectedColor = project?.color || "neutral";
+            const glyph = projectGlyph({icon:selectedIcon,color:selectedColor});
+            preview.append(glyph,field);
+            form.append(nameLabel,preview);
+            const iconChoices = make("div","","project-editor-choices");
+            iconChoices.setAttribute("role","group");
+            iconChoices.setAttribute("aria-label","Project icon");
+            const colorChoices = make("div","","project-editor-choices");
+            colorChoices.setAttribute("role","group");
+            colorChoices.setAttribute("aria-label","Project color");
+            const updateAppearance = () => {
+                const next = projectGlyph({icon:selectedIcon,color:selectedColor});
+                glyph.replaceChildren(...next.childNodes);
+                glyph.dataset.projectColor = next.dataset.projectColor;
+                for (const b of iconChoices.querySelectorAll("button")) b.setAttribute("aria-pressed",String(b.dataset.choice===selectedIcon));
+                for (const b of colorChoices.querySelectorAll("button")) b.setAttribute("aria-pressed",String(b.dataset.choice===selectedColor));
+            };
+            for (const [id,label] of projectIcons) {
+                const b = button("",()=>{selectedIcon=id;updateAppearance();});
+                b.dataset.choice=id;b.title=label;b.setAttribute("aria-label",label);
+                b.append(icon(id));iconChoices.append(b);
+            }
+            for (const [id,label] of projectColors) {
+                const b = button("",()=>{selectedColor=id;updateAppearance();});
+                b.dataset.choice=id;b.title=label;b.setAttribute("aria-label",label);
+                const swatch = make("span","","project-swatch");
+                swatch.dataset.projectColor=id;b.append(swatch);colorChoices.append(b);
+            }
+            form.append(make("p","Icon"),iconChoices,make("p","Color"),colorChoices,
+                make("p","Project instructions guide new replies here. Linked files are available to attach when you choose.","project-context-help"));
+            const status = make("p","","project-editor-status");
+            status.id="project-editor-status";
+            status.setAttribute("role","status");
+            form.append(status);
+            const footer = make("footer");
+            const cancel = button("Cancel",()=>dialog.close());
+            const confirm = make("button",project?"Save":"Create","confirm");
+            footer.append(cancel,confirm); form.append(footer);
+            dialog.append(form);
+            let saving=false, result=null;
+            const normalized = () => field.value.trim().replace(/\s+/g," ");
+            const validate = () => {
+                const name=normalized();
+                let issue = "";
+                if (!name) issue="Enter a project name.";
+                else if ([...name].length>40 || /[\x00-\x1f]/.test(name)) issue="Use 1–40 characters.";
+                else if (name.toLowerCase()==="general") issue="General is reserved for unassigned chats.";
+                else if ((window.projectCatalog||[]).some(p=>p.id!==project?.id && p.name===name)) issue="A project with that name already exists.";
+                confirm.disabled=Boolean(issue)||saving;
+                status.textContent=issue;
+                field.setAttribute("aria-invalid",String(Boolean(issue)&&Boolean(field.value)));
+                return !issue;
+            };
+            field.addEventListener("input",validate);
+            dialog.addEventListener("cancel",e=>{if(saving)e.preventDefault();});
+            dialog.addEventListener("click",e=>{if(saving&&e.target===dialog)e.stopImmediatePropagation();},true);
+            dialog.onclose=()=>resolve(result);
+            form.onsubmit=async e=>{
+                e.preventDefault();
+                if(saving||!validate())return;
+                saving=true;
+                const data={name:normalized(),icon:selectedIcon,color:selectedColor};
+                field.disabled=cancel.disabled=confirm.disabled=true;
+                for(const b of [...iconChoices.children,...colorChoices.children])b.disabled=true;
+                status.textContent="Saving…";
+                try {
+                    await post("conversations",{action:project?"project-rename":"project-create",...(project?{id:project.id}:{}),...data});
+                    result=data;dialog.close();
+                } catch(error) {
+                    saving=false;
+                    field.disabled=cancel.disabled=false;
+                    for(const b of [...iconChoices.children,...colorChoices.children])b.disabled=false;
+                    validate(); status.textContent=error.message;
+                    field.focus();
+                }
+            };
+            updateAppearance();validate();
+            dialog.showModal();
+            field.focus();field.select();
+        });
+    }
     $("#new-project-btn").addEventListener("click", async () => {
         try {
-        const name = await ask("New project", "", "Create", true);
-        if (!name || name === "General") return;
-        await post("conversations", {action:"project-create", name});
-        await loadConversations();
-        await switchThread("__draft__");
-        setDraftProject(name);
-        $("#project-list").hidden = false;
-        syncShell();
+            const created = await projectEditor(null);
+            if (!created) return;
+            await loadConversations();
+            await switchThread("__draft__");
+            setDraftProject(created.name);
+            $("#project-list").hidden = false;
+            syncShell();
         } catch (error) {showTurnStatus(error.message, true);}
     });
     async function editProject(name, remove) {
-        const next = remove ? "General" : await ask("Rename project", name, "Save", true);
-        if (!next || next === name) return;
-        if (remove && !await chatConfirm("Delete project?", "Chats in “" + name + "” will move to General.")) return;
         const project = (window.projectCatalog || []).find(item => item.name === name);
         if (!project) return;
+        let next = "General";
         try {
-            await post("conversations", {action:remove ? "project-delete" : "project-rename", id:project.id, name:next, confirm:remove});
+            if (remove) {
+                if (!await chatConfirm("Delete project?", "Chats in “" + name + "” will move to General.")) return;
+                await post("conversations", {action:"project-delete", id:project.id, name:next, confirm:true});
+            } else {
+                const edited = await projectEditor(project);
+                if (!edited) return;
+                next = edited.name;
+            }
             if (window.draftProject === name) {
                 window.draftProject = next === "General" ? "" : next;
                 if (remove) window.draftProjectId = null;
@@ -252,9 +367,9 @@
                 setDraftProject(name);
                 syncShell();
             }, "sidebar-item");
-            open.prepend(icon("space"));
-            li.append(open);
             const project = (window.projectCatalog || []).find(item => item.name === name);
+            open.prepend(projectGlyph(project));
+            li.append(open);
             if (project) {
                 const instructions = button("", () => editProjectInstructions(project.id), "icon-btn");
                 instructions.title = "Project instructions for " + name;
@@ -299,6 +414,7 @@
 
     function searchChats() {
         const dialog = modal("Search");
+        dialog.classList.add("workspace-search");
         const query = make("input");
         query.type = "search";
         query.placeholder = "Search chats, projects, files and actions";
@@ -421,14 +537,64 @@
         ["Scheduled", "scheduled", () => $("#more-tasks-btn").click()],
         ["Memory", "bulb", () => $("#more-memory-btn").click()],
     ];
+    // Exactly one visible entry per pinned destination. The underlying Scheduled
+    // and Memory actions maintain their IDs so callers keep the same behaviour.
+    const extraMenuOptions = new Map();
     for (const [name, image, open] of extraItems.slice(0,2).reverse()) {
         const option = button(name, () => {closeSidebarPopovers();open();});
         option.prepend(icon(image));
+        extraMenuOptions.set(name, option);
         sidebarMoreMenu.prepend(option);
     }
+    for (const [name, id, symbol] of [["Scheduled","more-tasks-btn","scheduled"],["Memory","more-memory-btn","bulb"]]) {
+        const option = $("#"+id);
+        option.prepend(icon(symbol));
+        if (name === "Scheduled") option.lastChild.textContent = "Scheduled";
+        extraMenuOptions.set(name, option);
+    }
+    for (const [id, symbol] of [["more-coding-btn","sidebar"],["more-research-btn","search"],
+        ["more-contact-btn","envelope"],["more-diagnostics-btn","gear"]]) $("#"+id).prepend(icon(symbol));
+    const groupHeading = make("div","Workspace tools","sidebar-more-heading");
+    sidebarMoreMenu.insertBefore($("#more-tasks-btn"),$("#more-coding-btn"));
+    sidebarMoreMenu.insertBefore($("#more-research-btn"),$("#more-coding-btn"));
+    sidebarMoreMenu.insertBefore(groupHeading,$("#more-coding-btn"));
+    function positionMore() {
+        if (sidebarMoreMenu.hidden) return;
+        const r = sidebarMoreBtn.getBoundingClientRect();
+        if(mobileCall.matches){
+            const top=window.visualViewport?.offsetTop||0;
+            const height=window.visualViewport?.height||innerHeight;
+            const above=Math.max(0,r.top-top-10),below=Math.max(0,top+height-r.bottom-10);
+            sidebarMoreMenu.style.left="0";
+            sidebarMoreMenu.style.maxHeight=Math.max(44,Math.min(450,Math.max(above,below)))+"px";
+            sidebarMoreMenu.style.top=(below>=above?r.height+4:-sidebarMoreMenu.offsetHeight-4)+"px";
+        }else{
+            sidebarMoreMenu.style.maxHeight="";
+            sidebarMoreMenu.style.left = Math.max(8,Math.min(r.right + 8, innerWidth - sidebarMoreMenu.offsetWidth - 8)) + "px";
+            sidebarMoreMenu.style.top = Math.max(8,Math.min(r.top,innerHeight - sidebarMoreMenu.offsetHeight - 8))+"px";
+        }
+    }
+    sidebarMoreBtn.setAttribute("aria-controls",sidebarMoreMenu.id);
+    sidebarMoreBtn.addEventListener("click",event=>{
+        positionMore();
+        if (!sidebarMoreMenu.hidden && event.detail===0) sidebarMoreMenu.querySelector("button:not([hidden]):not(:disabled)")?.focus();
+    });
+    sidebarMoreMenu.addEventListener("keydown",event=>{
+        if(event.key==="Escape"){event.preventDefault();event.stopPropagation();closeSidebarPopovers();sidebarMoreBtn.focus();return;}
+        if(!["ArrowDown","ArrowUp","Home","End"].includes(event.key))return;
+        const rows=[...sidebarMoreMenu.querySelectorAll("button:not([hidden]):not(:disabled)")];
+        if(!rows.length)return;
+        event.preventDefault();
+        const i=rows.indexOf(document.activeElement);
+        const next=event.key==="Home"?0:event.key==="End"?rows.length-1:(i+(event.key==="ArrowDown"?1:-1)+rows.length)%rows.length;
+        rows[next].focus({preventScroll:true});rows[next].scrollIntoView({block:"nearest"});
+    });
+    window.addEventListener("resize",positionMore);
+    window.visualViewport?.addEventListener("resize",positionMore);
     function renderPins() {
         const names = read("sidebarPins",["Images"]);
         document.querySelectorAll(".sidebar-shortcut").forEach(item=>item.remove());
+        for (const [name,option] of extraMenuOptions) option.hidden=Array.isArray(names) && names.includes(name);
         for (const [name,image,open] of extraItems) {
             if (!Array.isArray(names) || !names.includes(name)) continue;
             const pin=button("",()=>{closeMobileSidebar();open();},"sidebar-item sidebar-shortcut");
@@ -501,7 +667,7 @@
     switcher.append(icon("chevron-right"));
     const apps = make("div", "", "sidebar-popover app-modes");
     apps.hidden = true;
-    apps.append(button(brand.textContent.trim(), () => {apps.hidden = true; newChatBtn.click();}), button("Codex", () => {
+    apps.append(button(brand.textContent.trim(), () => {apps.hidden = true; newChatBtn.click();}), button("Coding workspace", () => {
         apps.hidden = true;
         $("#more-coding-btn").click();
     }));
@@ -747,8 +913,8 @@
     planChip.onclick=()=>{window.clearPlanSelection();resizeComposer();input.focus({preventScroll:true});};
     window.addEventListener("threadchange",window.clearPlanSelection);
 
-    tool("Flashcards", "Create or review private study cards", "bulb", () => window.openStudyCards());
-    tool("Documents", "Generate a downloadable PDF", "space", () => prefix("Create a PDF about "));
+    const flashcardTool = tool("Flashcards", "Create or review private study cards", "bulb", () => window.openStudyCards());
+    const documentTool = tool("Documents", "Generate a downloadable PDF", "space", () => prefix("Create a PDF about "));
     window.fitTools = menu => {
         const r = $(".composer-stack").getBoundingClientRect();
         const vv = window.visualViewport;
@@ -837,13 +1003,24 @@
             slider.onchange = () => configure({reasoning:levels[slider.value]}).catch(e=>showTurnStatus(e.message,true));
             const list = make("div");
             list.hidden = true;
-            const pickModel = button((status.model || status.provider || "Model") + "  ›",()=>{list.hidden=!list.hidden;});
+            list.id = "configured-model-options";
+            const pickModel = button((status.model || status.provider || "Model") + "  ›",()=>{
+                list.hidden=!list.hidden;
+                pickModel.setAttribute("aria-expanded",String(!list.hidden));
+                fitTools(models);
+            });
+            pickModel.setAttribute("aria-controls",list.id);
+            pickModel.setAttribute("aria-expanded","false");
             for (const id of status.installedOllamaModels || []) {
                 if (window.account && status.provider !== "ollama") break;
                 list.append(button(id + (id === status.model ? " ✓" : ""), () => configure({provider:"ollama", ollama_model:id,reasoning:"fast"})));
             }
             if (!list.children.length) list.append(make("small",status.message || "Only one configured model."));
-            models.replaceChildren(title,pickModel,list,slider,details);
+            const effortLabel = make("span","Response effort","model-effort-label");
+            const effortScale = make("div","","model-effort-scale");
+            for (const name of names) effortScale.append(make("span",name));
+            models.replaceChildren(pickModel,list,effortLabel,title,slider,effortScale,details);
+            fitTools(models);
         } catch (error) {models.replaceChildren(make("small",error.message));}
         models.append(button("Model & API settings", () => {closeModelMenu(false); window.openProvider();}));
     };
@@ -901,8 +1078,28 @@
         dialog.append(button("Close", () => dialog.close()));
         dialog.showModal();
     });
-    tool("Scheduled tasks","View reminders and runs","check",()=>tasksBtn.click());
-    tool("Work history","Review progress and completed tasks","reply",()=>historyBtn.click());
+    const scheduledTool = tool("Scheduled tasks","View reminders and runs","check",()=>tasksBtn.click());
+    const workHistoryTool = tool("Work history","Review progress and completed tasks","reply",()=>historyBtn.click());
+    const secondaryTools = make("div","","secondary-tools");
+    secondaryTools.id = "secondary-composer-tools";
+    secondaryTools.hidden = true;
+    secondaryTools.setAttribute("role","group");
+    secondaryTools.setAttribute("aria-label","Additional composer tools");
+    secondaryTools.append(studyTool,planTool,flashcardTool,documentTool,scheduledTool,workHistoryTool);
+    const moreTools = button("", () => {
+        secondaryTools.hidden = !secondaryTools.hidden;
+        moreTools.setAttribute("aria-expanded",String(!secondaryTools.hidden));
+        fitTools(attachmentMenu);
+    },"more-composer-tools");
+    moreTools.id = "more-composer-tools";
+    moreTools.setAttribute("aria-controls",secondaryTools.id);
+    moreTools.setAttribute("aria-expanded","false");
+    moreTools.append(icon("more"),make("span","More tools","tool-name"),icon("chevron-right"));
+    attachmentMenu.append(moreTools,secondaryTools);
+    window.resetAdditionalTools=()=>{
+        secondaryTools.hidden=true;
+        moreTools.setAttribute("aria-expanded","false");
+    };
     // One directory entry: a publisher listing does not mean its service is connected.
     tool("Plugins and integrations","Browse Oxygen tools and check availability","plugins",()=>pluginsBtn.click());
     const classic = button("Switch layout",async () => {
@@ -946,6 +1143,12 @@
     ];
     const tempSettings = button("", () => {
         const d = modal("Temporary chat settings");
+        d.classList.add("temporary-settings-popover");
+        tempSettings.setAttribute("aria-expanded","true");
+        d.addEventListener("close",()=>{
+            tempSettings.setAttribute("aria-expanded","false");
+            if (!tempSettings.hidden && !document.documentElement.classList.contains("workspace-session-required")) tempSettings.focus({preventScroll:true});
+        },{once:true});
         for (const [mode,name,hint] of [[true,"Personalized","Use your instructions and relevant saved memories."],
             [false,"Unpersonalized","Ignore your instructions and memories."]]) {
             const choose = button(name,async()=>{
@@ -972,6 +1175,8 @@
         d.append(button("Done",()=>d.close(),"confirm"));
         d.showModal();
     },"temp-options");
+    tempSettings.setAttribute("aria-haspopup","dialog");
+    tempSettings.setAttribute("aria-expanded","false");
     const keep = button("Save chat",async () => {
         if (activeSendingTurn() || !visibleMessages.length) return;
         const d = modal("Save this chat?");
@@ -1035,13 +1240,30 @@
             ? "This chat can use your memories and instructions. It won’t appear in history unless saved."
             : "This chat ignores memories and instructions. It won’t appear in history unless saved." ;
         $("#home-hero-sub").title = "Your model provider’s retention policy still applies.";
+        const suggestionKey = work ? "dismissed-work-suggestions" : "dismissed-chat-suggestions";
+        const dismissed = read(suggestionKey,[]);
+        const available = (work ? suggestionsForWork : suggestionsForChat).filter(([,title])=>!Array.isArray(dismissed)||!dismissed.includes(title));
         suggestions.hidden = !draft || !isHome || window.prefs?.suggestions === false;
         if (!suggestions.hidden) {
-            suggestions.replaceChildren(...(work ? suggestionsForWork : suggestionsForChat).map(([symbol,title]) => {
-                const choice = button(title, () => {setInput(input.value.trim() ? input.value + "\n" + title : title);});
+            suggestions.replaceChildren(...available.map(([symbol,title]) => {
+                const choice = button(title, () => {setInput(input.value.trim() ? input.value + "\n" + title : title);},"suggestion-choice");
+                choice.dataset.symbol = symbol;
                 choice.prepend(icon(symbol));
-                return choice;
+                const dismiss = button("×",()=>{
+                    save(suggestionKey,[...(Array.isArray(dismissed)?dismissed:[]),title]);
+                    syncShell();
+                    const visibleTarget = mobileCall.matches ? $(".phone-tips") : suggestions;
+                    visibleTarget?.querySelector(".suggestion-dismiss,.suggestion-restore")?.focus({preventScroll:true});
+                },"suggestion-dismiss");
+                dismiss.setAttribute("aria-label","Dismiss suggestion: "+title);
+                dismiss.title="Dismiss suggestion";
+                const row = make("div","","home-suggestion-row");
+                row.append(choice,dismiss);
+                return row;
             }));
+            if (Array.isArray(dismissed) && dismissed.length) suggestions.append(button("Restore suggestions",()=>{
+                save(suggestionKey,[]);syncShell();
+            },"suggestion-restore"));
         }
         window.refreshPhone?.();
         syncVoiceButton();

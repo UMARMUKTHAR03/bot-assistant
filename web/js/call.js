@@ -18,6 +18,7 @@ const callTimers = document.querySelectorAll("#call-timer, #bar-timer");
 const callStatus = document.querySelector("#call-status");
 const callDetail = document.querySelector("#call-detail");
 const callMute = document.querySelector("#call-mute");
+const barMute = document.querySelector("#bar-mute");
 const callMuteLabel = document.querySelector("#call-mute-label");
 const callMuteIcon = document.querySelector("#call-mute-icon");
 const callManual = document.querySelector("#call-manual");
@@ -152,6 +153,10 @@ function syncMute(call) {
     callMute.setAttribute("aria-label", callMute.title);
     callMuteIcon.setAttribute("href", call.muted ? "#icon-muted" : "#icon-mic");
     callMute.setAttribute("aria-pressed", String(call.muted));
+    barMute.setAttribute("aria-pressed", String(call.muted));
+    barMute.setAttribute("aria-label", callMute.title);
+    barMute.title = callMute.title;
+    barMute.querySelector("use").setAttribute("href", call.muted ? "#icon-muted" : "#icon-mic");
 }
 
 function syncCallSurface() {
@@ -171,7 +176,7 @@ function syncCallSurface() {
     if (!browserOpen && !transcriptOpen) {
         document.body.classList.remove("rail-expanded");
     }
-    callPanel.hidden = !(expanded || (!mobileCall.matches && (activeCall || fullProfile)));
+    callPanel.hidden = !(expanded || (!mobileCall.matches && ((activeCall && !minimized) || fullProfile)));
     const voiceMode = activeCall?.mode === "voice";
     callPanel.dataset.mode = activeCall?.mode || "dot";
     callBar.dataset.mode = activeCall?.mode || "dot";
@@ -197,6 +202,9 @@ function syncCallSurface() {
     document.querySelector("#browser-entry").setAttribute("aria-expanded", String(browserOpen));
     syncProfileToggle();
     document.querySelector("#call-timer").hidden = !activeCall;
+    const title = document.querySelector("#call-title");
+    title.tabIndex = activeCall && !mobileCall.matches ? 0 : -1;
+    title.title = activeCall && !mobileCall.matches ? "Arrow keys move the call card; Home resets its position" : "";
     const sidebarCallDot = document.querySelector("#sidebar-call-dot");
     if (sidebarCallDot) {
         sidebarCallDot.toggleAttribute("hidden", !activeCall);
@@ -210,7 +218,7 @@ function syncCallSurface() {
     }
     const lastActive = document.querySelector("#profile-last-active");
     lastActive.hidden = Boolean(activeCall) || !lastActive.textContent;
-    callBar.hidden = !(activeCall && mobileCall.matches && minimized);
+    callBar.hidden = !(activeCall && minimized);
     chatSurface.inert = expanded;
     liveTranscriptButton.hidden = !activeCall;
     liveTranscriptButton.setAttribute("aria-expanded", String(Boolean(activeCall && transcriptOpen && transcriptSession === activeCall.id)));
@@ -297,6 +305,7 @@ function updateCallTime(call) {
 }
 
 function minimizeCall() {
+    if (!activeCall) return;
     window.stopCallVideo?.();
     activeCall.minimized = true;
     syncCallSurface();
@@ -1076,7 +1085,11 @@ callOpen.addEventListener("click", async () => {
         call.timer = setInterval(() => updateCallTime(call), 250);
         nextCallStep(call);
     }
-    document.querySelector("#call-title").focus();
+    if (activeCall?.minimized) {
+        activeCall.minimized = false;
+        syncCallSurface();
+    }
+    if (activeCall) document.querySelector("#call-title").focus();
 });
 
 const compactProfile = document.querySelector("#mobile-profile");
@@ -1161,10 +1174,30 @@ mobileCall.addEventListener("change", () => {
 });
 const grip = callPanel.querySelector(".call-identity");
 function moveCard(x, y) {
+    if (!activeCall || activeCall.minimized || mobileCall.matches || callPanel.hidden) return;
+    const rect = callPanel.getBoundingClientRect();
     const bound = (v, max) => Math.max(8, Math.min(v, max - 8)) + "px";
-    callPanel.style.left = bound(x, innerWidth - callPanel.offsetWidth);
-    callPanel.style.top = bound(y, innerHeight - callPanel.offsetHeight);
+    callPanel.style.left = bound(x, innerWidth - rect.width);
+    callPanel.style.top = bound(y, innerHeight - rect.height);
 }
+// Arrow-key movement on the focused card title offers the same spatial
+// adjustment without requiring a mouse. Home returns it to its default anchor.
+const callTitle = document.querySelector("#call-title");
+callTitle.addEventListener("keydown", event => {
+    if (!activeCall || activeCall.minimized || mobileCall.matches) return;
+    if (event.key === "Home") {
+        callPanel.style.removeProperty("left");
+        callPanel.style.removeProperty("top");
+        event.preventDefault();
+        return;
+    }
+    const vector = {ArrowLeft: [-1,0], ArrowRight: [1,0], ArrowUp: [0,-1], ArrowDown: [0,1]}[event.key];
+    if (!vector) return;
+    const rect = callPanel.getBoundingClientRect();
+    const step = event.shiftKey ? 64 : 16;
+    moveCard(rect.left + vector[0] * step, rect.top + vector[1] * step);
+    event.preventDefault();
+});
 grip.addEventListener("pointerdown", event => {
     if (!activeCall || mobileCall.matches || event.target.closest("button") || event.button !== 0) return;
     const rect = callPanel.getBoundingClientRect();
@@ -1175,18 +1208,20 @@ grip.addEventListener("pointerdown", event => {
     };
     grip.onlostpointercapture = () => { grip.onpointermove = null; };
 });
-new ResizeObserver(() => {
-    if (activeCall && !mobileCall.matches && callPanel.style.left)
-        moveCard(callPanel.offsetLeft, callPanel.offsetTop);
-}).observe(callPanel);
+function clampMovedCard() {
+    if (!callPanel.style.left || callPanel.hidden) return;
+    const rect = callPanel.getBoundingClientRect();
+    moveCard(rect.left, rect.top);
+}
+new ResizeObserver(clampMovedCard).observe(callPanel);
 window.addEventListener("resize", () => {
     if (!activeCall) return;
     if (mobileCall.matches) {
         callPanel.style.removeProperty("left");
         callPanel.style.removeProperty("top");
-    } else if (callPanel.style.left) moveCard(callPanel.offsetLeft, callPanel.offsetTop);
+    } else clampMovedCard();
 });
-callMute.addEventListener("click", () => {
+function toggleCallMute() {
     const call = activeCall;
     if (!call) return;
     call.muted = !call.muted;
@@ -1200,7 +1235,9 @@ callMute.addEventListener("click", () => {
     } else {
         nextCallStep(call);
     }
-});
+}
+callMute.addEventListener("click", toggleCallMute);
+barMute.addEventListener("click", toggleCallMute);
 callManual.addEventListener("click", () => completeCallRecording(activeCall));
 callRetry.addEventListener("click", () => {
     if (activeCall) {

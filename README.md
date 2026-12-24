@@ -54,7 +54,7 @@ These are actual rendered Oxygen web screens, captured using disposable local fi
 | --- | --- | --- |
 | ![Dot overview on desktop](docs/screens/native-desktop-dot.webp) | ![Dot overview on a phone-sized viewport](docs/screens/native-phone-dot.webp) | ![Dot call UI with simulated microphone](docs/screens/native-phone-call.webp) |
 
-More screenshots: [attachment controls](docs/screens/native-phone-tools.webp) · [standard Voice](docs/screens/native-phone-voice.webp) · [Dot profile](docs/screens/native-phone-profile.webp) · [minimized call](docs/screens/native-phone-call-minimized.webp) · [Skydive example](docs/screens/skydive.webp) · [Space](docs/screens/space.webp) · [source-backed output](docs/screens/weather.webp) (historical result, not today's weather).
+More screenshots: [attachment controls](docs/screens/native-phone-tools.webp) · [standard Voice](docs/screens/native-phone-voice.webp) · [Dot profile](docs/screens/native-phone-profile.webp) · [minimized call](docs/screens/native-phone-call-minimized.webp) · [Skydive example](docs/screens/skydive.webp) · [signed-in Plugins](docs/screens/plugins.webp) · [Space](docs/screens/space.webp) · [source-backed output](docs/screens/weather.webp) (historical result, not today's weather).
 
 [Current screenshot capture procedure](docs/screens/README.md) · [Workspace guide](docs/WORKSPACE.md).
 

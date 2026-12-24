@@ -14,6 +14,7 @@
     const host = node("section");
     host.id = "skydive";
     host.setAttribute("aria-label", "Skydive");
+    host.setAttribute("aria-describedby", "sky-scope");
     host.hidden = true;
     const header = node("header");
     const brand = node("strong", "Skydive");
@@ -89,8 +90,11 @@
         again,
         expand,
         prefButton("Clear picture", () => {
+            mediaEpoch++;
+            lastAction = null;
             cancel();
             source.stop();
+            result.textContent = "Picture cleared. Nothing is shared.";
         }),
     );
     const sourceLabel = node("small");
@@ -110,6 +114,7 @@
     sendButton.type = "submit";
     prompt.append(field, micButton, sendButton);
     const foot = node("small");
+    foot.id = "sky-scope";
     body.append(tabs, choices, stage, examples, result, prompt, foot);
     host.append(header, body);
     document.body.append(host);
@@ -121,7 +126,7 @@
         lastAction,
         history = [],
         readout,
-        escapeTime = 0;
+        escapeTime = 0, mediaEpoch = 0;
     const source = new VisualSource(() => {
         if (source.mode) {
             mode(false);
@@ -147,6 +152,7 @@
         active?.abort();
         readout?.abort();
         active = readout = null;
+        sendButton.removeAttribute("aria-busy");
         clearMark();
         if (recording) releaseMic(recording);
         recording = null;
@@ -154,6 +160,7 @@
         sendButton.disabled = false;
     }
     function reset(status) {
+        mediaEpoch++;
         cancel();
         source.stop();
         field.value = "";
@@ -170,9 +177,13 @@
         minimize.textContent = mini ? "+" : "−";
         minimize.title = mini ? "Expand Skydive" : "Minimize Skydive";
         minimize.setAttribute("aria-label", minimize.title);
+        minimize.setAttribute("aria-expanded", String(!mini));
         if (mini) {
+            mediaEpoch++;
+            lastAction = null;
             cancel();
             source.stop();
+            result.textContent = "Paused. Screen, camera and microphone are off.";
         } else field.focus();
     }
     function open() {
@@ -238,11 +249,19 @@
         result.replaceChildren();
     }
     async function openMedia(kind, file) {
+        const epoch = ++mediaEpoch;
+        lastAction = null;
         cancel();
+        const opening = source.open(kind, file);
+        result.textContent = kind === "screen" || kind === "camera"
+            ? "Waiting for your browser’s sharing permission. Nothing is sent."
+            : "Opening your local picture or video. Nothing is sent.";
         try {
-            await source.open(kind, file);
+            await opening;
+            if (epoch !== mediaEpoch || host.hidden || host.classList.contains("mini")) return;
+            if (source.mode) result.textContent = "Local preview only. Ask a question to send one frame.";
         } catch (e) {
-            result.textContent = e.message;
+            if (epoch === mediaEpoch && !host.hidden) result.textContent = e.message;
         }
     }
     function settings() {
@@ -307,10 +326,8 @@
                     return;
                 }
                 field.value = data.text;
-                if (perform || source.mode) {
-                    result.textContent = "Check the words and press send.";
-                    field.focus();
-                } else prompt.requestSubmit();
+                result.textContent = "Check the words and press send.";
+                field.focus();
             } catch (e) {
                 if (active === controller) result.textContent = e.message;
             }
@@ -408,6 +425,7 @@
         }
         const [[, title, selector, run], args] = lastAction;
         const apply = async () => {
+            lastAction = null;
             cancel();
             await run(args);
             show(title + " · Done");
@@ -437,6 +455,8 @@
         again.hidden = source.mode === "image";
         again.textContent = source.mode === "video" ? "Choose another moment" : "Back to live preview";
         result.textContent = "Reading the frame…";
+        sendButton.disabled = true;
+        sendButton.setAttribute("aria-busy", "true");
         const controller = (active = new AbortController());
         let data;
         try {
@@ -451,6 +471,8 @@
             return;
         }
         if (active !== controller) return;
+        sendButton.disabled = false;
+        sendButton.removeAttribute("aria-busy");
         history = [
             ...history,
             { role: "user", content: question },
@@ -493,6 +515,8 @@
             else await local(question);
         } catch (e) {
             if (e.name !== "AbortError") result.textContent = e.message;
+            sendButton.disabled = false;
+            sendButton.removeAttribute("aria-busy");
         }
     };
     let drag;

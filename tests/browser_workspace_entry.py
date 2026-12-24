@@ -88,7 +88,7 @@ def exercise(page, width, height, touch):
     expect(page.locator("#mic")).to_have_accessible_name("Dictate")
     for ctl in ("#attach", "#mic", "#voice-shortcut", "#temp-chat-btn"):
         assert min(dim(page, ctl)) >= (44 if touch else 36), (ctl,dim(page,ctl))
-    suggestion = ".phone-tips button" if touch else "#home-suggestions button"
+    suggestion = ".phone-tips .suggestion-choice" if touch else "#home-suggestions .suggestion-choice"
     if height >= 568:
         assert dim(page,suggestion)[1] >= 52
     if width >= 1040:
@@ -145,7 +145,7 @@ def exercise(page, width, height, touch):
     expect(voice).to_be_hidden()
 
 
-def run():
+def run(viewports=((1363,936,False),(500,744,True),(320,568,True))):
     with TemporaryDirectory() as tmp, sync_playwright() as pw:
         server=ThreadingHTTPServer(("127.0.0.1",0),partial(Quiet,chat=None,transcriber=TranscriptionJobs(TestTranscriptionAdapter())))
         server.accounts=Accounts(Path(tmp),lambda path: Chat(path,MockAdapter()))
@@ -154,7 +154,7 @@ def run():
         Thread(target=server.serve_forever,daemon=True).start()
         try:
             browser=pw.chromium.launch(executable_path=os.getenv("OXYGEN_TEST_CHROMIUM"),args=["--disable-background-networking"])
-            for width,height,touch in ((1363,936,False),(500,744,True),(320,568,True)):
+            for width,height,touch in viewports:
                 ctx=browser.new_context(viewport={"width":width,"height":height},has_touch=touch,is_mobile=touch,
                                         reduced_motion="reduce",locale="en-US",service_workers="block")
                 blocked=[]

@@ -108,6 +108,9 @@ function applyProfile(data, recordCall = true) {
     lastActive.textContent = data.lastActive ? "Last active " + displayTime(data.lastActive) : "";
     lastActive.hidden = Boolean(activeCall) || !data.lastActive;
     pauseAction.textContent = data.paused ? "Resume" : "Pause";
+    document.querySelectorAll("[data-profile-status]").forEach(node => {
+        node.textContent = data.paused ? "Paused" : data.lastActive ? "Last active " + displayTime(data.lastActive) : "No recent activity";
+    });
     document.querySelector("#dot-talk").disabled = assistantPaused;
     document.querySelector("#call-open").disabled = assistantPaused;
     syncLockState();
@@ -409,25 +412,52 @@ function openAssistantEditor(action) {
     }
 }
 
+function resetAssistantDisclosures(container) {
+    for (const button of container.querySelectorAll(".assistant-menu-disclosure")) {
+        button.setAttribute("aria-expanded", "false");
+        document.getElementById(button.getAttribute("aria-controls")).hidden = true;
+    }
+}
+function toggleAssistantDisclosure(button, container) {
+    const expanded = button.getAttribute("aria-expanded") === "true";
+    resetAssistantDisclosures(container);
+    if (!expanded) {
+        button.setAttribute("aria-expanded", "true");
+        document.getElementById(button.getAttribute("aria-controls")).hidden = false;
+    }
+}
+function closeAssistantMenu(restoreFocus = false) {
+    assistantMenu.open = false;
+    resetAssistantDisclosures(assistantMenu);
+    if (restoreFocus) assistantMenu.querySelector("summary").focus();
+}
+assistantMenu.addEventListener("toggle", () => {
+    if (!assistantMenu.open) resetAssistantDisclosures(assistantMenu);
+});
 assistantMenu.addEventListener("click", (event) => {
+    const disclosure = event.target.closest(".assistant-menu-disclosure");
+    if (disclosure) {
+        toggleAssistantDisclosure(disclosure, assistantMenu);
+        return;
+    }
     const action = event.target.closest("[data-assistant-action]")?.dataset.assistantAction;
     if (action) {
-        assistantMenu.open = false;
-        assistantMenu.querySelector("summary").focus();
+        closeAssistantMenu(true);
         openAssistantEditor(action);
     }
 });
 assistantMenu.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && assistantMenu.open) {
         event.preventDefault();
-        assistantMenu.open = false;
-        assistantMenu.querySelector("summary").focus();
+        const disclosure = assistantMenu.querySelector(".assistant-menu-disclosure[aria-expanded=true]");
+        if (disclosure) {
+            resetAssistantDisclosures(assistantMenu);
+            disclosure.focus();
+        } else closeAssistantMenu(true);
     }
 });
 document.addEventListener("pointerdown", (event) => {
-    if (assistantMenu.open && !assistantMenu.contains(event.target)) {
-        assistantMenu.open = false;
-    }
+    if (assistantMenu.open && !assistantMenu.contains(event.target)) closeAssistantMenu();
 });
 document.querySelectorAll("[data-avatar-picker]").forEach((button) => {
     button.addEventListener("click", () => {
@@ -650,13 +680,17 @@ async function openPluginsView() {
     } catch {
         pluginsCatalogData = [];
     }
+    if (workspaceSessionBlocked || pluginsViewEl.hidden) return;
     renderPluginsDirectory();
+    void loadWorkspaceReference().then(() => {
+        if (!workspaceSessionBlocked && !pluginsViewEl.hidden) renderPluginsDirectory();
+    });
 }
 
 document.querySelector("#sidebar-plugins-btn")?.addEventListener("click", () => void openPluginsView());
 document.querySelector("#plugins-view-back")?.addEventListener("click", closeSpaceView);
 
-pluginsSearchEl?.addEventListener("input", renderPluginsDirectory);
+pluginsSearchEl?.addEventListener("input", () => { referencePage = 1; renderPluginsDirectory(); });
 document.querySelectorAll("[data-plugin-tab]").forEach((btn) => {
     btn.setAttribute("role","tab");
     btn.setAttribute("aria-selected",String(btn.classList.contains("is-active")));
@@ -753,6 +787,7 @@ document.querySelectorAll("[data-profile-tab]").forEach((tab) => {
             const active = t.dataset.profileTab === target;
             t.classList.toggle("is-active", active);
             t.setAttribute("aria-selected", String(active));
+            t.tabIndex = active ? 0 : -1;
         });
         const actEl = document.querySelector("#profile-tab-activity");
         const filesEl = document.querySelector("#profile-tab-files");
@@ -764,6 +799,20 @@ document.querySelectorAll("[data-profile-tab]").forEach((tab) => {
             void refreshProfileFiles();
         }
     });
+});
+document.querySelector(".profile-tabs").addEventListener("keydown", event => {
+    const tabs = [...document.querySelectorAll("[data-profile-tab]")];
+    const index = tabs.indexOf(event.target);
+    if (index < 0) return;
+    let next;
+    if (event.key === "ArrowRight") next=(index+1)%tabs.length;
+    else if (event.key === "ArrowLeft") next=(index+tabs.length-1)%tabs.length;
+    else if (event.key === "Home") next=0;
+    else if (event.key === "End") next=tabs.length-1;
+    else return;
+    event.preventDefault();
+    tabs[next].focus();
+    tabs[next].click();
 });
 document.querySelector("#prof-edit-instructions")?.addEventListener("click", () => openAssistantEditor("instructions"));
 
@@ -917,7 +966,7 @@ const fullSettingsViewEl = document.querySelector("#full-settings-view");
 const fullSettingsContentEl = document.querySelector("#full-settings-content");
 let activeSettingsCat = "general";
 
-document.querySelector("#sidebar-space-btn")?.addEventListener("click", () => void openSpaceView());
+document.querySelector("#sidebar-space-btn")?.addEventListener("click", () => void window.openSpaceView("Suggested"));
 document.querySelector("#space-back-btn")?.addEventListener("click", closeSpaceView);
 document.querySelector("#space-upload-btn")?.addEventListener("click", () => document.querySelector("#attachments")?.click());
 spaceSearchInput?.addEventListener("input", renderSpaceFiles);
@@ -974,11 +1023,27 @@ const tasksListEl = document.querySelector("#tasks-list");
 const tasksStatusEl = document.querySelector("#tasks-status");
 const taskFilters = document.querySelector("#tasks-filters");
 const taskSearch = document.querySelector("#tasks-search");
+const taskForm = document.querySelector("#tasks-form");
+const taskAdd = document.querySelector("#tasks-add-btn");
+const taskRetry = document.querySelector("#tasks-retry-btn");
+let scheduledLoading=false, scheduledLoadError=false;
+function setScheduledBusy(busy,error=false){
+    scheduledLoading=busy;scheduledLoadError=error;
+    taskAdd.disabled=busy||error;
+    document.querySelector('#tasks-run-now').disabled=busy||error;
+}
+function showTaskComposer(open, reset=false){
+    if(reset)taskForm?.reset();
+    taskForm.hidden=!open;
+    taskAdd.setAttribute("aria-expanded",String(open));
+    if(open)document.querySelector("#task-title-input")?.focus();
+}
 let scheduledRows = [], scheduledFilter = "All", scheduledGeneration=0, scheduledReadSerial=0;
 window.scheduledViewGeneration=()=>scheduledGeneration;
 window.clearScheduledTaskCache=window.resetScheduledView=()=>{
     scheduledGeneration++;scheduledReadSerial++;
-    scheduledRows=[];scheduledFilter="All";
+    scheduledRows=[];scheduledFilter="All";setScheduledBusy(false);
+    showTaskComposer(false,true);taskRetry.hidden=true;
     if(taskSearch)taskSearch.value="";
     for(const id of ["#task-title-input","#task-prompt-input"]){const field=document.querySelector(id);if(field)field.value="";}
     tasksStatusEl.textContent="";
@@ -1004,15 +1069,15 @@ taskFilters?.addEventListener("click",event=>{
     scheduledFilter=option.dataset.taskFilter;
     renderTasks(scheduledRows);
 });
-document.querySelector("#tasks-add-btn")?.addEventListener("click",()=>{
-    document.querySelector("#task-title-input")?.focus();
-});
+taskAdd?.addEventListener("click",()=>showTaskComposer(taskForm.hidden));
+document.querySelector("#tasks-cancel-add")?.addEventListener("click",()=>{showTaskComposer(false,true);taskAdd.focus();});
 
 function renderTasks(tasks,generation=scheduledGeneration) {
     if (!tasksListEl || !scheduledCurrent(generation)) {
         return;
     }
     scheduledRows=tasks;
+    if(scheduledLoading||scheduledLoadError)return;
     for(const option of taskFilters?.querySelectorAll("[data-task-filter]")||[]){
         option.setAttribute("aria-pressed",String(scheduledFilter===option.dataset.taskFilter));
     }
@@ -1021,20 +1086,27 @@ function renderTasks(tasks,generation=scheduledGeneration) {
         (!needle||(t.title+" "+t.prompt).toLocaleLowerCase().includes(needle)));
     if (!tasks.length) {
         const li = document.createElement("li");
-        li.className = "profile-meta";
+        li.className = "profile-meta tasks-empty";
         li.textContent = scheduledRows.length ? "No matching tasks." : "No scheduled tasks yet.";
         tasksListEl.replaceChildren(li);
         return;
     }
     tasksListEl.replaceChildren(...tasks.map((t) => {
         const li = document.createElement("li");
+        li.className="scheduled-task-row";
         const meta = document.createElement("div");
+        meta.className="scheduled-task-meta";
+        const heading=prefNode("div",null,"scheduled-task-heading");
         const title = document.createElement("strong");
         title.textContent = t.title;
+        const badge=prefNode("span",taskStatus(t),"scheduled-status");
+        badge.dataset.status=taskStatus(t).toLowerCase();
+        heading.append(title,badge);
         const sub = document.createElement("div");
         sub.className = "profile-meta";
-        sub.textContent = `${t.prompt} · ${taskStatus(t)} · ${t.enabled ? "Next: "+displayTime(t.nextRunAt) : t.lastRunAt ? "Last run: "+displayTime(t.lastRunAt) : "Not run yet"}`;
-        meta.append(title, sub);
+        sub.textContent = t.prompt;
+        const timing=prefNode("small",t.enabled ? "Next: "+displayTime(t.nextRunAt) : t.lastRunAt ? "Last run: "+displayTime(t.lastRunAt) : "Not run yet","scheduled-task-time");
+        meta.append(heading,sub,timing);
         if (t.runs?.length) {
             const history = prefNode("details");
             history.append(prefNode("summary","History · "+t.runs[0].status));
@@ -1042,6 +1114,7 @@ function renderTasks(tasks,generation=scheduledGeneration) {
             meta.append(history);
         }
         const actions = document.createElement("div");
+        actions.className="scheduled-task-actions";
         const del = document.createElement("button");
         del.type = "button";
         del.textContent = "Delete";
@@ -1070,30 +1143,36 @@ function renderTasks(tasks,generation=scheduledGeneration) {
     }));
 }
 
-document.querySelector("#more-tasks-btn")?.addEventListener("click", async () => {
-    if (typeof closeSidebarPopovers === "function") {
-        closeSidebarPopovers();
-    }
-    if (typeof closeMobileSidebar === "function") {
-        closeMobileSidebar();
-    }
-    tasksStatusEl.textContent = "Loading scheduled tasks…";
-    scheduledRows=[];scheduledFilter="All";if(taskSearch)taskSearch.value="";
+async function loadScheduledTasks(){
+    setScheduledBusy(true);taskRetry.hidden=true;
+    tasksStatusEl.textContent="Loading scheduled tasks…";
     tasksListEl.replaceChildren();
-    tasksDialog.showModal();
     const generation=scheduledGeneration,read=++scheduledReadSerial;
     const current=()=>scheduledCurrent(generation)&&read===scheduledReadSerial&&tasksDialog.open;
-    try {
+    try{
         const data=await request("/api/tasks");
-        if(current()){renderTasks(data.tasks,generation);tasksStatusEl.textContent="";}
-    } catch (error) {
-        if(current())tasksStatusEl.textContent = error.message;
+        if(current()){setScheduledBusy(false);renderTasks(data.tasks,generation);tasksStatusEl.textContent="";}
+    }catch(error){
+        if(current()&&!workspaceSessionBlocked){setScheduledBusy(false,true);tasksStatusEl.textContent="Could not load scheduled tasks: "+error.message;taskRetry.hidden=false;}
     }
+}
+taskRetry?.addEventListener("click",()=>void loadScheduledTasks());
+document.querySelector("#more-tasks-btn")?.addEventListener("click", async () => {
+    if(typeof closeSidebarPopovers==="function")closeSidebarPopovers();
+    if(typeof closeMobileSidebar==="function")closeMobileSidebar();
+    scheduledRows=[];scheduledFilter="All";if(taskSearch)taskSearch.value="";
+    showTaskComposer(false,true);
+    for(const item of taskFilters?.querySelectorAll("[data-task-filter]")||[])item.setAttribute("aria-pressed",String(item.dataset.taskFilter==="All"));
+    if(!tasksDialog.open)tasksDialog.showModal();
+    await loadScheduledTasks();
 });
+tasksDialog.addEventListener("close",()=>{scheduledReadSerial++;setScheduledBusy(false);showTaskComposer(false,true);});
 document.querySelector("#tasks-close-btn")?.addEventListener("click", () => tasksDialog?.close());
 document.querySelector("#tasks-form")?.addEventListener("submit", async (event) => {
     event.preventDefault();
     const generation=scheduledGeneration;
+    const submit=taskForm.querySelector("button[type=submit]");
+    submit.disabled=true;
     try {
         const res = await request("/api/tasks", {
             method: "POST",
@@ -1108,13 +1187,12 @@ document.querySelector("#tasks-form")?.addEventListener("submit", async (event) 
             }),
         });
         if(!scheduledCurrent(generation))return;
-        renderTasks(res.tasks,generation);
-        document.querySelector("#task-title-input").value = "";
-        document.querySelector("#task-prompt-input").value = "";
+        scheduledFilter="All";if(taskSearch)taskSearch.value="";renderTasks(res.tasks,generation);
+        showTaskComposer(false,true);
         tasksStatusEl.textContent = "Task scheduled.";
     } catch (error) {
         if(scheduledCurrent(generation))tasksStatusEl.textContent = error.message;
-    }
+    }finally{submit.disabled=false;}
 });
 document.querySelector("#tasks-run-now")?.addEventListener("click", async () => {
     const generation=scheduledGeneration;
@@ -1167,7 +1245,7 @@ const prefPost = (path, values) => request(path, {
 window.prefs = {
     skyKey:"Space",skyRules:"",skySpeech:false,classicTabs:false, autoEffort:true, turnPause:"Natural", handsFree:false, suggestions:true, sendShortcut:"Enter", workspace:"Chat", theme:matchMedia("(max-width:42rem)").matches ? "light" : "black", accent:"Blue",
     language:"", voice:"", dotVoice:"", activityOrder:"status", nickname:"", speechLanguage:"", dictation:true, liveTranscript:true, microphone:"", speaker:"",
-    contrast:"System", background:"", foreground:"", typeface:"System", motion:true, memory:true, personality:"Default", communication:"Default", replyLanguage:"Auto detect", skills:[], mobileTabs:null, compactMobileTabs:true, hideProjectRecents:false, temporaryPersonalized:false, customInstructionsEnabled:true, warmth:"Default", enthusiasm:"Default", structure:"Default", emojis:"Default",
+    contrast:"System", background:"", foreground:"", typeface:"System", motion:true, messageSize:"Default", codeSize:"Default", memory:true, personality:"Default", communication:"Default", replyLanguage:"Auto detect", skills:[], mobileTabs:null, compactMobileTabs:true, hideProjectRecents:false, temporaryPersonalized:false, customInstructionsEnabled:true, warmth:"Default", enthusiasm:"Default", structure:"Default", emojis:"Default",
 };
 const prefAccents = {Blue:"#039de4",Green:"#10825a",Purple:"#7951ce",Orange:"#ce6016",Pink:"#ca3881",Red:"#d43e43"};
 function applyPreferences() {
@@ -1176,6 +1254,8 @@ function applyPreferences() {
     const {contrast,background,foreground,typeface,motion} = window.prefs;
     root.dataset.contrast = contrast;
     root.dataset.motion = motion ? "on" : "off";
+    root.dataset.messageSize = ["Small","Default","Large"].includes(window.prefs.messageSize) ? window.prefs.messageSize.toLowerCase() : "default";
+    root.dataset.codeSize = ["Small","Default","Large"].includes(window.prefs.codeSize) ? window.prefs.codeSize.toLowerCase() : "default";
     root.style.fontFamily = {Serif:"Georgia,serif",Mono:"monospace",Sans:"Arial,sans-serif"}[typeface] || "";
     for (const [name, value] of [["--chat-backdrop",background],["--page",background],["--ink",foreground]]) {
         root.style.setProperty(name, /^#[0-9a-f]{6}$/i.test(value) ? value : "");
@@ -1209,7 +1289,7 @@ async function savePreferences(changes) {
         applyPreferences();
     });
     prefQueue = save.catch(err => {
-        prefDialog("Could not save preferences").append(prefNode("p", err.message));
+        if(!workspaceSessionBlocked) prefDialog("Could not save preferences").append(prefNode("p", err.message));
     });
     return save;
 }
@@ -1220,7 +1300,15 @@ function prefSelect(key, options, customChange) {
         select.add(new Option(name,id));
     }
     select.value = window.prefs[key];
-    select.onchange = () => customChange ? customChange(select.value) : savePreferences({[key]:select.value});
+    let committed=select.value;
+    select.onfocus=()=>{if(!select.disabled) committed=select.value;};
+    select.onchange=async()=>{
+        const desired=select.value;select.disabled=true;
+        try {if(customChange) await customChange(desired);else await savePreferences({[key]:desired});
+            committed=customChange?desired:window.prefs[key];select.value=committed;
+        } catch(err){select.value=committed;if(customChange&&!workspaceSessionBlocked)prefDialog("Could not save preferences").append(prefNode("p",err.message));}
+        finally {select.disabled=false;}
+    };
     return select;
 }
 function prefSwitch(key, value = window.prefs[key], change) {
@@ -1228,7 +1316,13 @@ function prefSwitch(key, value = window.prefs[key], change) {
     toggle.type = "checkbox";
     toggle.role = "switch";
     toggle.checked = value;
-    toggle.onchange = () => change ? change(toggle.checked) : savePreferences({[key]:toggle.checked});
+    toggle.onchange=async()=>{
+        const desired=toggle.checked;toggle.disabled=true;
+        try {if(change) await change(desired);else await savePreferences({[key]:desired});
+            toggle.checked=change?desired:window.prefs[key];
+        } catch {toggle.checked=change?!desired:window.prefs[key];}
+        finally {toggle.disabled=false;}
+    };
     return toggle;
 }
 // A native label makes the whole row a touch target; Space toggles the input.
@@ -1259,11 +1353,20 @@ function referenceCatalogLink() {
     a.target = "_blank"; a.rel = "noopener noreferrer"; a.referrerPolicy = "no-referrer";
     return a;
 }
+let settingsHintSerial=0;
 function prefRow(name, control, description) {
     const row = prefNode("div", null, "settings-row");
     const label = prefNode("div", name);
-    if (description) label.append(prefNode("div", description, "profile-meta"));
-    if (control instanceof Element) control.setAttribute("aria-label", name);
+    if (description) {
+        const detail=prefNode("div",description,"profile-meta");
+        label.append(detail);
+        if(control instanceof HTMLElement && control.matches("button,input,select")) {
+            detail.id="settings-hint-"+(++settingsHintSerial);
+            control.setAttribute("aria-describedby",detail.id);
+        }
+    }
+    if(control instanceof HTMLElement) {control.setAttribute("aria-label",name);control.classList.add("settings-control");}
+    else if(typeof control==="string") control=prefNode("span",control,"settings-static-value");
     row.append(label,control);
     return row;
 }
@@ -1272,7 +1375,7 @@ function localizePreferences() {
     const dictionary = {
         "New chat":"புதிய உரையாடல்", Space:"இடம்", Plugins:"செருகுநிரல்கள்", More:"மேலும்",
         "Security and login":"பாதுகாப்பு மற்றும் உள்நுழைவு", Account:"கணக்கு", Usage:"பயன்பாடு",
-        General:"பொது", Appearance:"தோற்றம்", Voice:"குரல்", Personalization:"தனிப்பயனாக்கம்", Keyboard:"விசைப்பலகை",
+        Profile:"சுயவிவரம்", Notifications:"அறிவிப்புகள்", General:"பொது", Appearance:"தோற்றம்", Voice:"குரல்", Personalization:"தனிப்பயனாக்கம்", Keyboard:"விசைப்பலகை",
         "Archived chats":"காப்பக உரையாடல்கள்","File storage":"கோப்பு சேமிப்பு","Data controls":"தரவு கட்டுப்பாடுகள்",
         Browser:"உலாவி", Environments:"சூழல்கள்", Help:"உதவி", "← Back to app":"← திரும்பிச் செல்",
         Activity:"செயல்பாடு",Files:"கோப்புகள்",Customize:"தனிப்பயனாக்கு"
@@ -1316,7 +1419,7 @@ function accountIdentity() {
     prefMenu.replaceChildren(
         prefButton(name + "   ›", () => showPreferences("account")),
         prefButton("Personalization", () => showPreferences("personalization")),
-        prefButton("Profile", () => showPreferences("account")),
+        prefButton("Profile", () => showPreferences("profile")),
         prefButton("Settings", () => showPreferences("general")),
         prefButton("Help", () => showPreferences("help")),
     );
@@ -1354,8 +1457,9 @@ document.addEventListener("keydown", e => {
 window.addEventListener("DOMContentLoaded", accountIdentity);
 accountIdentity();
 const prefSections = {
+    Profile:{profile:"Profile"},
     Account:{security:"Security and login",account:"Account",storage:"Usage"},
-    App:{general:"General", appearance:"Appearance",voice:"Voice",personalization:"Personalization",keyboard:"Keyboard"},
+    App:{general:"General", appearance:"Appearance",notifications:"Notifications",voice:"Voice",personalization:"Personalization",keyboard:"Keyboard"},
     "Data & Privacy":{archived:"Archived chats",files:"File storage",privacy:"Data controls"},
     Integrations:{plugins:"Plugins",browser:"Browser"},
     Coding:{coding:"Environments"},
@@ -1376,7 +1480,7 @@ const prefPicker = prefButton("Settings categories", () => {
 prefPicker.id = "settings-category-picker";
 prefPicker.setAttribute("aria-controls",prefCategoryList.id);
 const prefPickerMedia = matchMedia("(max-width:48rem)");
-const settingsIcons = {security:"lock",account:"profile",storage:"space",general:"gear",appearance:"sliders",voice:"audio",personalization:"react",keyboard:"edit",archived:"space",files:"copy",privacy:"lock",plugins:"plugins",browser:"site",coding:"more",help:"bulb"};
+const settingsIcons = {profile:"settings-person",notifications:"settings-bell",security:"lock",account:"profile",storage:"space",general:"gear",appearance:"sliders",voice:"audio",personalization:"react",keyboard:"edit",archived:"space",files:"copy",privacy:"lock",plugins:"plugins",browser:"site",coding:"more",help:"bulb"};
 function setSettingsPicker(open) {
     prefNav.classList.toggle("category-expanded",open);
     prefPicker.setAttribute("aria-expanded",String(open));
@@ -1580,23 +1684,41 @@ async function renderFullSettings(cat = activeSettingsCat) {
     prefPicker.textContent = navItem.textContent;
     prefPicker.setAttribute("aria-label","Settings category: "+navItem.textContent);
     page.append(prefNode("h2",navItem.textContent));
-    const settingsSubtitles={general:"Choose your language and app preferences.",appearance:"Personalize colors, fonts and visual comfort.",voice:"Configure supported voice and dictation preferences.",personalization:"Manage your private memory and reply preferences.",keyboard:"Review available keyboard shortcuts.",archived:"Find and restore archived chats.",files:"Manage private files and their storage.",privacy:"Review privacy controls and export eligible chat text.",plugins:"Review actual enabled tools and connector availability.",browser:"Manage supported browser permissions.",account:"Manage your Oxygen account.",security:"Review account security and sign-in options.",storage:"Review storage and provider usage."};
+    const settingsSubtitles={profile:"Review your identity and customize how Oxygen greets you.",notifications:"Review where supported updates and scheduled results appear.",general:"Choose your language and app preferences.",appearance:"Personalize colors, fonts and visual comfort.",voice:"Configure supported voice and dictation preferences.",personalization:"Manage your private memory and reply preferences.",keyboard:"Review available keyboard shortcuts.",archived:"Find and restore archived chats.",files:"Manage private files and their storage.",privacy:"Review privacy controls and export eligible chat text.",plugins:"Review actual enabled tools and connector availability.",browser:"Manage supported browser permissions.",account:"Manage your Oxygen account.",security:"Review account security and sign-in options.",storage:"Review storage and provider usage."};
     if(settingsSubtitles[cat]) page.append(prefNode("p",settingsSubtitles[cat],"settings-page-description"));
     fullSettingsContentEl.replaceChildren(page);
     fullSettingsContentEl.scrollTop = 0;
     const row = (...args) => page.append(prefRow(...args));
     const link = (name,callback) => prefButton(name,callback);
+    const group = title => page.append(prefNode("h3",title,"settings-group-heading"));
     const manage = ()=>document.querySelector("#more-memory-btn").click();
     try {
         await window.prefsReady;
-        if (cat === "general") {
+        if (cat === "profile") {
+            group("Your profile");
+            row("Account name",prefUser());
+            row("Preferred nickname",window.prefs.nickname || "Account name","Used for greetings only.");
+            row("Greeting",link("Customize",()=>renderFullSettings("general")),"Change your nickname and starter suggestions.");
+            group("Assistant");
+            row("Character",link("Edit",()=>openAssistantEditor("avatar")),assistantName);
+            row("Personalization",link("Open",()=>renderFullSettings("personalization")),"Manage reply preferences and private memory.");
+        } else if (cat === "notifications") {
+            group("In Oxygen");
+            row("Scheduled tasks",link("Manage",()=>document.querySelector("#more-tasks-btn").click()),"Task status and completed results are shown in Dot and Scheduled.");
+            row("Task activity",link("Open Dot",async()=>{closeSpaceView();await switchThread("dot");}),"Review assistant activity inside Oxygen.");
+            group("Delivery");
+            row("Push notifications","Unavailable","This web workspace does not register devices for push notifications.");
+            row("Email notifications","Unavailable","Oxygen does not send notification emails. Account verification and password reset emails are separate.");
+        } else if (cat === "general") {
+            group("Language and input");
             row("App language",prefSelect("language",[["","Auto detect"],["en","English"],["ta","தமிழ்"]]),"Main navigation and settings categories");
             row("Send message",prefSelect("sendShortcut",[["Enter","Enter"],["Ctrl + Enter", /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘ + Enter" : "Ctrl + Enter"]]),"Choose which shortcut submits your message.");
+            row("Reply language",prefSelect("replyLanguage",["Auto detect","English","Tamil","Hindi","French","Spanish","German","Arabic","Japanese"]));
+            group("Workspace");
             row("Suggestions",prefSwitch("suggestions"),"Show starter prompts on the home screen.");
             page.append(navigationPrefRow("compactMobileTabs","Compact mobile tabs","Show the bottom tab bar on small screens. Turning it off keeps your favorites and the sidebar."),
                 navigationPrefRow("hideProjectRecents","Hide project chats from Recents","Keep pinned chats visible. Find other project chats in Projects, search or the sidebar filters."));
             row("Separate Chat and Work tabs",prefSwitch("classicTabs"),"Show the two workspaces on the new chat screen.");
-            row("Automatic effort",prefSwitch("autoEffort"),"Use more detail for complex requests on Instant.");
             row("Start screen",prefSelect("workspace",["Chat","Work","Dot","Space"]),"Used when opening Oxygen without a specific conversation link.");
             const nicknameForm=prefNode("form",null,"settings-nickname");
             const nicknameInput=prefNode("input");
@@ -1620,7 +1742,8 @@ async function renderFullSettings(cat = activeSettingsCat) {
                 finally {nicknameInput.disabled=nicknameSave.disabled=false;}
             };
             row("Nickname",nicknameForm,"Used for home greetings only. Does not change your account name.");
-            row("Reply language",prefSelect("replyLanguage",["Auto detect","English","Tamil","Hindi","French","Spanish","German","Arabic","Japanese"]));
+            group("Model and reasoning");
+            row("Automatic effort",prefSwitch("autoEffort"),"Use more detail for complex requests on Instant.");
             const {config,modelStatus} = await request("/api/settings");
             if (modelStatus?.capabilities?.includes("thinking")) {
                 const selector = prefSelect("reasoning",[["fast","Instant"],["thinking","Thinking"]],async reasoning=>{
@@ -1631,11 +1754,12 @@ async function renderFullSettings(cat = activeSettingsCat) {
                 row("Available reasoning levels",selector);
             }
             row("AI provider",link(window.account ? "Model & API" : "Configure",window.openProvider),modelStatus.model);
+            group("App shortcuts");
             row("Oxygen app",link("Installation",window.openInstall),"Open Oxygen in its own window.");
             row("Skydive",link("Customize",window.skydiveSettings),"Shortcut, spoken answers and custom instructions.");
             row("Assistant",link("Customize",()=>renderFullSettings("personalization")),assistantName);
         } else if (cat === "appearance") {
-            page.append(prefNode("p","Choose the colors and fonts you see in the app.", "appearance-note"),prefNode("strong","Visual style"));
+            group("Visual style");
             const modes = prefNode("div",null,"theme-samples");
             for (const mode of ["system","light","dark"]) {
                 const sample = prefButton("",async()=>{
@@ -1653,6 +1777,7 @@ async function renderFullSettings(cat = activeSettingsCat) {
                 await savePreferences({theme,background:"",foreground:""});
                 renderFullSettings("appearance");
             }),"Start with a preset, then adjust its colors and fonts.");
+            group("Colors");
             row("Accent",prefSelect("accent",Object.keys(prefAccents)),"Set the color for highlights and selected controls.");
             for (const [key,label,hint] of [["background","Background","Set the color behind app content."],["foreground","Foreground","Choose the main text color."]]) {
                 const field=prefNode("input");
@@ -1663,13 +1788,18 @@ async function renderFullSettings(cat = activeSettingsCat) {
                 row(label,field,hint);
             }
             const advanced=prefNode("details");
-            advanced.append(prefNode("summary","Advanced"),prefRow("Font",prefSelect("typeface",["System","Sans","Serif","Mono"])),prefRow("Animations",prefSwitch("motion")));
+            advanced.className="settings-advanced";
+            advanced.append(prefNode("summary","Advanced"),prefRow("Font",prefSelect("typeface",["System","Sans","Serif","Mono"])),
+                prefRow("Message text size",prefSelect("messageSize",["Small","Default","Large"]),"Adjust conversation text without changing browser zoom."),
+                prefRow("Code text size",prefSelect("codeSize",["Small","Default","Large"]),"Adjust code blocks independently."),
+                prefRow("Animations",prefSwitch("motion")));
             page.append(advanced);
             row("Restore defaults",link("Reset",async()=>{
-                await savePreferences({theme:"black",accent:"Blue",background:"",foreground:"",motion:true,typeface:"System",contrast:"System"});
+                await savePreferences({theme:"black",accent:"Blue",background:"",foreground:"",motion:true,typeface:"System",contrast:"System",messageSize:"Default",codeSize:"Default"});
                 renderFullSettings("appearance");
             }));
         } else if (cat === "voice") {
+            group("Voices and speech");
             for (const [label,key] of [["Chat voice","voice"],["Dot voice","dotVoice"]]) {
                 const voice = window.speechSynthesis?.getVoices().find(v=>v.voiceURI===window.prefs[key]);
                 row(label,link(voice?.name || (window.prefs[key]?"Saved voice unavailable":"System default"),()=>chooseVoice(key)),"Select and preview a browser voice for "+(key==="dotVoice"?"Dot calls.":"chat replies and Voice mode."));
@@ -1677,23 +1807,28 @@ async function renderFullSettings(cat = activeSettingsCat) {
             row("Speech language",prefSelect("speechLanguage",[["","Auto detect"],["en-US","English (US)"],["en-GB","English (UK)"],["ta-IN","Tamil"],["hi-IN","Hindi"],["es-ES","Spanish"],["fr-FR","French"],["de-DE","German"]]));
             row("Pause before sending",prefSelect("turnPause",["Short","Natural","Long"]),"Wait for a pause of 0.55, 0.9, or 1.6 seconds.");
             row("Interrupt by speaking",prefSwitch("handsFree"),"While replies play, listen for your voice to stop playback. Headphones recommended.");
-            row("Dictation",prefSwitch("dictation"));
-            row("Live transcription",prefSwitch("liveTranscript"));
+            group("Dictation");
+            row("Dictation",prefSwitch("dictation"),"Convert speech into an editable message.");
+            row("Live transcription",prefSwitch("liveTranscript"),"Show partial text when your configured transcription supports it.");
             row("Recording history",link("Manage",()=>window.showVoiceHistory()),"Dictation clips are held in this tab until you close or reload it.");
             const devices = await navigator.mediaDevices?.enumerateDevices().catch(()=>[]) || [];
+            if(devices.some(d=>d.deviceId&&d.deviceId!=="default"&&(d.kind==="audioinput"||d.kind==="audiooutput"&&HTMLMediaElement.prototype.setSinkId))) group("Browser devices");
             for (const [key,kind,label] of [["microphone","audioinput","Microphone"],["speaker","audiooutput","Audio output"]]) {
                 const choices = devices.filter(d=>d.kind===kind&&d.deviceId&&d.deviceId!=="default");
                 if (choices.length && (key==="microphone" || HTMLMediaElement.prototype.setSinkId))
                     row(label,prefSelect(key,[["","System default"],...choices.map((d,i)=>[d.deviceId,d.label||label+" "+(i+1)])]));
             }
         } else if (cat === "personalization") {
+            group("Assistant character");
             row("Character",link("Edit",()=>openAssistantEditor("avatar")),assistantName);
             row("Personality",prefSelect("personality",["Default","Friendly","Professional","Candid","Quirky"]));
+            group("Reply style");
             row("Communication",prefSelect("communication",["Default","Concise","Detailed","Step by step"]));
             row("Warmth",prefSelect("warmth",["Default","Less","More"]));
             row("Enthusiasm",prefSelect("enthusiasm",["Default","Less","More"]));
             row("Headers and lists",prefSelect("structure",["Default","Less","More"]));
             row("Emojis",prefSelect("emojis",["Default","Less","More"]));
+            group("Instructions and memory");
             row("Use custom instructions",prefSwitch("customInstructionsEnabled"),"Turning this off keeps your saved instructions but does not send them with future replies. Project instructions and other preferences are separate.");
             row("Custom instructions",link("Edit",()=>openAssistantEditor("instructions")));
             row("Reference saved memories",prefSwitch("memory"));
@@ -1701,9 +1836,11 @@ async function renderFullSettings(cat = activeSettingsCat) {
             row("Save requested memories",prefSwitch("auto_memory",config.auto_memory==="1",checked=>prefPost("/api/settings",{auto_memory:checked?"1":"0"})),"Requires memory to be enabled.");
             row("Saved memories",link("Manage",manage));
         } else if (cat === "keyboard") {
+            group("Compose");
             row("Send message",window.prefs.sendShortcut);
             row("New line","Shift + Enter");
             const modifier = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl";
+            group("Navigation and tools");
             row("Search",modifier + " + K");
             row("Toggle sidebar",modifier + " + Shift + S");
             row("New chat",modifier + " + Shift + O");
@@ -1733,6 +1870,7 @@ async function renderFullSettings(cat = activeSettingsCat) {
                 row("Files created",String(usage.files));
             }
             const stats = await request("/api/storage");
+            group("Workspace storage");
             row("Storage location", ({remote:"Remote database",ephemeral:"Temporary server storage","server-file":"Database on Oxygen server"})[stats.storageMode] || "Not reported", stats.storageMode === "ephemeral" ? "Data may disappear after restart." : "Storage belongs to your Oxygen workspace; it is not necessarily stored in this browser.");
             const size = b => new Intl.NumberFormat(undefined,{style:"unit",unit:"kilobyte",maximumFractionDigits:1}).format((b||0)/1024);
             row("Database",size(stats.databaseBytes),stats.conversationsCount+" chats · "+stats.messagesCount+" messages");
@@ -1741,7 +1879,7 @@ async function renderFullSettings(cat = activeSettingsCat) {
             row("Trash",size(stats.trashFilesBytes || 0),(stats.trashFilesCount || 0)+" recoverable files; counts toward storage");
             row("Draft version history",size(stats.draftVersionsBytes || 0),(stats.draftVersionsCount || 0)+" saved revisions; counts toward storage");
             row("Private draft notes",size(stats.draftNotesBytes || 0),(stats.draftNotesCount || 0)+" notes; counts toward storage");
-            row("Space",link("Manage files",()=>openSpaceView()));
+            row("Space",link("Manage files",()=>window.openSpaceView("All")));
         } else if (cat === "archived") {
             const {conversations} = await request("/api/conversations");
             const archived = conversations.filter(c=>c.archived);
@@ -1751,19 +1889,30 @@ async function renderFullSettings(cat = activeSettingsCat) {
                 await loadConversations();void renderFullSettings(cat);
             }));
         } else if (cat === "privacy") {
+            group("Your information");
             row("Export conversations",link("Review export",exportConversations),"Download selected chat text as an offline reader or JSON file.");
             row("Saved memories",link("Manage",manage));
+            group("Reset");
             row("Delete assistant data",link("Delete",()=>openAssistantEditor("delete")),"Review the confirmation before deleting.");
         } else if (cat === "plugins") {
+            group("Directory");
             row("Plugins and skills",link("Manage",()=>openPluginsView()));
             const browse = referenceCatalogLink();
             if (browse) row("Reference catalog (new tab)",browse,"Browse informational publisher listings and reviewed marks. Catalog listings do not connect accounts.");
+            group("Available workspace tools");
             for (const p of (await request("/api/settings")).plugins) row(p.name,p.connected?"Available":"Not configured",p.description);
         } else if (cat === "security" || cat === "account") {
+            group(cat==="security"?"Sign-in identity":"Account details");
             row("Name",prefUser());
             if (window.account) { if (window.account.signInMethod==="phone") row("Sign-in method","Phone"); else row("Email",window.account.email); }
-            row("Plan",window.account?"Personal":"Local","No subscription managed by this app.");
-            if (window.account) {
+            if(cat==="account") {
+                row("Plan",window.account?"Personal":"Local","No subscription managed by this app.");
+                row("Profile",link("Open",()=>renderFullSettings("profile")));
+                row("Usage",link("Open",()=>renderFullSettings("storage")));
+                row("Security and login",link("Open",()=>renderFullSettings("security")));
+            }
+            if (window.account && cat==="security") {
+                group("Password");
                 if (window.account.passwordManagement === "local") row("Password",link("Change password",()=>{
                     const dialog=prefDialog("Change password");
                     const form=prefNode("form");
@@ -1788,17 +1937,29 @@ async function renderFullSettings(cat = activeSettingsCat) {
                     dialog.append(form);
                 }));
                 else row("Password management","Original sign-in method", window.account.signInMethod === "phone" ? "Manage phone access through your original sign-in method." : "For email/password, use Forgot password on the Oxygen sign-in page. For Google or Apple sign-in, manage your password with that provider. Oxygen does not ask for provider passwords here.");
-                row("Other devices",link("Log out other sessions",async()=>{
-                    await prefPost("/auth/logout-others",{});
-                    prefDialog("Other sessions signed out");
+                group("Sessions");
+                row("Other devices",link("Log out other sessions",()=>{
+                    const dlg=prefDialog("Log out other sessions?");
+                    const status=prefNode("p","Your current session stays signed in.");
+                    status.setAttribute("role","status");
+                    const cancel=link("Cancel",()=>dlg.close());
+                    const confirm=link("Log out other sessions",async()=>{
+                        confirm.disabled=cancel.disabled=true;
+                        try {await prefPost("/auth/logout-others",{});if(dlg.open)dlg.close();if(!workspaceSessionBlocked)prefDialog("Other sessions signed out");}
+                        catch(err){if(dlg.open){status.textContent=err.message;confirm.disabled=cancel.disabled=false;}}
+                    });
+                    dlg.append(status,cancel,confirm);
                 }));
                 row("Current session",link("Log out",logoutAccount));
             }
         } else if (cat === "coding") {
+            group("Supported workspace");
             row("Coding workspace",link("Open",()=>document.querySelector("#more-coding-btn").click()));
         } else if (cat === "browser") {
+            group("Assistant browser");
             row("Assistant browser",link("Open",async()=>{closeSpaceView();await switchThread("dot");document.querySelector("#browser-entry").click()}));
         } else {
+            group("Help resources");
             row("Keyboard shortcuts",link("View",()=>renderFullSettings("keyboard")));
             row("Personalization",link("Open",()=>renderFullSettings("personalization")),"Adjust memory and assistant behavior.");
             row("Source and setup",link("GitHub",()=>window.open("https://github.com/UMARMUKTHAR03/bot-assistant","_blank","noopener")));
@@ -1815,14 +1976,147 @@ const connectorSpecs = {
     "Outlook Email":["Mail.ReadBasic","https://graph.microsoft.com/v1.0/me/messages?$select=subject&$top=10",data=>data.value.map(f=>f.subject)],
     "GitHub":["Metadata (read-only)","https://api.github.com/user/repos?sort=updated&per_page=10",data=>data.map(f=>f.full_name)],
 };
+// The local connector identities and the reference snapshot identities are
+// intentionally separate. The latter is an explicit reviewed crosswalk, not a
+// normalized-name join; a similarly named app never inherits publisher art.
 const directoryGroups = {
-    "Popular":[["Google Drive","List recent files","△"],["Gmail","Read mailbox labels","M"],["Google Calendar","View calendars","31"],["Outlook Email","Read recent subject lines","✉"],["GitHub","List repositories","GH"],["Health","Explore your health data","♥"]],
-    "New & Noteworthy":[["Shop","Shop millions of stores"],["Booking.com","Find stays"],["iCloud Mail","Read and manage iCloud email"],["iCloud Calendar","Manage iCloud events"],["ElevenLabs","Voice agents and media"],["Tripsy","Plan and organize your trips"]],
-    "Entertainment":[["Daily Tarot","Draw cards and reflect"],["Flaim Fantasy","Your fantasy sports leagues"],["Apple Music","Build playlists and find music"],["Steer Astro","Your personal astrologer"],["FantasyBot Sports","Waivers and trades"],["Destiny AI Astrology","Birth charts and horoscopes"]],
-    "Education":[["Consensus","Search peer-reviewed research"],["Zotero","Find papers and add citations"],["SciSpace","Find and cite research papers"],["Scite","Search scientific literature"],["Sider Scholar","Search papers and research"],["Wolfram","Add computation and knowledge"]],
-    "Security":[["Codex Security","Security scanning for your codebase"],["Malwarebytes","Verify links, domains and phones"],["Daybreak","Find and fix vulnerabilities"],["PrivacyHawk","Protect your personal data"],["AJAXX Data Scrubber","Remove exposed personal data"],["Bitdefender","Digital security tools"]],
-    "Other":[["LinkedIn","Find the right professional"],["Kleinanzeigen","Echte Deals. Echte Menschen."],["Etsy","Shop home, style and more"],["Homey","A better smart home"],["Ask Tarot Cards","Tarot card readings"],["Astrologic","Birth charts and horoscopes"]],
+    "Popular":[
+        ["Google Drive","List recent files","google-drive","productivity","plugin_connector_1p_ab21a553bfbc81919ea8fd1858e3ffa7"],
+        ["Gmail","Read mailbox labels","gmail","communication"],
+        ["Google Calendar","View calendars","google-calendar","productivity"],
+        ["Outlook Email","Read recent subject lines","outlook","communication","plugin_connector_1p_6bcb5879c73c819196abc70016166099"],
+        ["GitHub","List repositories","github","developer-tools","plugin_connector_1p_1a69035c238881919c4190932b2df699"],
+        ["Health","Explore your health data","health","healthcare","plugin_connector_1p_e569f8b8dfd08191903c9bd2cd7da9ac"]],
+    "New & Noteworthy":[
+        ["Shop","Shop millions of stores","shop","business-and-operations","plugin_asdk_app_6982cfb482bc81918416ec35e7cc90e5"],
+        ["Booking.com","Find stays","booking","travel","plugin_asdk_app_69272cb413a081919685ec3c88d1744e"],
+        ["iCloud Mail","Read and manage iCloud email","icloud-mail","communication","plugin_connector_6a99cb6846448190875813bf1e8e5504"],
+        ["iCloud Calendar","Manage iCloud events","icloud-calendar","productivity","plugin_connector_6a99cb684648819088fe4d6a0e373614"],
+        ["ElevenLabs","Voice agents and media","elevenlabs","creativity","plugin_asdk_app_6a8d784b60cc81919aeafbfaeda5fbcf"],
+        ["Tripsy","Plan and organize your trips","tripsy","travel","plugin_asdk_app_6a03b72913d88191b464189e99b02d38"]],
+    "Entertainment":[
+        ["Daily Tarot","Draw cards and reflect","daily-tarot","creativity","plugin_asdk_app_6943a2c078b0819188de39e4fe168d9b"],
+        ["Flaim Fantasy","Your fantasy sports leagues","flaim-fantasy","creativity","plugin_asdk_app_69a8f78087e081919e52cacacf00ff36"],
+        ["Apple Music","Build playlists and find music","apple-music","creativity","plugin_asdk_app_6938a94a61d881918ef32cb999ff937c"],
+        ["Steer Astro","Your personal astrologer","steer-astro","creativity","plugin_asdk_app_69655fed917081918a100b069ceb963f"],
+        ["FantasyBot Sports","Waivers and trades","fantasybot-sports","creativity","plugin_asdk_app_69d319ffb64c8191a1c1abcd30fae202"],
+        ["Destiny AI Astrology","Birth charts and horoscopes","destiny-ai","creativity","plugin_asdk_app_6a53190aea1481919a9070ad976cc283"]],
+    "Education":[
+        ["Consensus","Search peer-reviewed research","consensus","education-and-research","plugin_asdk_app_6943e6f4a928819195962de16fb9ffe4"],
+        ["Zotero","Find papers and add citations","zotero","education-and-research","Plugin_a572ec6bf27481919ce6fa6e5651eb7b"],
+        ["SciSpace","Find and cite research papers","scispace","education-and-research","plugin_asdk_app_69439d715a7c8191aed9e2f6649e105f"],
+        ["Scite","Search scientific literature","scite","scientific-research","plugin_asdk_app_6952b3a3f1e881918951582d59483c78"],
+        ["Sider Scholar","Search papers and research","sider-scholar","education-and-research","plugin_asdk_app_6948b485f5bc8191adb4df13f369cec7"],
+        ["Wolfram","Add computation and knowledge","wolfram","scientific-research","plugin_asdk_app_69fe0bf66c8481919c513d799406436e"]],
+    "Security":[
+        ["Codex Security","Security scanning for your codebase","codex-security","security","Plugin_1e648473be9c8191a91ac3947151af55"],
+        ["Malwarebytes","Verify links, domains and phones","malwarebytes","security","plugin_asdk_app_6943d1778c8c81918f4c9ddf4849ca41"],
+        ["Daybreak","Find and fix vulnerabilities","daybreak","security","plugin_connector_1p_6317a32dbf5c81919acd66de6722daf5"],
+        ["PrivacyHawk","Protect your personal data","privacyhawk","security","plugin_asdk_app_69ac8cc11bf48191816e305e37953f06"],
+        ["AJAXX Data Scrubber","Remove exposed personal data","ajaxx","security","plugin_asdk_app_698d2bdf0eb08191890a55606150ecc2"],
+        ["Bitdefender","Digital security tools","bitdefender","security","plugin_asdk_app_6a9fda75d4188191a6e27100ffefd446"]],
+    "Other":[
+        ["LinkedIn","Find the right professional","linkedin","communication"],
+        ["Kleinanzeigen","Echte Deals. Echte Menschen.","kleinanzeigen","business-and-operations"],
+        ["Etsy","Shop home, style and more","etsy","business-and-operations"],
+        ["Homey","A better smart home","homey","productivity"],
+        ["Ask Tarot Cards","Tarot card readings","ask-tarot","creativity"],
+        ["Astrologic","Birth charts and horoscopes","astrologic","creativity"]],
 };
+const workspaceReferenceCategories = new Set(["featured","new-and-noteworthy","small-business","real-estate","productivity","creativity","developer-tools","sales-curated","marketing","legal","accounting","business-and-operations","data-and-analytics","communication","education-and-research","scientific-research","security","finance","healthcare","travel","other"]);
+const workspaceToolCategories = Object.freeze({web_search:"education-and-research",browser:"developer-tools",slack:"communication",scheduler:"productivity",voice_tts:"communication"});
+const workspacePublisherSites = new Set(["https://www.mongodb.com/atlas","https://www.framer.com/","https://www.pinecone.io/","https://clickup.com/","https://trello.com/","https://www.airtable.com/"]);
+let referencePage = 1, workspaceReference = null, referenceLoading = null, referenceFailed = false;
+function loadWorkspaceReference() {
+    if (workspaceReference) return Promise.resolve();
+    if (referenceLoading) return referenceLoading;
+    referenceLoading = (async()=>{
+        // The two checked-in data scripts are served on immutable, same-origin
+        // routes; no provider URL is fetched and no credential is transmitted.
+        await Promise.all(["catalog","marks"].map(name=>new Promise((resolve,reject)=>{
+            const script = document.createElement("script");
+            script.src = "/plugin-reference/"+name+".js";
+            script.onload=resolve; script.onerror=reject;
+            document.head.append(script);
+        })));
+        if (typeof referenceManifest === "undefined" || typeof oxygenPluginLogos === "undefined") throw Error("Directory unavailable");
+        const records = new Map(referenceManifest.records.map(item=>[item.id,item]));
+        const categories = new Map();
+        const sorted = [...referenceManifest.categories.filter(c=>!["featured","new-and-noteworthy","other"].includes(c.slug)),
+            ...referenceManifest.categories.filter(c=>["featured","new-and-noteworthy","other"].includes(c.slug))];
+        for (const c of sorted) for (const id of c.order) if (!categories.has(id)) categories.set(id,c.slug);
+        for (const rows of Object.values(directoryGroups)) for (const row of rows)
+            if (row[4] && records.has(row[4])) categories.set(row[4],row[3]);
+        categories.set("plugin_asdk_app_69c18c28f1188191bf5b8445c4ab0a2e","productivity"); // Notion
+        workspaceReference = {records,categories,manifest:referenceManifest,marks:oxygenPluginLogos};
+        for (const c of referenceManifest.categories) referenceCategory.add(new Option(c.name,c.slug));
+    })().catch(()=>{referenceFailed=true;});
+    return referenceLoading;
+}
+function workspaceReferenceAsset(id) {
+    return workspaceReference?.marks.get(id);
+}
+function workspacePublisherSite(id) {
+    const url=workspaceReferenceAsset(id)?.publisherSite;
+    return workspacePublisherSites.has(url) ? url : null;
+}
+function workspaceReferenceName(item) {
+    const asset=workspaceReferenceAsset(item.id);
+    return asset?.listingLabel || item.name+(asset?.trademarkSuffix || "");
+}
+function workspacePluginMark(id, category, publisherAllowed=false) {
+    const icon=prefNode("b",null,"directory-art");
+    icon.setAttribute("aria-hidden","true");
+    icon.dataset.referenceId=id || "";
+    const art=prefNode("img");art.alt="";art.decoding="async";
+    const fallback=()=> {
+        icon.dataset.mark="original-category";
+        art.src="/plugin-category/"+(workspaceReferenceCategories.has(category)?category:"other")+".png";
+    };
+    const asset=workspaceReferenceAsset(id);
+    if (asset && (!asset.publisherSite || publisherAllowed) && /^\.\/assets\/(?:plugin-logos\/)?[a-z0-9-]+\.(?:png|svg)$/.test(asset.path)) {
+        icon.dataset.mark="publisher";
+        art.addEventListener("error",fallback,{once:true});
+        art.src="/plugin-reference/"+asset.path.slice(2);
+    } else fallback();
+    icon.append(art);
+    return icon;
+}
+function workspaceReferencePublisherLink(item,mark) {
+    const a=prefNode("a",null,"directory-publisher-link");
+    a.href=workspacePublisherSite(item.id);a.target="_blank";a.rel="noopener noreferrer";a.referrerPolicy="no-referrer";
+    a.setAttribute("aria-label","Visit the publisher website for "+workspaceReferenceName(item)+" (new tab)");
+    a.append(mark);
+    return a;
+}
+function workspaceReferenceNotice(asset) {
+    if (!asset?.attribution) return "";
+    return asset.attribution === true ?
+        "Vercel, the Vercel design, Next.js and related marks, designs and logos are trademarks or registered trademarks of Vercel, Inc. or its affiliates in the US and other countries." : asset.attribution;
+}
+function showWorkspaceReferenceDetail(item) {
+    const dlg=prefDialog(workspaceReferenceName(item));
+    const asset=workspaceReferenceAsset(item.id);
+    const mark=workspacePluginMark(item.id,workspaceReference.categories.get(item.id),true);
+    const site=workspacePublisherSite(item.id);
+    const heading=prefNode("div",null,"directory-detail-art");
+    heading.append(site?workspaceReferencePublisherLink(item,mark):mark);
+    if (site) heading.append(prefNode("span","Publisher website ↗"));
+    dlg.append(heading,prefNode("p","Service unavailable · Independent directory listing, not an Oxygen integration or partnership."));
+    if (site) {
+        dlg.append(prefNode("p","The publisher image is an explicit external website link. No account can be connected here."));
+    } else {
+        if (!asset) dlg.append(prefNode("p","Illustration: original Oxygen category image, not a publisher logo."));
+        if (item.referenceSummary) dlg.append(prefNode("p",item.referenceSummary));
+        if(item.referenceDesktopOnly) dlg.append(prefNode("p","The saved reference marked this listing desktop only."));
+        const local=Object.values(directoryGroups).flat().find(row=>row[4]===item.id && connectorSpecs[row[0]]);
+        if (local) dlg.append(prefNode("p","Oxygen has a separate local-only connector for this service. This listing does not grant access."),
+            prefButton("View Oxygen connector",()=>{dlg.close();openConnector(local[0]);}));
+    }
+    const notice=workspaceReferenceNotice(asset);
+    if(notice) dlg.append(prefNode("p",notice,"profile-meta"));
+    dlg.append(prefNode("p","Saved reference snapshot, not a live provider directory.","profile-meta"));
+}
 const manualConnectorsAllowed = () => !!document.querySelector('#settings-form[data-local-personal-keys="true"]');
 function openConnector(name) {
     const dlg = prefDialog(name);
@@ -1941,8 +2235,14 @@ pluginFilter.add(new Option("All","all"));
 pluginFilter.add(new Option("Available","available"));
 pluginFilter.add(new Option("Connected","connected"));
 pluginFilter.add(new Option("Installed skills","installed"));
-pluginFilter.onchange = renderPluginsDirectory;
-pluginTools.append(prefButton("Manage",()=>showPreferences("plugins")),pluginFilter);
+pluginFilter.add(new Option("Recorded reference catalog","reference"));
+const referenceCategory=prefNode("select");
+referenceCategory.setAttribute("aria-label","Reference category");
+referenceCategory.add(new Option("All reference categories","all"));
+referenceCategory.hidden=true;
+referenceCategory.onchange=()=>{referencePage=1;renderPluginsDirectory();};
+pluginFilter.onchange = ()=>{referencePage=1;renderPluginsDirectory();};
+pluginTools.append(prefButton("Manage",()=>showPreferences("plugins")),pluginFilter,referenceCategory);
 pluginHeading.after(prefNode("p","Directory listings describe external services. Only enabled workspace features and explicitly configured local connections can access data.","directory-disclaimer"));
 const catalogNav = referenceCatalogLink();
 if (catalogNav) {
@@ -1952,34 +2252,36 @@ if (catalogNav) {
     pluginTools.after(region);
 }
 function renderPluginsDirectory() {
+    if (workspaceSessionBlocked) return;
     const skills = activePluginTab==="skills";
-    const q = pluginsSearchEl.value.trim().toLowerCase();
+    const normalize=value=>value.normalize("NFKC").toLocaleLowerCase("en").trim().replace(/\s+/g," ");
+    const q = normalize(pluginsSearchEl.value);
     pluginsSearchEl.placeholder = skills?"Search skills":"Search plugins";
     pluginsSearchEl.setAttribute("aria-label",pluginsSearchEl.placeholder);
     const installedFilter=pluginFilter.querySelector('option[value="installed"]');
-    installedFilter.hidden=!skills;
-    installedFilter.disabled=!skills;
-    if (!skills && pluginFilter.value==="installed") pluginFilter.value="all";
+    const recordedFilter=pluginFilter.querySelector('option[value="reference"]');
+    installedFilter.hidden=!skills; installedFilter.disabled=!skills;
+    recordedFilter.hidden=skills; recordedFilter.disabled=skills;
+    if ((!skills && pluginFilter.value==="installed") || (skills && pluginFilter.value==="reference")) pluginFilter.value="all";
+    const referenceOnly=!skills && pluginFilter.value==="reference";
+    referenceCategory.hidden=!referenceOnly;
     pluginsDirGridEl.replaceChildren();
+    const shownReferenceIds=new Set();
     function group(title,entries) {
-        const visible = entries.filter(item=>(item.name+" "+item.description).toLowerCase().includes(q) &&
+        const visible = entries.filter(item=>normalize(item.name+" "+item.description).includes(q) &&
             (pluginFilter.value==="all" || (pluginFilter.value==="installed"?skills && title==="Installed":pluginFilter.value==="connected"?item.connected && (skills || item.manualConnector===true):item.available)));
         if (!visible.length) return;
         const section = prefNode("li");
         section.append(prefNode("h3",title+"  ›"));
         for (const item of visible) {
+            if(item.referenceId) shownReferenceIds.add(item.referenceId);
             const button = prefButton("",item.open,"directory-entry");
+            button.dataset.pluginId=item.id || "";
+            if(item.referenceId) button.dataset.referenceId=item.referenceId;
             const label = prefNode("span",item.name);
             label.append(prefNode("small",item.description));
             if(item.status) label.append(prefNode("small",item.status));
-            const icon = prefNode("b",item.name.slice(0,2).toUpperCase());
-            icon.setAttribute("aria-hidden","true");
-            // Original Oxygen category art is never represented as a publisher logo.
-            const categoryImages={"Popular":"featured","New & Noteworthy":"new-and-noteworthy","Entertainment":"creativity","Education":"education-and-research","Security":"security","Workspace":"productivity","Installed":"productivity","Suggested":"productivity","Other":"other"};
-            const art=prefNode("img");art.alt="";art.decoding="async";
-            art.addEventListener("load",()=>{icon.replaceChildren(art)});
-            art.src="/plugin-category/"+(categoryImages[title]||"other")+".png";
-
+            const icon=workspacePluginMark(item.referenceId,item.category || "productivity");
             button.append(icon,label,prefNode("span",item.connected?"✓":item.available?"+":"ⓘ"));
             button.title = item.status || (item.connected?"Enabled":item.available?"Configure":"Unavailable");
             section.append(button);
@@ -1990,11 +2292,11 @@ function renderPluginsDirectory() {
         const build = skill=>({...skill,description:skill.instructions,connected:!!skill.enabled,available:true,open:()=>configureSkill(skill)});
         group("Installed",window.prefs.skills.map(build));
         group("Suggested",skillDefaults.filter(s=>!window.prefs.skills.some(i=>i.name===s.name)).map(build));
-    } else {
+    } else if (!referenceOnly) {
         for (const [title,rows] of Object.entries(directoryGroups)) {
-            group(title,rows.map(([name,description,icon])=>({name,description,icon,manualConnector:true,connected:manualConnectorsAllowed() && sessionConnectors.has(name),available:manualConnectorsAllowed() && !!connectorSpecs[name],status:!connectorSpecs[name] ? "Service unavailable" : !manualConnectorsAllowed() ? "Service unavailable · Local only" : sessionConnectors.has(name) ? "Connected for this tab" : "Configure locally",open:()=>openConnector(name)})));
+            group(title,rows.map(([name,description,id,category,referenceId])=>({name,description,id,category,referenceId,manualConnector:true,connected:manualConnectorsAllowed() && sessionConnectors.has(name),available:manualConnectorsAllowed() && !!connectorSpecs[name],status:!connectorSpecs[name] ? "Service unavailable" : !manualConnectorsAllowed() ? "Service unavailable · Local only" : sessionConnectors.has(name) ? "Connected for this tab" : "Configure locally",open:()=>openConnector(name)})));
             if (title==="New & Noteworthy") group("Workspace",pluginsCatalogData.map(item=>({
-                ...item, available:!!item.connected, status:item.connected?"Workspace feature":"Not configured", open:()=>{
+                ...item, category:workspaceToolCategories[item.id] || "other",available:!!item.connected, status:item.connected?"Workspace feature":"Not configured", open:()=>{
                     if (item.id==="scheduler") return document.querySelector("#more-tasks-btn").click();
                     if (item.id==="voice_tts") return showPreferences("voice");
                     if (item.id==="browser") return showPreferences("browser");
@@ -2005,12 +2307,79 @@ function renderPluginsDirectory() {
             })));
         }
     }
+    if (!skills && (referenceOnly || pluginFilter.value==="all")) {
+        const section=prefNode("li",null,"directory-reference-section");
+        const top=prefNode("h3","Recorded plugin catalog");
+        section.append(top);
+        if (!workspaceReference) {
+            section.append(prefNode("p",referenceFailed?"Recorded listings are temporarily unavailable. Workspace tools are separate.":"Loading recorded listings…","directory-reference-note"));
+        } else {
+            const {manifest,records,marks,categories}=workspaceReference;
+            const showAll=prefButton(referenceOnly?"Back to workspace tools":"Browse all "+records.size.toLocaleString("en")+" recorded listings",()=>{
+                pluginFilter.value=referenceOnly?"all":"reference"; referencePage=1; renderPluginsDirectory();
+                pluginFilter.focus();
+            },"directory-reference-toggle");
+            section.append(showAll,prefNode("p",marks.size+" publisher marks; all other listings use original category illustrations. Saved directory, not live. Connections unavailable.","directory-reference-note"));
+            let ordered;
+            if (referenceOnly) {
+                const cat=manifest.categories.find(c=>c.slug===referenceCategory.value);
+                ordered=cat?cat.order.map(id=>records.get(id)).filter(Boolean):manifest.records;
+            } else if (q) ordered=manifest.records;
+            else ordered=[...marks.keys()].map(id=>records.get(id)).filter(Boolean); // Reviewed marks, not a fake installed list.
+            if(q) {
+                const exact=[],partial=[],terms=q.split(" ");
+                const snapshot=(referenceCategory.value==="all" || !referenceOnly) && Object.hasOwn(manifest.exactQueries,q)?manifest.exactQueries[q]:null;
+                if(snapshot) ordered=snapshot.map(id=>records.get(id)).filter(Boolean);
+                else {
+                    for(const item of ordered) {
+                        const name=normalize(item.name);
+                        if(name===q) exact.push(item);
+                        else if(terms.every(term=>name.includes(term))) partial.push(item);
+                    }
+                    ordered=exact.concat(partial);
+                }
+            }
+            if(!referenceOnly) ordered=ordered.filter(item=>!shownReferenceIds.has(item.id));
+            const size=24,last=Math.max(1,Math.ceil(ordered.length/size));
+            referencePage=Math.max(1,Math.min(last,referencePage));
+            const offset=(referencePage-1)*size, visible=ordered.slice(offset,offset+size);
+            const count=prefNode("p",ordered.length?"Showing "+(offset+1)+"–"+(offset+visible.length)+" of "+ordered.length+" recorded listings.":"No matching recorded listings.","directory-reference-note");
+            count.setAttribute("role","status");section.append(count);
+            const notices=new Set();
+            for(const item of visible) {
+                const wrapper=prefNode("div",null,"directory-reference-row");
+                wrapper.dataset.referenceId=item.id;
+                const asset=marks.get(item.id);
+                const label=prefNode("span",workspaceReferenceName(item));
+                label.append(prefNode("small","Service unavailable · Reference listing"));
+                const button=prefButton("",()=>showWorkspaceReferenceDetail(item),"directory-reference-button");
+                button.setAttribute("aria-label","About reference plugin "+item.name);
+                const icon=workspacePluginMark(item.id,categories.get(item.id),true);
+                if(workspacePublisherSite(item.id)) {
+                    wrapper.classList.add("publisher-linked");
+                    wrapper.append(workspaceReferencePublisherLink(item,icon));
+                } else button.append(icon);
+                button.append(label,prefNode("span","›"));wrapper.append(button);section.append(wrapper);
+                const notice=workspaceReferenceNotice(asset); if(notice) notices.add(notice);
+            }
+            if(last>1) {
+                const pager=prefNode("div",null,"directory-reference-pager");
+                const prev=prefButton("Previous page",()=>{referencePage--;renderPluginsDirectory();document.querySelector(".directory-reference-toggle")?.focus()});
+                const next=prefButton("Next page",()=>{referencePage++;renderPluginsDirectory();document.querySelector(".directory-reference-toggle")?.focus()});
+                prev.disabled=referencePage===1; next.disabled=referencePage===last;
+                pager.append(prev,prefNode("span","Page "+referencePage+" of "+last),next); section.append(pager);
+            }
+            for(const notice of notices) section.append(prefNode("p",notice,"directory-reference-note profile-meta"));
+        }
+        pluginsDirGridEl.append(section);
+    }
     if (!pluginsDirGridEl.childElementCount) pluginsDirGridEl.append(prefNode("li","No matching results."));
 }
 
 // Profile panel actions share the same backend and dialogs as the main workspace.
 const profileFileSearch = prefNode("input");
 profileFileSearch.placeholder="Search files";
+profileFileSearch.setAttribute("aria-label","Search files");
 profileFileSearch.type="search";
 const profileUpload = prefButton("Upload",()=>window.uploadSpaceFile());
 profileFilesEmptyEl.before(profileFileSearch,profileUpload);
@@ -2019,37 +2388,86 @@ function filterProfileFiles() {
     for (const li of profileFilesListEl.children) li.hidden = !li.textContent.toLowerCase().includes(q);
 }
 profileFileSearch.oninput = filterProfileFiles;
+let profileFilesRequest = 0;
 async function refreshProfileFiles() {
+    const serial=++profileFilesRequest;
+    profileFilesEmptyEl.hidden=false;
+    profileFilesEmptyEl.textContent="Loading files…";
+    profileFilesListEl.replaceChildren();
     try {
         const {files} = await request("/api/space/files");
+        if(serial!==profileFilesRequest) return;
         profileFilesEmptyEl.hidden = !!files.length;
+        profileFilesEmptyEl.textContent="No files yet";
         profileFilesListEl.replaceChildren(...files.map(f=>{
             const li = prefNode("li");
             li.append(prefButton(f.name,()=>window.previewSpaceFile(f)));
             return li;
         }));
         filterProfileFiles();
-    } catch (e) {profileFilesListEl.replaceChildren(prefNode("li",e.message))}
+    } catch (error) {
+        if(serial!==profileFilesRequest)return;
+        profileFilesEmptyEl.textContent=error.message;
+        profileFilesListEl.replaceChildren();
+    }
 }
 window.addEventListener("spacechange",()=>{if (!document.querySelector("#profile-tab-files").hidden)void refreshProfileFiles()});
 const customization = document.querySelector("#profile-tab-customize");
-customization.prepend(document.querySelector("#browser-entry"));
-customization.append(
+function profileGroup(title, ...items) {
+    const group = prefNode("section", null, "profile-option-group");
+    group.append(prefNode("h3", title), ...items);
+    return group;
+}
+const identityOptions = profileGroup("Identity & preferences",
+    document.querySelector("#prof-edit-avatar"), document.querySelector("#prof-edit-instructions"),
     prefButton("Character & memory",()=>showPreferences("personalization")),
     prefButton("Accent color",()=>showPreferences("appearance")),
-    prefButton("Voice",()=>showPreferences("voice")),
+    prefButton("Voice",()=>showPreferences("voice")));
+const toolOptions = profileGroup("Tools & activity",
+    document.querySelector("#browser-entry"),
     prefButton("Plugins",()=>openPluginsView()),
-    prefButton("Tasks",()=>document.querySelector("#more-tasks-btn").click())
-);
-const profileTools = prefNode("div",null,"profile-tools");
-profileTools.append(prefButton("•••",()=>{
-    const dlg = prefDialog(assistantName);
-    for (const action of assistantMenu.querySelectorAll("[data-assistant-action]")) {
-        dlg.append(prefButton(action.textContent,()=>{dlg.close();action.click()}));
+    prefButton("Tasks",()=>document.querySelector("#more-tasks-btn").click()));
+customization.replaceChildren(identityOptions,toolOptions);
+function assistantProfileMenu(event) {
+    event?.stopPropagation();
+    const dlg = prefDialog("Assistant actions");
+    dlg.classList.add("assistant-profile-menu");
+    const leave = action => {
+        dlg.close();
+        document.querySelector("#mobile-profile[open]")?.close();
+        action();
+    };
+    const row = (label, action, css) => prefButton(label,()=>leave(action),css);
+    function disclosure(name, key, ...items) {
+        const box=prefNode("div",null,"assistant-menu-subgroup");
+        box.id="profile-menu-"+key;
+        box.hidden=true;
+        box.append(...items);
+        const opener=prefButton(name,()=>toggleAssistantDisclosure(opener,dlg),"assistant-menu-disclosure");
+        opener.setAttribute("aria-controls",box.id);
+        opener.setAttribute("aria-expanded","false");
+        return [opener,box];
     }
-}),prefButton("×",()=>toggleProfile()));
+    dlg.append(row("Assistant browser",()=>document.querySelector("#browser-entry").click()),
+        row(pauseAction.textContent,()=>openAssistantEditor("pause")),
+        ...disclosure("Customize","customize",
+            row("Rename",()=>openAssistantEditor("rename")),
+            row("Custom instructions",()=>openAssistantEditor("instructions")),
+            row("Model & API",()=>window.openProvider())),
+        ...disclosure("Advanced","advanced",
+            row("Reboot assistant",()=>openAssistantEditor("reboot")),
+            row("Delete assistant data",()=>openAssistantEditor("delete"),"danger-text")));
+    dlg.addEventListener("keydown", event => {
+        if (event.key !== "Escape") return;
+        const opener=dlg.querySelector(".assistant-menu-disclosure[aria-expanded=true]");
+        if (opener) {event.preventDefault(); resetAssistantDisclosures(dlg); opener.focus();}
+    });
+}
+const profileTools = prefNode("div",null,"profile-tools");
+profileTools.append(prefButton("•••",assistantProfileMenu),prefButton("×",()=>toggleProfile()));
 profileTools.firstChild.setAttribute("aria-label","Assistant actions");
 profileTools.lastChild.setAttribute("aria-label","Close profile");
+document.querySelector("#mobile-profile-actions").addEventListener("click",assistantProfileMenu);
 document.querySelector(".call-panel-content").prepend(profileTools);
 const activityToolbar = prefNode("div",null,"profile-activity-toolbar");
 const activityOrder = prefNode("select");

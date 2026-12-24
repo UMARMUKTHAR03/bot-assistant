@@ -278,13 +278,41 @@ html.oxygen-soft-keyboard #chat #composer #prompt {
 #chat .message.assistant b[role="heading"]:focus-visible {outline:2px solid #5a87d9;outline-offset:3px}
 
 /* Unavailable Voice is visually distinct from active Send and dictation. */
-#chat #entry #composer.public-guest-composer #voice:disabled {
+#chat #entry #composer.public-guest-composer #voice:is(:disabled,[data-voice-info]) {
   color:var(--muted);
   background:var(--panel);
   border:1px solid var(--line);
   cursor:not-allowed;
 }
-#chat #entry #composer.public-guest-composer #voice:disabled::before {content:none}
+#chat #entry #composer.public-guest-composer #voice:is(:disabled,[data-voice-info])::before {content:none}
+#chat #entry #composer.public-guest-composer #voice[data-voice-info] {cursor:pointer}
+#chat #entry #composer.public-guest-composer #voice[data-voice-info]:hover {background:var(--hover);color:var(--fg)}
+
+/* Gallery card rhythm matches the measured desktop density, while retaining
+   Oxygen's original illustrations, readable descriptions and narrow layout. */
+.images-page {width:min(768px,100% - 40px);padding-block-start:clamp(18px,4vh,40px)}
+.images-page .image-examples-heading {font-size:18px;line-height:1.4}
+.images-page .image-examples-grid {gap:8px}
+.images-page .image-example-card {border-radius:20px}
+.images-page .image-example-copy {min-height:90px;align-content:start;padding:10px 12px;gap:5px}
+.images-page .image-example-copy strong {font-size:16px}
+.images-page .image-example-copy span {font-size:13px}
+.images-page .image-composer textarea {min-height:24px;padding:0 8px;line-height:24px;font-size:17px}
+.images-page .image-composer :is(.icon-button,#image-plus) {width:44px;height:44px;flex:none}
+@media(max-width:767px) {
+  .images-page .image-composer {margin-top:14px}
+  .images-page .image-examples {margin-top:20px}
+}
+@media (min-width:768px) {
+  .images-page .image-composer:has(.attachment[hidden]) {
+    display:grid;grid-template-columns:44px minmax(0,1fr) 88px;align-items:center;
+  }
+  .images-page .image-composer:has(.attachment[hidden]) #image-description {grid-area:1/2}
+  .images-page .image-composer:has(.attachment[hidden]) .composer-actions {display:contents}
+  .images-page .image-composer:has(.attachment[hidden]) .composer-actions > .tools:first-child {grid-area:1/1}
+  .images-page .image-composer:has(.attachment[hidden]) .composer-actions > .tools:last-child {grid-area:1/3;gap:0}
+  .images-page .image-composer:has(.attachment[hidden]):has(#image-tools[hidden]) {grid-template-columns:0 minmax(0,1fr) 88px}
+}
 
 /* Keep the Oxygen name in the header beside the wide desktop icon rail. Its
    own mark already serves as the rail opener. Tablets retain their layout. */

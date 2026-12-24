@@ -107,3 +107,13 @@ body.call-active #call-video .ui-icon {width:1.16rem;height:1.16rem}
   #skydive :is(.sky-tabs,.sky-sources) button {min-height:44px}
 }
 #skydive button:focus-visible {outline:2px solid var(--accent);outline-offset:2px}
+
+#skydive form button[aria-busy=true] {opacity:.55;cursor:wait}
+#skydive .sky-result {border-radius:.55rem}
+#skydive .sky-result:not(:empty) {background:var(--subtle)}
+@media(max-width:23rem) {
+  #skydive header strong {font-size:.89rem}
+  #skydive header strong .ui-icon {width:1.2rem;height:1.2rem}
+  #skydive header .sky-stop {padding-inline:.35rem;margin-inline:0}
+  #skydive .sky-sources button {flex-basis:auto}
+}

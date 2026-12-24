@@ -18,9 +18,14 @@ def run():
                        env={**os.environ,'OXYGEN_GUEST_IMAGES':'','OXYGEN_PUBLIC_GUEST_FILES':'bounded'})
         guest=GuestStatic(tmp/'public-preview-dist')
         b=pw.chromium.launch(executable_path=os.getenv('OXYGEN_TEST_CHROMIUM'))
-        for w,h in ((320,640),(390,844),(1366,850)):
+        for w,h in ((320,640),(390,844),(500,744),(1363,936)):
             ctx=b.new_context(viewport={'width':w,'height':h},is_mobile=w<700,has_touch=w<700,service_workers='block',reduced_motion='reduce')
             unexpected=[]; errors=[]
+            ctx.add_init_script("""window.voiceIntroMicRequests=0;
+if (navigator.mediaDevices) navigator.mediaDevices.getUserMedia=()=>{
+  window.voiceIntroMicRequests++;
+  return Promise.reject(new Error("Audio must not start in this test"));
+};""")
             def serve(route):
                 u=urlsplit(route.request.url)
                 if u.netloc=='oxygen.test' and not u.query and route.request.method=='GET' and u.path.startswith('/oxygen-app/'):
@@ -34,10 +39,21 @@ def run():
             app='https://oxygen.test/oxygen-app/'
             p.goto(app)
             voice=p.locator('#voice'); note=p.locator('#guest-voice-note')
-            expect(voice).to_be_disabled();expect(voice).to_have_attribute('aria-describedby','guest-voice-note')
-            expect(note).to_contain_text('Voice calls are unavailable here')
+            expect(voice).to_be_enabled();expect(voice).to_have_attribute('aria-describedby','guest-voice-note')
+            expect(voice).to_have_attribute('aria-label','About Oxygen Voice')
+            expect(note).to_contain_text('Voice calls are not available to guests')
             expect(note).to_be_visible()
+            voice.click()
+            info=p.locator('#info')
+            expect(info).to_be_visible()
+            expect(info).to_contain_text('This screen does not access your microphone.')
+            expect(info.get_by_role('link',name='Log in',exact=True)).to_have_attribute('href','/auth/firebase/login')
+            expect(p.locator('#mic-inline')).to_be_hidden()
+            assert p.evaluate("voiceIntroMicRequests") == 0
+            p.keyboard.press('Escape')
+            expect(info).to_be_hidden();expect(voice).to_be_focused()
             prompt=p.locator('#prompt'); prompt.fill('Keep local draft')
+            expect(note).to_be_hidden()
             more=p.locator('#more'); more.focus(); more.press('ArrowDown')
             expect(more).to_have_attribute('aria-expanded','true')
             p.keyboard.press('End'); p.keyboard.press('Home');p.keyboard.press('Escape')
@@ -45,8 +61,19 @@ def run():
             expect(prompt).to_have_value('Keep local draft')
             p.goto(app+'#?panel=images')
             field=p.locator('#image-description'); undo=p.locator('.image-example-undo')
+            expect(p.locator('#image-help')).to_contain_text('signing in does not submit them')
+            expect(p.locator('#image-send')).to_have_attribute('aria-label','Continue to sign in')
+            assert abs(field.bounding_box()['height']-24)<=1
+            if w>=1000:
+                plus_box=p.locator('#image-plus').bounding_box(); field_box=field.bounding_box()
+                assert abs(plus_box['y']+22-field_box['y']-12)<=1,(plus_box,field_box)
             field.fill('My unsent draft'); cards=p.locator('.image-example-card')
             expect(cards).to_have_count(8)
+            expect(cards.first).to_have_css('border-top-left-radius','20px')
+            expect(cards.first.locator('strong')).to_have_css('font-size','16px')
+            if w>=1000:
+                box=cards.first.bounding_box()
+                assert abs(box['width']-186)<=2 and abs(box['height']-231)<=5,box
             for card in cards.all():
                 prompt=card.locator('.image-example-copy span').inner_text()
                 card.focus();card.press('Enter')

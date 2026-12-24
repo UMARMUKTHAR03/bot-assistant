@@ -150,6 +150,8 @@ def exercise(page, mobile):
             act(loc(selector))
         stale = chosen.value
         act(loc("#assistant-menu summary"))
+        if action in ("reboot", "delete"):
+            act(loc("#assistant-menu [aria-controls=assistant-menu-advanced]"))
         act(loc("#assistant-menu [data-assistant-action="+action+"]"))
         if action == "reboot":
             act(loc("#assistant-dialog-submit"))

@@ -5,6 +5,17 @@ from uuid import uuid4
 
 from backend import storage
 
+PROJECT_ICONS = ("space", "newchat", "bulb", "images", "site", "scheduled")
+PROJECT_COLORS = ("neutral", "blue", "green", "purple", "amber", "rose")
+
+
+def project_appearance(data, *, icon="space", color="neutral"):
+    icon = data.get("icon", icon)
+    color = data.get("color", color)
+    if icon not in PROJECT_ICONS or color not in PROJECT_COLORS:
+        raise ValueError("Choose a supported project icon and color.")
+    return icon, color
+
 
 def project_name(value, *, general=False):
     if not isinstance(value, str) or len(value) > 200:
@@ -22,10 +33,16 @@ def project_name(value, *, general=False):
 def initialize(db):
     db.execute("""CREATE TABLE IF NOT EXISTS chat_projects (
         id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL,
-        instructions TEXT NOT NULL DEFAULT ''
+        instructions TEXT NOT NULL DEFAULT '',
+        icon TEXT NOT NULL DEFAULT 'space', color TEXT NOT NULL DEFAULT 'neutral'
     )""")
-    if "instructions" not in {row[1] for row in db.execute("PRAGMA table_info(chat_projects)")}:
+    columns = {row[1] for row in db.execute("PRAGMA table_info(chat_projects)")}
+    if "instructions" not in columns:
         db.execute("ALTER TABLE chat_projects ADD COLUMN instructions TEXT NOT NULL DEFAULT ''")
+    if "icon" not in columns:
+        db.execute("ALTER TABLE chat_projects ADD COLUMN icon TEXT NOT NULL DEFAULT 'space'")
+    if "color" not in columns:
+        db.execute("ALTER TABLE chat_projects ADD COLUMN color TEXT NOT NULL DEFAULT 'neutral'")
     db.execute("""CREATE TABLE IF NOT EXISTS chat_project_files (
         project_id TEXT NOT NULL REFERENCES chat_projects(id) ON DELETE CASCADE,
         source TEXT NOT NULL CHECK(source IN ('generated','uploaded')),
@@ -72,9 +89,11 @@ def instruction_context(db, thread_id, *, draft_project="General"):
 
 def list_projects(state):
     with state.lock, closing(storage.connect(state.database)) as db:
-        return [dict(id=pid, name=name, createdAt=created, instructions=instructions)
-                for pid, name, created, instructions in
-                db.execute("SELECT id,name,created_at,instructions FROM chat_projects ORDER BY name")]
+        return [dict(id=pid, name=name, createdAt=created, instructions=instructions,
+                     icon=icon if icon in PROJECT_ICONS else "space",
+                     color=color if color in PROJECT_COLORS else "neutral")
+                for pid, name, created, instructions, icon, color in
+                db.execute("SELECT id,name,created_at,instructions,icon,color FROM chat_projects ORDER BY name")]
 
 
 def mutate(state, action, data):
@@ -85,9 +104,11 @@ def mutate(state, action, data):
             name = project_name(data.get("name"))
             if db.execute("SELECT 1 FROM chat_projects WHERE name=?", (name,)).fetchone():
                 raise ValueError("A project with that name already exists.")
-            ensure(db, name)
+            icon, color = project_appearance(data)
+            db.execute("INSERT INTO chat_projects(id,name,created_at,icon,color) VALUES(?,?,?,?,?)",
+                       (str(uuid4()), name, datetime.now(timezone.utc).isoformat(), icon, color))
         else:
-            row = db.execute("SELECT name,instructions FROM chat_projects WHERE id=?", (str(data.get("id", "")),)).fetchone()
+            row = db.execute("SELECT name,instructions,icon,color FROM chat_projects WHERE id=?", (str(data.get("id", "")),)).fetchone()
             if not row:
                 raise ValueError("Project not found.")
             old = row[0]
@@ -110,8 +131,10 @@ def mutate(state, action, data):
                 new = project_name(data.get("name"))
                 if new != old and db.execute("SELECT 1 FROM chat_projects WHERE name=?", (new,)).fetchone():
                     raise ValueError("A project with that name already exists.")
-                db.execute("UPDATE chat_projects SET name=? WHERE id=?", (new, data["id"]))
-                db.execute("UPDATE conversations SET space=? WHERE space=? AND id!='dot'", (new, old))
+                icon, color = project_appearance(data, icon=row[2], color=row[3])
+                db.execute("UPDATE chat_projects SET name=?,icon=?,color=? WHERE id=?", (new, icon, color, data["id"]))
+                if new != old:
+                    db.execute("UPDATE conversations SET space=? WHERE space=? AND id!='dot'", (new, old))
             else:
                 raise ValueError("Unknown project operation.")
     return {"projects": list_projects(state), "conversations": state.list_conversations()}

@@ -58,6 +58,7 @@
         "Model & API":["gear","#14a885",()=>window.openProvider()],
         Install:["sidebar","#5778f2",()=>window.openInstall()]
     };
+    const toolLabel = name=>name==="Codex" ? "Coding workspace" : name;
     const nav = node("nav","phone-tabs");
     nav.setAttribute("aria-label","Main tabs");
     const more = node("section","phone-more");
@@ -107,13 +108,13 @@
     }
     async function pinMenu(name) {
         await window.prefsReady;
-        const popup=prefDialog(name);
+        const popup=prefDialog(toolLabel(name));
         const option=(text,list)=>popup.append(prefButton(text,async()=>{if(await changePins(list))popup.close();}));
         if(pinned.includes(name)) {
             option("Unpin from tab bar",pinned.filter(k=>k!==name));
             if(pinned.length===2)option("Move "+(pinned[0]===name?"later":"earlier"),[...pinned].reverse());
         }else if(pinned.length<2)option("Pin to tab bar",[...pinned,name]);
-        else for(const old of pinned)option("Replace "+old,pinned.map(k=>k===old?name:k));
+        else for(const old of pinned)option("Replace "+toolLabel(old),pinned.map(k=>k===old?name:k));
     }
     async function editFavorites(){
         await window.prefsReady;
@@ -130,7 +131,7 @@
             body.replaceChildren();
             if(!draft.length)body.append(node("p","","No favorites pinned."));
             draft.forEach((name,i)=>{
-                const line=node("div","phone-favorite-row");line.append(node("strong","",name));
+                const line=node("div","phone-favorite-row");line.append(node("strong","",toolLabel(name)));
                 const remove=prefButton("Unpin "+name,()=>{draft=draft.filter(k=>k!==name);draw("Pin "+name);});line.append(remove);
                 if(draft.length===2){const label="Move "+name+" "+(i===0?"later":"earlier");const move=prefButton(label,()=>{draft.reverse();draw("Move "+name+" "+(i===0?"earlier":"later"));});line.append(move);}
                 body.append(line);
@@ -177,9 +178,9 @@
     function tiles() {
         grid.replaceChildren();
         for (const [name,[icon,color,cb]] of Object.entries(actions)) {
-            if (!name.toLowerCase().includes(query.value.trim().toLowerCase())) continue;
-            const tile=control(name,icon,()=>run(cb));
-            tile.prepend(node("span","",name));
+            if (!(name+" "+toolLabel(name)).toLowerCase().includes(query.value.trim().toLowerCase())) continue;
+            const tile=control(toolLabel(name),icon,()=>run(cb));
+            tile.prepend(node("span","",toolLabel(name)));
             tile.style.setProperty("--tile",color);
             longPress(tile,name);
             grid.append(tile);
@@ -203,7 +204,7 @@
         nav.replaceChildren(home,dot);
         for (const name of pinned) {
             const [icon,,cb]=actions[name];
-            const tab=control(name,icon,()=>run(cb));
+            const tab=control(toolLabel(name),icon,()=>run(cb));
             longPress(tab,name);
             nav.append(tab);
         }
@@ -281,12 +282,19 @@
         if (phone.matches) {
             title.textContent="Happy "+new Intl.DateTimeFormat(undefined,{weekday:"long"}).format(new Date())+(window.prefs?.nickname?.trim()?", "+window.prefs.nickname.trim():"");
             tips.replaceChildren();
-            for (const [index,source] of [...$("#home-suggestions").children].entries()) {
-                const name=source.lastChild.textContent;
-                const tip=control(name,["mail","slides","week"][index],()=>source.click());
+            for (const item of $("#home-suggestions").querySelectorAll(".home-suggestion-row")) {
+                const source=item.querySelector(".suggestion-choice");
+                const name=source.textContent;
+                const tip=control(name,({envelope:"mail",space:"slides",reminder:"week"})[source.dataset.symbol]||"mail",()=>source.click());
+                tip.classList.add("suggestion-choice");
                 tip.append(name);
-                tips.append(tip);
+                const dismiss=control(item.querySelector(".suggestion-dismiss").getAttribute("aria-label"),"close",()=>item.querySelector(".suggestion-dismiss").click());
+                dismiss.classList.add("suggestion-dismiss");
+                const row=node("div","home-suggestion-row");
+                row.append(tip,dismiss);tips.append(row);
             }
+            const restore=$("#home-suggestions .suggestion-restore");
+            if(restore){const button=node("button","suggestion-restore",restore.textContent);button.type="button";button.onclick=()=>restore.click();tips.append(button);}
             tips.hidden=$("#home-suggestions").hidden;
         }
         syncInput();

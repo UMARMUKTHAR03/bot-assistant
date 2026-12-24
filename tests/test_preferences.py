@@ -114,6 +114,20 @@ class PreferenceTests(unittest.TestCase):
         self.assertEqual(current["voice"], "Browser voice")
         self.assertEqual(current["dotVoice"], "")
 
+    def test_independent_message_and_code_size_preferences(self):
+        state = self.chat.state
+        state.update_config({"ui_prefs_patch":{"messageSize":"Large"}})
+        state.update_config({"ui_prefs_patch":{"codeSize":"Small"}})
+        expected = json.loads(state.get_config()["ui_prefs"])
+        self.assertEqual(expected, {"messageSize":"Large","codeSize":"Small"})
+        for key in expected:
+            for invalid in ("Huge", "", True, None, []):
+                with self.assertRaises(ValueError):
+                    state.update_config({"ui_prefs_patch":{key:invalid}})
+                self.assertEqual(json.loads(state.get_config()["ui_prefs"]), expected)
+        state.update_config({"ui_prefs_patch":{"messageSize":"Default","codeSize":"Default"}})
+        self.assertEqual(json.loads(state.get_config()["ui_prefs"]), {"messageSize":"Default","codeSize":"Default"})
+
     def test_legacy_shared_voice_migrates_on_chat_voice_change(self):
         state = self.chat.state
         state.update_config({"ui_prefs": '{"voice":"Legacy voice"}'})

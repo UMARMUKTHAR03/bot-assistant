@@ -11,6 +11,11 @@ for (const category of [...referenceManifest.categories.filter(c=>!["featured","
   for(const id of category.order) if(!referenceCategoryById.has(id)) referenceCategoryById.set(id,category.slug);
 }
 
+// The audited records carry several promotional categories. Artwork represents
+// the real function, not the first marketing/category placement (exact IDs).
+referenceCategoryById.set("plugin_connector_1p_6bcb5879c73c819196abc70016166099","communication"); // Outlook Email
+referenceCategoryById.set("plugin_asdk_app_69c18c28f1188191bf5b8445c4ab0a2e","productivity"); // Notion
+
 function referenceRoute() {
   const params = new URLSearchParams(location.hash.slice(1));
   const raw = params.get("category") || "";

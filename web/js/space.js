@@ -36,6 +36,7 @@ function modal(title){
 }
 const categories=['Suggested','Favorites','Images','All','Spaces','Pages','Slides','Sheets','Sites','Audio','Videos','Trash'];
 let state={files:[],folders:[]},trash={files:[],retentionDays:30},category='Suggested',folder='',grid=false,order='Recently modified',q='',imageOrigin='all',fileOrigin='all';
+let listSerial=0,loadState='idle';
 const ext=f=>f.name.split('.').pop().toLowerCase();
 function kind(f){
     if(/^(pptx)$/.test(ext(f)))return 'Slides';
@@ -56,24 +57,24 @@ function show(view){
 space.innerHTML='<header><h2>Space</h2><input type="search" placeholder="⚲  Search" aria-label="Search files"></header><nav></nav><div class="ws-results"></div>';
 const header=space.querySelector('header'),nav=space.querySelector('nav'),results=space.querySelector('.ws-results');
 const search=header.querySelector('input');
-search.oninput=()=>{q=search.value;render()};
+search.oninput=()=>{q=search.value;if(loadState==='ready')render()};
 btn(header,'＋ Create',()=>createMenu(),'Create','ws-primary');
 btn(header,'×',()=>closeSpaceView(),'Back to chat');
 const tabs=el('div',null,nav,'ws-tabs');
-for(const c of categories)btn(tabs,c,async()=>{category=c;folder='';imageOrigin='all';fileOrigin='all';if(c==='Trash')await refresh();else render()});
+for(const c of categories)btn(tabs,c,async()=>{category=c;folder='';imageOrigin='all';fileOrigin='all';syncControls();if(c==='Trash'||loadState!=='ready')await loadView();else render()});
 const imageFilter=el('select',null,nav,'ws-image-source');
 imageFilter.setAttribute('aria-label','Image source');
 for(const [value,label] of [['all','All images'],['created','Your creations'],['uploaded','Uploads'],['unknown','Source unknown']])
     imageFilter.add(new Option(label,value));
 imageFilter.hidden=true;
-imageFilter.onchange=()=>{imageOrigin=imageFilter.value;render()};
+imageFilter.onchange=()=>{imageOrigin=imageFilter.value;if(loadState==='ready')render()};
 const imageKind=f=>['created','uploaded'].includes(f.fileKind)?f.fileKind:'unknown';
 const imageLabel=f=>({created:'Created',uploaded:'Uploaded',unknown:'Source unknown'})[imageKind(f)];
 const sourceFilter=el('select',null,nav,'ws-file-source');
 sourceFilter.setAttribute('aria-label','File source');
 for(const [value,label] of [['all','All sources'],['created','Created'],['uploaded','Uploaded'],['unknown','Source unknown']])
     sourceFilter.add(new Option(label,value));
-sourceFilter.onchange=()=>{fileOrigin=sourceFilter.value;render()};
+sourceFilter.onchange=()=>{fileOrigin=sourceFilter.value;if(loadState==='ready')render()};
 
 btn(nav,'≡',()=>{
     const d=modal('Sort files');
@@ -81,8 +82,7 @@ btn(nav,'≡',()=>{
 },'Sort');
 const gridBtn=btn(nav,'⊞',()=>{grid=true;render()},'Grid view');
 const listBtn=btn(nav,'☷',()=>{grid=false;render()},'List view');
-function render(){
-    results.replaceChildren();
+function syncControls(){
     Array.from(tabs.children).forEach(b=>{
         const active=b.textContent===category;b.classList.toggle('chosen',active);b.setAttribute('aria-pressed',String(active));
     });
@@ -93,6 +93,11 @@ function render(){
     imageFilter.hidden=category!=='Images';imageFilter.value=imageOrigin;
     sourceFilter.hidden=category==='Images'||category==='Trash'||(category==='Spaces'&&!folder);
     sourceFilter.value=fileOrigin;
+}
+function render(){
+    syncControls();
+    if(loadState!=='ready')return;
+    results.replaceChildren();
     const match=s=>s.toLowerCase().includes(q.toLowerCase());
     if(category==='Trash'){
         el('p','Restore items for up to '+trash.retentionDays+' days. Expired items are removed on Space access or workspace startup. Trash still uses storage; restoring does not recreate project links. Limit: '+trash.maxFiles+' files / '+Math.round(trash.maxBytes/1024/1024)+' MiB.',results,'ws-trash-note');
@@ -155,9 +160,35 @@ function render(){
     }
 }
 async function refresh(){
-    state=await api('list');
-    if(category==='Trash')trash=await api('trash-list');
-    render();
+    const serial=++listSerial, requestedCategory=category;
+    const freshState=await api('list');
+    const freshTrash=requestedCategory==='Trash'?await api('trash-list'):null;
+    if(serial!==listSerial)return false;
+    state=freshState;
+    if(freshTrash)trash=freshTrash;
+    loadState='ready';
+    results.removeAttribute('role');
+    results.removeAttribute('aria-busy');
+    if(!space.hidden)render();
+    return true;
+}
+async function loadView(){
+    loadState='loading';
+    syncControls();
+    results.setAttribute('role','status');
+    results.setAttribute('aria-busy','true');
+    results.replaceChildren();
+    el('p','Loading files…',results,'ws-load-state');
+    const expectedSerial=listSerial+1;
+    try{await refresh();}
+    catch(error){
+        if(expectedSerial!==listSerial||space.hidden||workspaceSessionBlocked)return;
+        loadState='error';
+        results.removeAttribute('aria-busy');
+        results.replaceChildren();
+        el('p','Could not load Space: '+error.message,results,'ws-load-state');
+        btn(results,'Retry',()=>loadView());
+    }
 }
 async function changed(){
     await refresh();
@@ -169,14 +200,7 @@ window.openSpaceView=guard(async target=>{
         folder=q=search.value='';
     }
     show(space);
-    results.setAttribute('role','status');
-    results.textContent='Loading…';
-    try{await refresh();results.removeAttribute('role');}
-    catch(error){
-        results.replaceChildren();
-        el('p','Could not load Space: '+error.message,results);
-        btn(results,'Retry',()=>window.openSpaceView(category));
-    }
+    await loadView();
 });
 async function newFolder(){
     const name=prompt('Name your space');
@@ -186,9 +210,13 @@ async function newFolder(){
 }
 function createMenu(){
     const d=modal('Create');
-    for(const [label,fmt] of Object.entries({'Page':'docx','Slides':'pptx','Sheet':'xlsx','Site':'html','PDF':'pdf','Markdown':'md','Text':'txt','CSV':'csv','JSON':'json','Space':'','Upload file':'upload'})){
-        btn(d,label,()=>{d.close();return fmt==='upload'?upload():fmt?editor(fmt):newFolder()});
-    }
+    d.classList.add('ws-create-menu');
+    const group=(heading,items)=>{
+        el('p',heading,d,'ws-create-group');
+        for(const [label,fmt] of items)btn(d,label,()=>{d.close();return fmt==='upload'?upload():fmt?editor(fmt):newFolder()});
+    };
+    group('Create a file',[['Page','docx'],['Slides','pptx'],['Sheet','xlsx'],['Site','html'],['PDF','pdf'],['Markdown','md'],['Text','txt'],['CSV','csv'],['JSON','json']]);
+    group('Organize and upload',[['Space',''],['Upload file','upload']]);
 }
 function editor(fmt,original='',body=''){
     const d=modal('Create '+fmt.toUpperCase());

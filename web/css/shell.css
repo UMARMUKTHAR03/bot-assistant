@@ -57,6 +57,16 @@ body.chat-thread-mode .message-timestamp {display:none}
 .message-actions .message-action {position:relative; padding:.38rem; border:0; color:var(--muted)}
 .message-actions .message-action span {position:absolute; clip-path:inset(50%); white-space:nowrap}
 .message-actions .message-action:hover::after {content:attr(aria-label); position:absolute; bottom:100%; left:0; background:var(--popup-bg); color:var(--ink); padding:.35rem .55rem; border-radius:.4rem; font-size:.75rem; white-space:nowrap; z-index:1}
+/* Keep frequent reply controls compact; secondary controls expand inline. */
+.response-actions-compact {align-items:flex-start}
+.response-more-group {display:contents}
+.response-more-panel {flex:0 1 min(19rem,100%);max-width:100%;display:grid;grid-template-columns:1fr;gap:.15rem;padding:.4rem;background:var(--popup-bg);border:1px solid var(--border);border-radius:.65rem}
+.response-more-panel[hidden] {display:none}
+.response-more-panel .message-action {width:100%;min-width:0;justify-content:flex-start;text-align:left;gap:.65rem;padding:.5rem .7rem;color:var(--ink)}
+.response-more-panel .message-action span {position:static;clip-path:none;white-space:normal;font-size:.86rem}
+.response-more-panel .message-action:hover::after {display:none}
+.response-more-trigger[aria-expanded=true] {background:var(--subtle)}
+.response-more-trigger[aria-expanded=true]:hover::after {display:none}
 .md-table {overflow:auto}
 .md-table table {width:100%; border-collapse:collapse; text-align:start}
 .md-table th,.md-table td {padding:.5rem; border-bottom:1px solid var(--border); text-align:start}
@@ -137,6 +147,33 @@ body.work-home .composer-wrap {transform:translateY(-46%)}
 .shell-dialog button.confirm {background:var(--ink);color:var(--page)}
 .shell-dialog canvas {width:100%; touch-action:none; border-radius:.55rem}
 .shell-dialog:has(.search-results) {width:min(46rem,94vw); background:var(--chat-backdrop)}
+
+/* Account-persisted project appearance, independent of the reference artwork. */
+.project-glyph {flex:none}
+[data-project-color=neutral] {--project-color:var(--muted)}
+[data-project-color=blue] {--project-color:light-dark(#1a62c3,#8cbaff)}
+[data-project-color=green] {--project-color:light-dark(#147d4f,#71d7a5)}
+[data-project-color=purple] {--project-color:light-dark(#7846bd,#c3a5fa)}
+[data-project-color=amber] {--project-color:light-dark(#9b6412,#f1b959)}
+[data-project-color=rose] {--project-color:light-dark(#b33363,#ff99bb)}
+.project-row .sidebar-item .project-glyph,.project-editor .project-glyph {color:var(--project-color,var(--muted))}
+.shell-dialog.project-editor {width:min(32rem,calc(100vw - 1.5rem));max-height:calc(100dvh - 1.5rem);overflow:auto}
+.project-editor h2 {margin-bottom:.45rem;font-size:1.25rem}
+.project-editor > p,.project-context-help {font-size:.87rem;line-height:1.45;color:var(--muted);margin:.45rem 0 1.1rem}
+.project-editor form > label,.project-editor form > p:not(.project-context-help,.project-editor-status) {display:block;margin:.9rem 0 .4rem;font-weight:550;font-size:.875rem}
+.project-editor-name {display:flex;align-items:center;gap:.7rem;min-width:0}
+.project-editor-name .project-glyph {width:2rem;height:2rem}
+.project-editor-name input {min-width:0;flex:1}
+.project-editor-choices {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:.35rem}
+.project-editor .project-editor-choices button {display:grid;place-items:center;min-width:0;min-height:40px;padding:.4rem;border:1px solid var(--border);border-radius:.65rem}
+.project-editor .project-editor-choices button[aria-pressed=true] {border-color:var(--ink);background:var(--subtle)}
+.project-editor-choices .ui-icon {width:1.3rem;height:1.3rem}
+.project-swatch {width:1.25rem;height:1.25rem;border-radius:50%;background:var(--project-color,var(--muted))}
+.project-editor-status {font-size:.8rem;color:var(--muted);min-height:1.2em;margin:.4rem 0;overflow-wrap:anywhere}
+.project-editor footer {margin-top:.7rem}
+.project-editor .confirm:disabled {opacity:.45;cursor:not-allowed}
+@media(max-width:42rem) {.project-editor .project-editor-choices button {min-height:44px}}
+
 .search-results {height:min(40vh,22rem); overflow:auto; margin-top:.8rem}
 .search-results button {display:flex; gap:.7rem; width:100%; text-align:start; align-items:center; border-radius:.65rem}
 .search-results svg {width:1rem;height:1rem}
@@ -412,3 +449,72 @@ body.chat-thread-mode #message:focus-visible {outline:2px solid var(--muted);out
 .thread-context-menu {max-width:calc(100vw - 12px);max-height:min(65dvh,calc(100dvh - 12px))}
 .message-actions .message-action {min-width:32px;min-height:32px}
 @media(max-width:42rem){.message-actions .message-action {min-width:44px;min-height:44px}}
+
+/* Workspace refinement: independent Oxygen styling, measured desktop targets.
+   Keep larger touch hit areas and the existing user-selected mobile layout. */
+@media(min-width:65rem) {
+  .app-shell {grid-template-columns:252px minmax(0,1fr)}
+  body.sidebar-collapsed .app-shell {grid-template-columns:54px minmax(0,1fr)}
+  body.phone-home.is-empty-home .composer-stack:not(.expanded) #message {
+    min-height:26px;line-height:24px;padding-block:1px
+  }
+  body.phone-home.is-empty-home #composer-model-pill {min-width:88px;text-align:center}
+}
+body.chat-thread-mode .composer-stack:focus-within {
+  box-shadow:0 0 0 1px color-mix(in srgb,var(--ink) 14%,transparent)
+}
+body.chat-thread-mode #message:focus-visible {outline:0}
+body.chat-thread-mode .composer-stack:has(#message:focus-visible) {
+  outline:1px solid var(--muted);outline-offset:1px
+}
+#sidebar-more-menu {width: min(15rem,calc(100vw - 1rem));padding:.35rem;max-height: min(70dvh, 450px)}
+#sidebar-more-menu .sidebar-more-heading {
+  padding:.45rem .65rem .25rem;color:var(--muted);font-size:.75rem;border-top:1px solid var(--border)
+}
+#sidebar-more-menu button {white-space:normal;min-height:35px}
+#attachment-menu .secondary-tools {display:grid;gap:.12rem;padding:.2rem .15rem .25rem .55rem;border-inline-start:1px solid var(--border)}
+#attachment-menu .secondary-tools[hidden] {display:none}
+#attachment-menu .more-composer-tools {border-top:1px solid var(--border);margin-top:.2rem}
+#attachment-menu .more-composer-tools .ui-icon:last-child {margin-inline-start:auto;transition:transform .14s}
+#attachment-menu .more-composer-tools[aria-expanded=true] .ui-icon:last-child {transform:rotate(90deg)}
+#attachment-menu button .tool-label {column-gap:.55rem}
+@media(min-width:42.01rem) {
+  #attachment-menu button .tool-label small {font-size:.76rem;color:var(--muted)}
+  #attachment-menu button {padding-block:.38rem}
+}
+.model-select {width:min(16rem,90%);padding:.65rem .8rem}
+.model-select button {min-height:36px}
+.model-select .model-effort-label {font-size:.74rem;color:var(--muted);margin-top:.45rem}
+.model-effort-scale {display:flex;justify-content:space-between;gap:.25rem;font-size:.7rem;color:var(--muted)}
+.model-select input {margin:.4rem 0}
+.model-select #configured-model-options button {text-align:left}
+.shell-dialog.workspace-search {width:min(40rem,calc(100vw - 1.5rem));padding:1rem 1.15rem}
+.workspace-search .search-results {height:min(38dvh,21rem)}
+.workspace-search .search-filters {margin-top:.7rem}
+.workspace-search .search-filters button {padding:.55rem .7rem}
+.shell-dialog.temporary-settings-popover {
+  position:fixed;inset:max(3.3rem,env(safe-area-inset-top)) .8rem auto auto;
+  margin:0;width:min(21rem,calc(100vw - 1.6rem));padding:.75rem;max-height:calc(100dvh - 4rem)
+}
+.temporary-settings-popover::backdrop {background:transparent}
+.shell-dialog.temporary-settings-popover h2 {font-size:.88rem;margin:.25rem .5rem .65rem}
+.shell-dialog.temporary-settings-popover .temp-option {padding:.65rem;margin-bottom:.25rem;border-radius:.65rem;min-height:44px}
+.temporary-settings-popover .temp-option[aria-pressed=true]::after {content:"✓";grid-row:1;justify-self:end}
+.temporary-settings-popover p {font-size:.76rem;padding:.2rem .5rem;margin:.3rem 0;color:var(--muted)}
+#home-suggestions .home-suggestion-row {display:flex;align-items:center;min-width:0;gap:.15rem}
+#home-suggestions .suggestion-choice {flex:1;min-width:0}
+#home-suggestions .suggestion-dismiss {
+  flex:none;display:grid;place-items:center;padding:0;min-width:36px;min-height:36px;
+  font-size:1.04rem;color:var(--muted);background:transparent
+}
+#home-suggestions .suggestion-restore {min-height:36px;font-size:.8rem;color:var(--muted);padding:.35rem .6rem;justify-self:start}
+.work-home #home-suggestions .home-suggestion-row {position:relative;align-items:stretch;flex:none}
+.work-home #home-suggestions .suggestion-choice {width:100%;padding-right:2rem}
+.work-home #home-suggestions .suggestion-dismiss {position:absolute;right:.25rem;top:.25rem;min-height:32px;min-width:32px}
+@media(max-width:42rem) {
+  #sidebar-more-menu button {min-height:44px}
+  .model-select button,.workspace-search .search-filters button {min-height:44px}
+  .workspace-search .search-filters button {padding:.45rem .55rem}
+  .work-home #home-suggestions .home-suggestion-row {width:48%}
+  #home-suggestions .suggestion-dismiss {min-width:44px;min-height:44px}
+}

@@ -1,0 +1,106 @@
+"""Task 4 signed-in workspace refinement, real local server and disposable fixtures."""
+from pathlib import Path
+from playwright.sync_api import expect
+from tests import browser_workspace_entry as entry
+
+def exercise(p,w,h,touch):
+    p.wait_for_function("window.account && !document.querySelector('#message').disabled && document.body.classList.contains('is-empty-home')")
+    p.evaluate("window.prefsReady")
+    output=Path("/tmp/oxygen-task4-visual");output.mkdir(exist_ok=True)
+    def save(name):
+        assert p.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        p.screenshot(path=str(output/f"{w}-{name}.png"),animations="disabled",caret="hide")
+    choice=p.locator(".phone-tips .suggestion-choice" if touch else "#home-suggestions .suggestion-choice")
+    dismiss=p.locator(".phone-tips .suggestion-dismiss" if touch else "#home-suggestions .suggestion-dismiss")
+    restore=p.locator(".phone-tips .suggestion-restore" if touch else "#home-suggestions .suggestion-restore")
+    expect(choice).to_have_count(3)
+    save("home")
+    # Dismissing an example does not submit, and is reversible and account-local.
+    if choice.first.is_visible():
+        dismiss.first.click()
+        expect(choice).to_have_count(2)
+        expect(p.locator("#message")).to_have_value("")
+        restore.click();expect(choice).to_have_count(3)
+        choice.first.click();expect(p.locator("#message")).to_have_value("Draft a follow-up email")
+        p.locator("#message").fill("");p.locator("#message").blur()
+    else:
+        # Short viewport intentionally places suggestions out of the visible area.
+        assert h <=568
+    plus=p.locator("#attach")
+    plus.click();menu=p.locator("#attachment-menu")
+    expect(menu).to_be_visible()
+    expect(p.locator("#secondary-composer-tools")).to_be_hidden()
+    expect(p.locator("#more-composer-tools")).to_have_attribute("aria-expanded","false")
+    expect(menu.get_by_role("button",name="Add photos & files",exact=False)).to_be_focused()
+    save("primary-tools")
+    p.locator("#more-composer-tools").click()
+    expect(p.locator("#secondary-composer-tools")).to_be_visible()
+    expect(menu.get_by_role("button",name="Study and learn",exact=False)).to_be_visible()
+    expect(menu.get_by_role("button",name="Flashcards",exact=False)).to_be_visible()
+    p.locator("#more-composer-tools").focus();p.keyboard.press("ArrowDown")
+    expect(menu.get_by_role("button",name="Study and learn",exact=False)).to_be_focused()
+    save("secondary-tools")
+    p.keyboard.press("Escape");expect(menu).to_be_hidden()
+    expect(plus).to_be_focused()
+    plus.click();expect(p.locator("#secondary-composer-tools")).to_be_hidden()
+    p.locator("#more-composer-tools").focus();p.keyboard.press("ArrowDown")
+    expect(menu.get_by_role("button",name="Plugins and integrations",exact=False)).to_be_focused()
+    p.keyboard.press("Escape")
+    model=p.locator("#composer-model-pill");model.click()
+    expect(p.get_by_role("slider",name="Response effort")).to_be_visible()
+    expect(p.locator(".model-effort-scale")).to_contain_text("Instant")
+    save("model")
+    p.keyboard.press("Escape")
+    temp=p.locator("#temp-chat-btn");temp.click();p.locator(".temp-options").filter(has_text="Unpersonalized").click()
+    dialog=p.get_by_role("dialog",name="Temporary chat settings")
+    expect(dialog).to_be_visible()
+    box=dialog.bounding_box()
+    assert box["x"]>=0 and box["x"]+box["width"]<=w+1 and box["y"]>=0 and box["y"]+box["height"]<=h+1,box
+    expect(dialog.get_by_role("button",name="Unpersonalized",exact=False)).to_have_attribute("aria-pressed","true")
+    save("temporary-options");dialog.get_by_role("button",name="Done").click();temp.click()
+    def sidebar():
+        if touch and not p.evaluate("document.body.classList.contains('mobile-sidebar-open')"):p.locator("#sidebar-toggle").click()
+    sidebar()
+    menu=p.locator("#sidebar-more-menu");p.locator("#sidebar-more-btn").click()
+    expect(menu).to_be_visible()
+    bounds=menu.bounding_box();assert bounds["y"]>=-1 and bounds["y"]+bounds["height"]<=h+1,bounds
+    expect(menu.get_by_role("button",name="Images",exact=True,include_hidden=True)).to_be_hidden()
+    expect(p.locator(".sidebar-shortcut").filter(has_text="Images")).to_be_visible()
+    save("sidebar-more")
+    menu.get_by_role("button",name="Customize sidebar").click()
+    d=p.get_by_role("dialog",name="Customize sidebar");d.get_by_role("button",name="Images",exact=True).click();d.get_by_role("button",name="Done").click()
+    sidebar();p.locator("#sidebar-more-btn").click();expect(menu.get_by_role("button",name="Images",exact=True)).to_be_visible()
+    menu.get_by_role("button",name="Customize sidebar").click()
+    d=p.get_by_role("dialog",name="Customize sidebar");d.get_by_role("button",name="Images",exact=True).click();d.get_by_role("button",name="Done").click()
+    sidebar();p.locator("#sidebar-more-btn").click()
+    menu.get_by_role("button",name="Customize sidebar").click()
+    d=p.get_by_role("dialog",name="Customize sidebar")
+    d.get_by_role("button",name="Scheduled",exact=True).click();d.get_by_role("button",name="Done").click()
+    sidebar();p.locator("#sidebar-more-btn").click()
+    expect(menu.locator("#more-tasks-btn")).to_be_hidden()
+    expect(p.locator(".sidebar-shortcut").filter(has_text="Scheduled")).to_be_visible()
+    menu.get_by_role("button",name="Customize sidebar").click()
+    d=p.get_by_role("dialog",name="Customize sidebar")
+    d.get_by_role("button",name="Scheduled",exact=True).click();d.get_by_role("button",name="Done").click()
+    p.keyboard.press("Escape")
+    p.keyboard.press("Control+k")
+    search=p.get_by_role("dialog",name="Search")
+    expect(search).to_be_visible()
+    search.get_by_role("button",name="Actions",exact=True).click()
+    search.get_by_role("searchbox").fill("Coding workspace")
+    expect(search.get_by_role("button",name="Coding workspace",exact=True)).to_be_visible()
+    save("search")
+    search.get_by_role("searchbox").fill("not-a-real-action")
+    expect(search).to_contain_text("No results")
+    p.keyboard.press("Escape")
+    if not touch:
+        p.locator("#sidebar-close-btn").click()
+        expect(p.locator("body")).to_have_class(__import__("re").compile("sidebar-collapsed"))
+        assert entry.dim(p,"#sidebar")[0] <=55
+        save("collapsed")
+        p.locator("#sidebar-close-btn").click()
+    print(f"PASS {w}x{h}: compact tools disclosure, focus, authentic model, privacy popover, pin dedup, search",flush=True)
+
+if __name__=="__main__":
+    entry.exercise=exercise
+    entry.run(((1363,936,False),(500,744,True),(390,844,True),(320,568,True)))

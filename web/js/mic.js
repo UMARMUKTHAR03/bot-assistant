@@ -123,6 +123,16 @@ function syncDictationUI() {
     mic.hidden = active || window.prefs?.dictation === false;
     dictationBar.classList.toggle("has-live-preview", Boolean(capture?.liveEnabled));
     dictationWave?.setAttribute("aria-pressed", String(Boolean(capture?.liveEnabled)));
+    dictationWave?.setAttribute("aria-disabled", String(capture?.phase !== "recording"));
+    if (dictationWave) {
+        const hint = capture?.phase === "starting" ? "Waiting for microphone permission"
+            : transcribing ? "Transcribing dictation"
+            : capture?.liveEnabled ? "Live transcript preview on. Toggle to pause preview"
+            : "Live transcript preview off. Toggle to enable preview";
+        dictationWave.setAttribute("aria-label", hint);
+        dictationWave.title = hint;
+    }
+    dictationConfirm.setAttribute("aria-label", transcribing ? "Transcribing dictation" : "Stop recording and transcribe");
     mic.disabled = !ready || active || Boolean(handleCallText);
     dictationCancel.disabled = !active;
     dictationConfirm.disabled = capture?.phase !== "recording";

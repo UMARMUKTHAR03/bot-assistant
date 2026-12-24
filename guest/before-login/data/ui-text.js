@@ -44,6 +44,10 @@ Object.assign(oxygenDictionary,{
 
 Object.assign(oxygenDictionary,{
   "More settings":"மேலும் அமைப்புகள்",
+  "About Oxygen Voice":"Oxygen குரல் பற்றி",
+  "Voice in Oxygen":"Oxygen குரல்",
+  "Voice calls are not available to guests. Learn about Voice.":"விருந்தினர்களுக்குக் குரல் அழைப்புகள் கிடைக்காது. குரல் வசதி பற்றித் தெரிந்துகொள்ளுங்கள்.",
+  "Voice calls are not available to guests. Dictation converts speech to editable text; it is not a conversation. Sign in to open your workspace and check available voice options. This screen does not access your microphone.":"விருந்தினர்களுக்குக் குரல் அழைப்புகள் கிடைக்காது. பேச்சிலிருந்து உரை வசதி பேச்சைத் திருத்தக்கூடிய உரையாக மாற்றும்; அது உரையாடல் அல்ல. உங்கள் பணியிடத்தைத் திறந்து கிடைக்கும் குரல் வசதிகளைப் பார்க்க உள்நுழையுங்கள். இந்தத் திரை உங்கள் மைக்கை அணுகாது.",
   "Voice calls are unavailable here. Type a message instead.":"இங்கே குரல் அழைப்புகள் கிடைக்காது. செய்தியைத் தட்டச்சு செய்யுங்கள்.",
   "Voice calls are unavailable here. Dictation converts speech to editable text.":"இங்கே குரல் அழைப்புகள் கிடைக்காது. பேச்சைத் திருத்தக்கூடிய உரையாக மாற்றலாம்.",
   "Search preview (not connected)":"தேடல் முன்னோட்டம் (இணைக்கப்படவில்லை)"

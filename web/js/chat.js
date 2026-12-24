@@ -38,6 +38,9 @@ let chatTail = Promise.resolve();
 let assistantPaused = false;
 let assistantName = "Dot";
 let assistantGeneration = 0;
+let workspaceSessionBlocked = false;
+const workspaceSessionAbort = new AbortController();
+const workspaceSessionContext = window.account?.sessionContext;
 let pendingReply = null;
 let savedCallCards = [];
 let visibleMessages = [];
@@ -141,7 +144,10 @@ function resizeComposer() {
     const maxHeight = Math.min(tenLineHeight, availableMax);
     input.style.maxHeight = `${maxHeight}px`;
     const target = Math.min(input.scrollHeight, maxHeight);
-    input.style.height = `${Math.max(34, target)}px`;
+    const compact = matchMedia("(min-width:42.01rem)").matches &&
+        document.body.classList.contains("phone-home") && document.body.classList.contains("is-empty-home") &&
+        !input.closest(".composer-stack").classList.contains("expanded");
+    input.style.height = `${Math.max(compact ? 26 : 34, target)}px`;
     input.style.overflowY = input.scrollHeight > maxHeight + 1 ? "auto" : "hidden";
 
     if (composerWrapEl && chatRootEl && conversation) {
@@ -164,15 +170,87 @@ function syncThinking() {
     }
 }
 
+function requireWorkspaceSignIn(signIn) {
+    if (workspaceSessionBlocked) return;
+    workspaceSessionBlocked = true;
+    // Retire this document rather than changing its account identity. Delayed
+    // work must not update the new account if another tab signs in meanwhile.
+    document.documentElement.classList.add("workspace-session-required");
+    workspaceSessionAbort.abort();
+    assistantGeneration++;
+    threadEpoch++;
+    chatReady = false;
+    for (const turn of pendingTextTurns.values()) turn.controller?.abort();
+    // Stop media without saving an ended-call record under a different session.
+    const cleanup = [() => cancelMic(), () => endCall(false, false),
+        () => stopReading(), () => window.closeSkydive?.(),
+        () => window.dispatchEvent(new Event("threadchange"))];
+    for (const stop of cleanup) { try { stop(); } catch {} }
+    for (const modal of document.querySelectorAll("dialog[open]")) modal.close();
+    const panel = document.createElement("main");
+    panel.id = "workspace-session-recovery";
+    panel.setAttribute("aria-labelledby", "workspace-session-title");
+    const title = document.createElement("h1");
+    title.id = "workspace-session-title";
+    title.textContent = "Sign in to Oxygen again";
+    const explanation = document.createElement("p");
+    explanation.textContent = "Your workspace session expired or changed. This page is locked. Sign in again to continue, or reload if you already signed in in another tab. Unsaved work may be lost.";
+    const login = document.createElement("a");
+    login.href = signIn === "/auth/firebase/login" ? signIn : "/";
+    login.textContent = "Sign in again";
+    const reload = document.createElement("a");
+    reload.href = "/";
+    reload.textContent = "Reload workspace";
+    for (const link of [login, reload]) link.addEventListener("click", event => {
+        event.preventDefault();
+        location.replace(link.href);
+    });
+    panel.append(title, explanation, login, reload);
+    document.body.append(panel);
+    document.title = "Sign in to Oxygen again";
+    login.focus();
+}
+
 // A no-referrer document policy can serialize Origin as null for non-GET
 // same-origin Fetch (WHATWG Fetch §3.2). Keep the exact server origin gate;
 // send only the origin root as referrer, never a thread or credential URL.
-function workspaceFetch(path, options={}) {
+async function workspaceFetch(path, options={}) {
+    if (workspaceSessionBlocked) throw new Error("Sign in again to continue.");
     const method=String(options.method || "GET").toUpperCase();
-    if(method==="GET" || method==="HEAD") return fetch(path,options);
     if(new URL(path,location.href).origin!==location.origin) throw Error("Workspace requests must stay on the Oxygen origin.");
-    return fetch(path,{...options,mode:"same-origin",credentials:"same-origin",redirect:"error",
+    const opts={...options};
+    if (workspaceSessionContext) {
+        opts.headers = new Headers(options.headers);
+        opts.headers.set("X-Oxygen-Workspace-Context",workspaceSessionContext);
+    }
+    // A shared abort cancels any old response stream when one request proves
+    // that the session has ended. Preserve caller cancellation too.
+    if (!opts.signal) opts.signal = workspaceSessionAbort.signal;
+    else if (typeof AbortSignal.any === "function") opts.signal = AbortSignal.any([opts.signal, workspaceSessionAbort.signal]);
+    if (method!=="GET" && method!=="HEAD") Object.assign(opts,{mode:"same-origin",credentials:"same-origin",redirect:"error",
         referrerPolicy:"same-origin",referrer:location.origin+"/"});
+    const response = await fetch(path,opts);
+    if (response.status === 401 && response.headers.has("X-Oxygen-Sign-In")) {
+        requireWorkspaceSignIn(response.headers.get("X-Oxygen-Sign-In"));
+    }
+    if (workspaceSessionBlocked) throw new Error("Sign in again to continue.");
+    return response;
+}
+
+// Catch a stale document even when the user has left it on an idle screen.
+// Do not treat ordinary offline/unavailable/provider responses as logout.
+if (workspaceSessionContext) {
+    let checkingWorkspaceSession = false;
+    const checkWorkspaceSession = async () => {
+        if (workspaceSessionBlocked || document.hidden || checkingWorkspaceSession) return;
+        checkingWorkspaceSession = true;
+        try { await workspaceFetch("/api/session", {cache:"no-store"}); }
+        catch {} finally { checkingWorkspaceSession = false; }
+    };
+    window.addEventListener("pageshow", checkWorkspaceSession);
+    window.addEventListener("focus", checkWorkspaceSession);
+    document.addEventListener("visibilitychange", checkWorkspaceSession);
+    setInterval(checkWorkspaceSession, 30_000);
 }
 async function request(path, options) {
     const response = await workspaceFetch(path, options);
@@ -994,6 +1072,57 @@ function makeActionButton(iconHref, label, onClick) {
     return button;
 }
 
+// Ordinary chat replies expose common actions first. Secondary actions remain
+// real, reachable controls with their original callbacks and permission guards.
+function closeResponseActions(except = null) {
+    for (const group of document.querySelectorAll(".response-more-group.is-open")) {
+        if (group === except) continue;
+        group.classList.remove("is-open");
+        group.querySelector(".response-more-panel").hidden = true;
+        group.querySelector(".response-more-trigger").setAttribute("aria-expanded","false");
+    }
+}
+function groupResponseActions(actions) {
+    const labels = ["Copy","Good response","Bad response","Read aloud","Share"];
+    const buttons = [...actions.children];
+    const primary = labels.map(label=>buttons.find(b=>b.getAttribute("aria-label")===label)).filter(Boolean);
+    const secondary = buttons.filter(b=>!primary.includes(b));
+    if (!secondary.length) return;
+    const group = document.createElement("div");
+    group.className="response-more-group";
+    const panel=document.createElement("div");
+    panel.className="response-more-panel";
+    panel.setAttribute("role","group");
+    panel.setAttribute("aria-label","Additional response actions");
+    panel.hidden=true;
+    const trigger=makeActionButton("#icon-more","More response actions",()=>{
+        const opening=panel.hidden;
+        closeResponseActions();
+        if(opening){
+            group.classList.add("is-open");
+            panel.hidden=false;
+            trigger.setAttribute("aria-expanded","true");
+        }
+    });
+    trigger.classList.add("response-more-trigger");
+    trigger.setAttribute("aria-expanded","false");
+    group.append(trigger);
+    panel.append(...secondary);
+    group.append(panel);
+    group.addEventListener("keydown",event=>{
+        if(event.key==="Escape"&&!panel.hidden){
+            event.preventDefault();event.stopPropagation();closeResponseActions();trigger.focus();
+        }
+    });
+    // Place secondary controls in an inline disclosure, avoiding overlay
+    // clipping on narrow touch viewports.
+    actions.replaceChildren(...primary,group);
+    actions.classList.add("response-actions-compact");
+}
+document.addEventListener("pointerdown",event=>{
+    if(!event.target.closest(".response-more-group")&&!document.querySelector("dialog[open]"))closeResponseActions();
+});
+
 function formatFileSize(bytes) {
     if (typeof bytes !== "number" || bytes < 0) {
         return "";
@@ -1486,7 +1615,10 @@ function messageElement(message, index) {
                 });
             }));
         }
-        if (role === "assistant") window.assistantActions?.(actions, content, index);
+        if (role === "assistant") {
+            window.assistantActions?.(actions, content, index);
+            if (activeThreadId !== "dot") groupResponseActions(actions);
+        }
         if (actions.children.length) {
             item.append(actions);
         }
@@ -1993,6 +2125,7 @@ function setAttachmentMenu(open) {
     attachmentMenu.hidden = !open;
     attach.setAttribute("aria-expanded", String(open));
     if (open) {
+        window.resetAdditionalTools?.();
         window.syncAttachmentChoices?.();
         window.fitTools?.(attachmentMenu);
         attachmentMenu.scrollTop = 0;
@@ -2013,7 +2146,7 @@ attachmentControl.addEventListener("keydown", (event) => {
         return;
     }
     if (!attachmentMenu.hidden && ["ArrowDown","ArrowUp","Home","End"].includes(event.key)) {
-        const items = [...attachmentMenu.querySelectorAll("button:not(:disabled):not([hidden])")];
+        const items = [...attachmentMenu.querySelectorAll("button:not(:disabled):not([hidden])")].filter(item=>!item.closest("[hidden]"));
         if (!items.length) return;
         event.preventDefault();
         const i = items.indexOf(document.activeElement);

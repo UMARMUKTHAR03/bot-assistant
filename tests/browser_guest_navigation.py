@@ -147,6 +147,15 @@ def fixture(guest, browser, touch, enabled):
         expect(choice).to_have_js_property("href", LOGIN+"#signup")
     else:
         expect(choice).to_be_hidden()
+    p.locator("#voice").click()
+    expect(p.locator("#dialog-title")).to_have_text("Voice in Oxygen")
+    linked_signup=p.locator("#dialog-actions a").last
+    if enabled:
+        gate(linked_signup, signup=True)
+    else:
+        expect(linked_signup).to_be_hidden()
+        gate(p.locator("#dialog-actions a").first)
+    p.goto(APP)
     if touch:
         p.locator("#open-sidebar").click()
         gate(p.locator("#iphone-sidebar-search"))
@@ -170,6 +179,9 @@ def standalone(browser, dist):
         route.abort()
     ctx.route("**/*", respond)
     p = ctx.new_page()
+    p.goto(APP)
+    expect(p.locator("#voice")).to_be_disabled()
+    expect(p.locator("#guest-voice-note")).to_contain_text("Voice calls are unavailable here")
     p.goto(APP+"#?panel=settings")
     link = p.locator("#panel").get_by_role("link", name="Log in", exact=True)
     expect(link).to_have_attribute("href", "#login")

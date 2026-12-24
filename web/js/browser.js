@@ -2,6 +2,7 @@
 
 function closeBrowserPane() {
     browserOpen = false;
+    window.clearBrowserView?.();
     syncCallSurface();
     const entry = document.getElementById("browser-entry");
     const fallback = document.querySelector("#assistant-menu > summary");
@@ -19,6 +20,11 @@ function closeBrowserPane() {
     });
     let state = {}, timer, pending = false, sequence = Promise.resolve(), queued = 0;
     let lastError = "", observed = false, pollError = false, addressDirty = false, loading = false, ending = false, revision = 0, sessionEpoch = 0;
+    let frameUrl = "", framePending = false, frameError = false, frameVersion = 0, paneEpoch = 0;
+    const frameNote = document.createElement("p");
+    frameNote.id = "browser-frame-note";
+    frameNote.setAttribute("role", "status");
+    frameNote.hidden = true;
     frame.tabIndex = 0;
     frame.alt = "Live Chromium viewport";
     frame.draggable = false;
@@ -29,7 +35,7 @@ function closeBrowserPane() {
             <summary aria-label="Browser actions" title="Browser actions">•••</summary>
             <div>
                 <button type="button" id="browser-summarize">Summarize with assistant</button>
-                <a download="browser.jpg" href="/api/browser/frame.jpg">Save screenshot</a>
+                <button type="button" id="browser-save-frame">Save screenshot</button>
                 <button type="button" id="browser-save-text">Save page text</button>
                 <button type="button" id="browser-reset">End session</button>
             </div>
@@ -42,7 +48,7 @@ function closeBrowserPane() {
     wrap.hidden = false;
     wrap.prepend(form);
     wrap.insertAdjacentHTML("beforeend", '<div id="browser-welcome"></div>');
-    wrap.after(status);
+    wrap.after(status, frameNote);
     const welcome = el("welcome");
     const retry = document.createElement("button");
     retry.type = "button"; retry.id = "browser-retry"; retry.textContent = "Retry connection"; retry.hidden = true;
@@ -59,13 +65,59 @@ function closeBrowserPane() {
     type.placeholder = "Type into focused field";
     typeForm.querySelector("button").textContent = "Insert";
     const manual = () => state.control === "user";
+    function clearFrame() {
+        frameVersion++;
+        frame.removeAttribute("src");
+        if (frameUrl) URL.revokeObjectURL(frameUrl);
+        frameUrl = "";
+        frameError = false;
+    }
+    // Use the authenticated workspace request context rather than a raw img
+    // network load; a replacement cookie in another tab cannot return that
+    // account's screenshot to a stale workspace.
+    async function refreshFrame() {
+        if (framePending || !browserOpen || workspaceSessionBlocked || !state.active || loading || ending || pollError) return;
+        framePending = true;
+        const version = frameVersion;
+        try {
+            const response = await workspaceFetch("/api/browser/frame.jpg", {cache:"no-store"});
+            if (!response.ok || !/^image\/jpeg(?:;|$)/i.test(response.headers.get("Content-Type") || ""))
+                throw new Error("Browser frame unavailable.");
+            const blob = await response.blob();
+            if (!blob.size) throw new Error("Browser frame unavailable.");
+            if (version !== frameVersion || !browserOpen || workspaceSessionBlocked) return;
+            const previous = frameUrl;
+            frameUrl = URL.createObjectURL(blob);
+            frame.src = frameUrl;
+            if (previous) URL.revokeObjectURL(previous);
+            frameError = false;
+        } catch {
+            if (version === frameVersion && browserOpen && !workspaceSessionBlocked) {
+                clearFrame();
+                frameError = true;
+            }
+        } finally {
+            framePending = false;
+            render();
+        }
+    }
+    frame.onerror = () => {
+        if (!frameUrl || frame.getAttribute("src") !== frameUrl) return;
+        clearFrame();
+        frameError = true;
+        render();
+    };
     function render() {
         const connecting = loading || !observed;
         const active = observed && !pollError && !ending && state.active && /^https?:\/\//.test(state.url);
         const user = manual();
-        frame.hidden = !active || connecting;
+        frame.hidden = !active || connecting || !frameUrl;
         welcome.hidden = !frame.hidden;
         form.hidden = connecting || ending || pollError;
+        frameNote.hidden = !active || connecting || ending || (!frameError && Boolean(frameUrl));
+        frameNote.textContent = frameError ? "Browser image unavailable. Retrying while this pane is open." : "Loading browser image…";
+        el("save-frame").disabled = !frameUrl || frameError || !active || connecting;
+        el("expand").setAttribute("aria-pressed", String(document.body.classList.contains("rail-expanded")));
         el("control-bar").hidden = !active || loading;
         typeForm.hidden = !user || !active || loading || state.restricted;
         modeNote.hidden = !active || loading || !state.restricted;
@@ -83,7 +135,7 @@ function closeBrowserPane() {
         status.textContent = ending ? "Ending browser session…" : lastError || "Connecting to browser…";
         retry.hidden = !pollError || pending || ending;
         button.disabled = queued > 0 || pollError || connecting;
-        help.textContent = loading || ending ? "" : "This separate Oxygen browser does not control your computer or personal tabs. " + (state.restricted
+        help.textContent = loading || ending ? "" : pollError ? "The browser connection is unavailable. Retry to reconnect." : active && !frameUrl ? "Browser page opened; waiting for its image." : "This separate Oxygen browser does not control your computer or personal tabs. " + (state.restricted
             ? "Hosted reading mode disables scripts and sign-in."
             : "Enter an address or search above.");
         pane.classList.toggle("browser-loading", connecting && !pollError);
@@ -95,23 +147,23 @@ function closeBrowserPane() {
         if (browserOpen) timer = setTimeout(poll, delay);
     }
     async function poll() {
-        if (!browserOpen) return;
+        if (!browserOpen || workspaceSessionBlocked) return;
         if (!pending && !queued && !document.hidden) {
             pending = true;
             const epoch = revision;
             try {
                 const fresh = await request("/api/browser");
                 if (epoch !== revision || ending) return;
+                if (fresh.url !== state.url || !fresh.active) clearFrame();
                 state = fresh;
                 observed = true;
                 if (pollError) lastError = "";
                 pollError = false;
                 render();
-                if (!frame.hidden && browserOpen && frame.complete) {
-                    frame.src = "/api/browser/frame.jpg?t=" + Date.now();
-                }
+                if (browserOpen && state.active) void refreshFrame();
             } catch (e) {
                 if (epoch !== revision || ending) return;
+                clearFrame();
                 lastError = "Could not connect to the Oxygen browser. " + e.message;
                 observed = true;
                 pollError = true;
@@ -126,7 +178,7 @@ function closeBrowserPane() {
         if (ending || (action !== "close" && queued >= 64)) return;
         if (action === "close") {
             ending = true; sessionEpoch++; type.value = ""; address.value = ""; addressDirty = false;
-            frame.removeAttribute("src"); el("options").open = false;
+            clearFrame(); el("options").open = false;
             render();
         }
         const epoch = sessionEpoch;
@@ -136,6 +188,7 @@ function closeBrowserPane() {
             if (epoch !== sessionEpoch) { queued--; return; }
             lastError = "";
             loading = ["navigate", "reload", "back", "forward"].includes(action);
+            if (loading) clearFrame();
             render();
             try {
                 const response = await sendBrowser(action, body);
@@ -145,7 +198,7 @@ function closeBrowserPane() {
                 pollError = false;
                 if (action === "close") {
                     address.value = "";
-                    frame.removeAttribute("src");
+                    clearFrame();
                     type.value = "";
                 }
             } catch (e) {
@@ -161,10 +214,12 @@ function closeBrowserPane() {
         return sequence;
     }
     function show() {
+        paneEpoch++;
         transcriptOpen = false;
         browserOpen = true;
         syncCallSurface();
         el("title").textContent = "Your " + assistantName + "’s browser";
+        clearFrame();
         lastError = "";
         observed = false; pollError = false;
         render();
@@ -180,8 +235,30 @@ function closeBrowserPane() {
     openComputer.onclick = () => { menu.open = false; show(); };
     menu.querySelector(".theme-options").prepend(openComputer);
     el("close").title = "Close pane without ending the browser session";
-    el("close").onclick = closeBrowserPane;
-    el("expand").onclick = () => document.body.classList.toggle("rail-expanded");
+    window.clearBrowserView = () => {
+        paneEpoch++;
+        clearTimeout(timer);
+        clearFrame();
+    };
+    const hidePane = closeBrowserPane;
+    el("close").onclick = hidePane;
+    el("expand").onclick = () => { document.body.classList.toggle("rail-expanded"); render(); };
+    el("save-frame").onclick = () => {
+        if (!frameUrl || frameError || workspaceSessionBlocked || !browserOpen) return;
+        const link = document.createElement("a");
+        link.download = "browser.jpg";
+        link.href = frameUrl;
+        link.click();
+    };
+    window.addEventListener("threadchange", () => {
+        if (workspaceSessionBlocked) {
+            clearTimeout(timer);
+            sessionEpoch++;
+            revision++;
+            clearFrame();
+            if (browserOpen) closeBrowserPane();
+        }
+    });
     el("reset").onclick = () => command("close");
     el("summarize").onclick = () => {
         if (manual()) {
@@ -196,15 +273,15 @@ function closeBrowserPane() {
         }
         message.value = "Summarize the current browser page.";
         message.dispatchEvent(new Event("input", {bubbles:true}));
-        if (mobileCall.matches) closeBrowserPane();
+        if (mobileCall.matches) hidePane();
         message.focus();
     };
     el("save-text").onclick = async () => {
         try {
-            const epoch = sessionEpoch;
+            const epoch = sessionEpoch, opening = paneEpoch;
             if (ending) return;
             const {text} = await sendBrowser("read");
-            if (epoch !== sessionEpoch || !browserOpen) return;
+            if (epoch !== sessionEpoch || opening !== paneEpoch || !browserOpen) return;
             const link = document.createElement("a");
             link.download = "page.txt";
             link.href = URL.createObjectURL(new Blob([text], {type:"text/plain"}));

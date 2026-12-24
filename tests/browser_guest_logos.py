@@ -75,6 +75,15 @@ def run():
             expect(p.locator('#panel')).to_contain_text('Service unavailable')
             expect(p.locator('#panel')).to_contain_text('not a publisher logo')
             expect(p.locator('#panel a[href*="/auth/"],#panel .publisher-website')).to_have_count(0)
+            for name, exact_id, category in [
+                ('Outlook Email','plugin_connector_1p_6bcb5879c73c819196abc70016166099','communication'),
+                ('Notion','plugin_asdk_app_69c18c28f1188191bf5b8445c4ab0a2e','productivity'),
+            ]:
+                p.goto(APP+'#?'+urlencode({'panel':'plugins','category':'ref:all','q':name}))
+                img=p.locator(f'a.directory-card[data-tool="{exact_id}"] img')
+                expect(img).to_have_attribute('src',f'./assets/plugin-category-icons/{category}.png')
+                expect(img).to_have_js_property('complete',True)
+                assert img.evaluate('i=>i.naturalWidth===64')
             assert not traffic and not errors,(traffic,errors)
             print(f"PASS {'phone' if touch else 'desktop'}: 6 exact local publisher marks, official direct links, disclaimer, back/focus, held placeholder, no external requests")
             ctx.close()

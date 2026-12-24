@@ -1,6 +1,6 @@
 # Oxygen screenshot gallery
 
-The README screenshots demonstrate the rendered Oxygen web interface, not a native iPhone app. The sample response is deliberately deterministic. Current public gallery files named `native-*` use isolated local accounts and fixtures; the prefix denotes the scope of a mobile/native-reference comparison, **not** a native binary. Guest and authentication screenshots with `release-*` names and older workspace examples are earlier fixture captures and should not be interpreted as today's live provider output.
+The README screenshots demonstrate the rendered Oxygen web interface, not a native iPhone app. The sample response is deliberately deterministic. Current public gallery files named `native-*` use isolated local accounts and fixtures; the prefix denotes the scope of a mobile/native-reference comparison, **not** a native binary. The current `release-*` guest/authentication, `plugins.webp`, `space.webp` and `skydive.webp` examples are local fixture captures refreshed with the integrated UI. Other historical workspace examples may represent an older interface. None should be interpreted as today's live provider output.
 
 | Capture | Recorded viewport |
 | --- | --- |
@@ -14,6 +14,8 @@ python -m pip install -r requirements.txt
 python -m playwright install chromium
 python -m scripts.readme_screens
 ```
+
+Guest and authentication examples use built guest assets and the synthetic auth fixture; the displayed QR is an intentionally non-transferable fixture code. Plugin, Space and Skydive fixture journeys verify actual rendered controls with synthetic records and no provider traffic.
 
 If using a locally installed Chromium executable, set `OXYGEN_TEST_CHROMIUM` to its path. This script starts a local-only server on an ephemeral port with a temporary account database and synthetic model/microphone fixtures. Outbound browser requests are blocked. It does not sign in to the hosted service, use an operator key, or record physical audio.
 

@@ -352,6 +352,9 @@ class AssistantState:
                         raise ValueError("Invalid Temporary chat personalization preference.")
                     if "customInstructionsEnabled" in prefs and type(prefs["customInstructionsEnabled"]) is not bool:
                         raise ValueError("Invalid custom instructions preference.")
+                    for size_key in ("messageSize", "codeSize"):
+                        if size_key in prefs and prefs[size_key] not in ("Small", "Default", "Large"):
+                            raise ValueError(f"Invalid {size_key} preference.")
                     for style_key in ("warmth", "enthusiasm", "structure", "emojis"):
                         if style_key in prefs and prefs[style_key] not in ("Default", "Less", "More"):
                             raise ValueError(f"Invalid {style_key} preference.")

@@ -6,6 +6,7 @@ def exercise(p,w,h,touch):
     p.wait_for_function("window.account && typeof window.openStudyCards==='function' && !document.querySelector('#message').disabled")
     def open_deck():
         p.locator("#attach").click()
+        p.locator('#more-composer-tools').click()
         p.locator("#attachment-menu").get_by_role("button",name="Flashcards",exact=False).click()
         d=p.get_by_role("dialog",name="Oxygen flashcards")
         expect(d).to_be_visible()

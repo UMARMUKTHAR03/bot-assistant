@@ -8,6 +8,7 @@ def exercise(p,w,h,touch):
     p.on('request',lambda r:posts.append(r.post_data_json) if r.url.endswith('/api/chat') else None)
     def toggle():
         p.locator('#attach').click()
+        p.locator('#more-composer-tools').click()
         p.locator('#attachment-menu').get_by_role('button',name='Plan first',exact=False).click()
     ed.fill('Create a PDF study plan');toggle();expect(chip).to_be_visible();expect(ed).to_have_value('Create a PDF study plan');assert not posts
     chip.click();expect(chip).to_be_hidden();expect(ed).to_have_value('Create a PDF study plan')
@@ -22,8 +23,8 @@ def exercise(p,w,h,touch):
     toggle();expect(chip).to_be_visible()
     if touch:p.locator('#sidebar-toggle').click()
     p.locator('#new-chat-btn').click();expect(chip).to_be_hidden()
-    p.locator('#attach').click();p.locator('#attachment-menu').get_by_role('button',name='Study and learn',exact=False).click()
-    p.locator('#attach').click();expect(p.locator('#attachment-menu').get_by_role('button',name='Plan first',exact=False,include_hidden=True)).to_be_hidden()
+    p.locator('#attach').click();p.locator('#more-composer-tools').click();p.locator('#attachment-menu').get_by_role('button',name='Study and learn',exact=False).click()
+    p.locator('#attach').click();p.locator('#more-composer-tools').click();expect(p.locator('#attachment-menu').get_by_role('button',name='Plan first',exact=False,include_hidden=True)).to_be_hidden()
     p.keyboard.press('Escape')
     print(f'PASS {w}x{h}: select, cancel, one-shot real plan request, normal follow-up, no stale mode',flush=True)
 

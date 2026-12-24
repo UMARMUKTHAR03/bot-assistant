@@ -34,6 +34,16 @@
     color-scheme: light;
 }
 
+/* An unauthenticated workspace must not show old account content, even if a
+   late async handler changes the hidden shell or attempts to open a dialog. */
+html.workspace-session-required body > :not(#workspace-session-recovery) { display: none !important; }
+html.workspace-session-required dialog::backdrop { display: none !important; }
+html.workspace-session-required body { display: grid !important; place-items: center; min-height: 100dvh; }
+#workspace-session-recovery { box-sizing: border-box; width: min(32rem, 100%); padding: 2rem; color: var(--ink); background: var(--page); }
+#workspace-session-recovery h1 { font-size: 1.5rem; }
+#workspace-session-recovery p { color: var(--muted); line-height: 1.5; }
+#workspace-session-recovery a { display: inline-block; margin: .5rem 1rem .25rem 0; color: var(--accent-text); text-decoration: underline; }
+
 :root[data-theme="dark"] {
     color-scheme: dark;
 }
@@ -2928,3 +2938,12 @@ dialog::backdrop {
 dialog[aria-label="Export chat text"] {max-height:85dvh;overflow:auto}
 dialog[aria-label="Export chat text"] fieldset {min-width:0}
 dialog[aria-label="Export chat text"] a[download] {color:var(--ink);text-decoration:underline;padding:.45rem}
+
+/* Account-scoped accessibility preferences, not browser-wide zoom. */
+:root[data-message-size="small"] .message {font-size:.8rem}
+:root[data-message-size="large"] .message {font-size:1.05rem}
+:root[data-message-size="small"] .message-body :is(h1,h2,h3,h4,h5,h6) {font-size:.94rem}
+:root[data-message-size="large"] .message-body :is(h1,h2,h3,h4,h5,h6) {font-size:1.17rem}
+:root[data-code-size="small"] .message-body pre code {font-size:.66rem}
+:root[data-code-size="large"] .message-body pre code {font-size:.95rem}
+:root[data-code-size="default"] .message-body pre code {font-size:.756rem}

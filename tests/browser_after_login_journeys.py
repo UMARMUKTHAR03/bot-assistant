@@ -51,6 +51,7 @@ def journeys(p, width, height, touch):
             expect(card).to_contain_text('Service unavailable · Local only')
             expect(card.locator('img')).to_have_js_property('complete',True)
             assert card.locator('img').evaluate('i=>i.naturalWidth===64')
+            expect(card.locator('img')).to_have_attribute('src','/plugin-category/communication.png')
             card.click(); dlg=p.locator('dialog[open]'); expect(dlg).to_contain_text('local Oxygen installation'); expect(dlg).to_contain_text('Service unavailable')
             expect(dlg.locator('input[type=password]')).to_have_count(0); dlg.get_by_role('button',name='Close',exact=True).click()
             p.locator('#plugins-view select[aria-label="Filter directory"]').select_option('available')

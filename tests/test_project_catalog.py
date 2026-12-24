@@ -56,6 +56,47 @@ class ProjectCatalogTests(unittest.TestCase):
         self.assertEqual(self.a.post("/api/chat",json={"threadId":"__draft__","draftProject":"Renamed","draftProjectId":entry["id"],"message":"Hello"}).status_code,409)
         self.assertEqual(self.catalog(self.b), [])
 
+    def test_project_appearance_persists_and_validates(self):
+        self.signup(self.a, "Alice")
+        self.signup(self.b, "Bob")
+        self.assertEqual(self.post(self.a,"project-create",name="Bad",icon="javascript:alert(1)").status_code,400)
+        self.assertEqual(self.post(self.a,"project-create",name="Bad",color={}).status_code,400)
+        self.assertEqual(self.post(self.a,"project-create",name="general",icon="bulb",color="blue").status_code,400)
+        result=self.post(self.a,"project-create",name="  Learning  plan  ",icon="bulb",color="purple")
+        self.assertEqual(result.status_code,200,result.text)
+        project=result.json()["projects"][0]
+        pid=project["id"]
+        self.assertEqual((project["name"],project["icon"],project["color"]),("Learning plan","bulb","purple"))
+        self.assertEqual(self.catalog(self.a),[project])
+        self.assertEqual(self.catalog(self.b),[])
+        self.assertEqual(self.post(self.b,"project-rename",id=pid,name="Stolen",icon="site",color="rose").status_code,400)
+        self.assertEqual(self.post(self.a,"project-create",name="Learning plan").status_code,400)
+        self.assertEqual(self.post(self.a,"project-rename",id=pid,name="Changed",icon=[]).status_code,400)
+        self.assertEqual(self.catalog(self.a),[project])
+        updated=self.post(self.a,"project-rename",id=pid,name="Learning plan",icon="site",color="amber")
+        updated.raise_for_status()
+        self.assertEqual((self.catalog(self.a)[0]["icon"],self.catalog(self.a)[0]["color"]),("site","amber"))
+        self.post(self.a,"project-rename",id=pid,name="Renamed").raise_for_status()
+        self.assertEqual((self.catalog(self.a)[0]["name"],self.catalog(self.a)[0]["icon"],self.catalog(self.a)[0]["color"]),("Renamed","site","amber"))
+        self.assertEqual(self.catalog(self.b),[])
+
+    def test_project_appearance_schema_defaults_and_restart(self):
+        from app import Chat
+        from backend.model import MockAdapter
+        path=self.root/"legacy-project-appearance.sqlite3"
+        state=Chat(path,MockAdapter()).state
+        state.create_conversation(space="Old")
+        project=projects.list_projects(state)[0]
+        with sqlite3.connect(path) as db:
+            db.execute("ALTER TABLE chat_projects DROP COLUMN icon")
+            db.execute("ALTER TABLE chat_projects DROP COLUMN color")
+        state=Chat(path,MockAdapter()).state
+        migrated=projects.list_projects(state)[0]
+        self.assertEqual((migrated["id"],migrated["icon"],migrated["color"]),(project["id"],"space","neutral"))
+        projects.mutate(state,"project-rename",{"id":project["id"],"name":"Old","icon":"images","color":"green"})
+        restarted=Chat(path,MockAdapter()).state
+        self.assertEqual((projects.list_projects(restarted)[0]["icon"],projects.list_projects(restarted)[0]["color"]),("images","green"))
+
     def test_library_actual_bytes_and_owner_boundary(self):
         self.signup(self.a,"Alice")
         self.signup(self.b,"Bob")
