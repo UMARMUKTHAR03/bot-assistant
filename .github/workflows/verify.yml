@@ -57,6 +57,7 @@ jobs:
           python -m tests.browser_appearance_bridge
           python -m tests.browser_guest_auth_startup
           python -m tests.browser_guest_settings_layout
+          python -m tests.browser_guest_locale_placeholder
           python -m tests.browser_guest_visual_destinations
           python -m tests.browser_guest_audit_ui
           python -m tests.browser_guest_research_preview

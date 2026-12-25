@@ -161,7 +161,13 @@ function showPanel(key, focus=true) {
   });
   const brand=document.body.dataset.guestAuth?"ChatTPG":uiText("ChatTPG preview");
   document.title=panel ? uiText(panel.title)+" · "+brand : document.body.dataset.guestAuth?"ChatTPG · Guest chat":brand;
-  if (!panel) return;
+  if (!panel) {
+    // Settings may change the placeholder's wrapping while chat is hidden.
+    // Measure only after the guest composer is visible again; preserve the
+    // current draft, focus and sending state.
+    if(document.body.dataset.guestAuth)resizePrompt();
+    return;
+  }
   const back = document.createElement("a");
   const backToCatalog = reference && (topic || referenceRoute().query);
   back.href = backToCatalog ? referencePath("all") : category && !reference ? pluginPath() : "#home";
