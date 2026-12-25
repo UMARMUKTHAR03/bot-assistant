@@ -631,7 +631,7 @@ body[data-guest-auth] #sidebar .sidebar-account .pill {margin-block-start:4px}
 body[data-guest-auth] #chat #entry #composer.public-guest-composer #voice:not(:disabled):not([data-voice-info]) {position:relative;isolation:isolate;inline-size:44px;block-size:44px;background:transparent;color:white}
 body[data-guest-auth] #chat #entry #composer.public-guest-composer #voice:not(:disabled):not([data-voice-info])::before {content:"";position:absolute;inset:6px;inline-size:32px;block-size:32px;z-index:-1;border-radius:50%;background:#226b98}
 body[data-guest-auth] #chat #entry #composer #dictate {min-inline-size:44px;min-block-size:44px}
-body[data-guest-auth] #chat #entry #starter {font-size:14px;font-weight:600;min-inline-size:148px}
+body[data-guest-auth] #chat #entry #starter {font-size:14px;font-weight:600;min-inline-size:148px;color:var(--fg)}
 body[data-guest-auth] #chat #entry #starter > i {display:none}
 
 /* First-party QR approval stays in the branded guest dialog. */
@@ -752,4 +752,175 @@ body[data-guest-auth] #chat #entry #starter > i {display:none}
 @media(max-width:340px) {
   .guest-settings-page .guest-settings-back-label {display:none}
   .guest-settings-page .guest-settings-header .guest-settings-back {width:44px}
+}
+
+/* Independent guest research preview: original illustration and readable actions. */
+body[data-guest-auth] #sidebar-research-popover {padding:16px;border-radius:16px;box-shadow:0 10px 24px #0002}
+body[data-guest-auth] #sidebar-research-popover .research-popover-art {height:118px;margin:-16px -16px 16px;overflow:hidden;border-radius:15px 15px 0 0}
+body[data-guest-auth] #sidebar-research-popover .research-popover-art svg {display:block;width:100%;height:100%;object-fit:cover}
+body[data-guest-auth] #sidebar-research-popover h2 {font-size:17px;line-height:1.35;font-weight:600;margin:0 0 6px}
+body[data-guest-auth] #sidebar-research-popover p {font-size:14px;line-height:1.45;margin:0 0 14px}
+body[data-guest-auth] #sidebar-research-popover .research-popover-actions {gap:8px;align-items:center}
+body[data-guest-auth] #sidebar-research-popover .research-popover-actions .pill {min-height:44px;padding-inline:13px;white-space:normal;text-align:center}
+@media(max-height:480px){body[data-guest-auth] #sidebar-research-popover .research-popover-art{height:86px}}
+
+/* Guest Settings groups: real controls remain discoverable on every width. */
+body[data-guest-auth] .guest-settings-page .guest-settings-header {display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:12px;padding-block-end:10px}
+body[data-guest-auth] .guest-settings-page .guest-settings-header h1 {grid-column:2;grid-row:1;justify-self:center}
+body[data-guest-auth] .guest-settings-page .guest-settings-header .guest-settings-back {grid-column:1;grid-row:1;justify-self:start;text-decoration:none}
+body[data-guest-auth] .guest-settings-page .guest-settings-intro {text-align:center;margin:0 0 20px}
+body[data-guest-auth] .guest-settings-page .settings-section>h2 {font-size:15px;font-weight:600;margin:0 0 8px}
+body[data-guest-auth] .guest-settings-page .guest-settings-group {border:1px solid var(--line);border-radius:14px;background:var(--panel);overflow:visible}
+body[data-guest-auth] .guest-settings-page .guest-settings-group .settings-row {padding:12px 16px;border-block-end:1px solid var(--line);gap:16px}
+body[data-guest-auth] .guest-settings-page .guest-settings-group .settings-row select {width:200px;max-width:38%;min-width:0;background:var(--bg);border-color:var(--line)}
+body[data-guest-auth] .guest-settings-page .guest-settings-group .settings-row p {max-width:35rem}
+body[data-guest-auth] .guest-settings-page .guest-settings-group .guest-language-reset {margin:0 12px 2px;min-height:44px;padding-inline:4px}
+body[data-guest-auth] .guest-settings-page .guest-settings-group .settings-feedback:empty {display:none}
+body[data-guest-auth] .guest-settings-page .guest-settings-group .settings-feedback:not(:empty) {padding-inline:16px;margin:8px 0}
+body[data-guest-auth] .guest-settings-page .guest-settings-action-row {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px 16px;margin:0;padding:12px 16px;min-height:74px;border-radius:0;border-block-end:1px solid var(--line)}
+body[data-guest-auth] .guest-settings-page .guest-settings-action-row:last-child {border-block-end:0}
+body[data-guest-auth] .guest-settings-page .guest-settings-action-copy h3,body[data-guest-auth] .guest-settings-page .guest-settings-action-copy h2 {font-size:15px;line-height:1.4;margin:0 0 4px;font-weight:600}
+body[data-guest-auth] .guest-settings-page .guest-settings-action-copy p {font-size:13px;line-height:1.45;margin:0;color:var(--muted)}
+body[data-guest-auth] .guest-settings-page .guest-settings-action-row>[role=status] {grid-column:1/-1;margin:0;font-size:13px}
+body[data-guest-auth] .guest-settings-page .guest-settings-account {margin-block-start:16px;border:1px solid var(--line);border-block-end:1px solid var(--line);border-radius:14px;background:var(--panel)}
+@media(max-width:520px){
+  body[data-guest-auth] .guest-settings-page .guest-settings-header {grid-template-columns:44px minmax(0,1fr) 44px;gap:8px}
+  body[data-guest-auth] .guest-settings-page .guest-settings-back-label {display:none}
+  body[data-guest-auth] .guest-settings-page .guest-settings-group .settings-row {gap:7px;padding:10px 12px}
+  body[data-guest-auth] .guest-settings-page .guest-settings-group .settings-row select {width:100%;max-width:none}
+  body[data-guest-auth] .guest-settings-page .guest-settings-action-row {grid-template-columns:minmax(0,1fr);gap:7px;padding:11px 12px}
+  body[data-guest-auth] .guest-settings-page .guest-settings-action-row>.pill {justify-self:start;max-width:100%;white-space:normal}
+}
+
+/* ChatTPG account cards have their own visual language: an explicit project
+   notice, square-soft method tiles and a teal primary action. No auth logic. */
+#info.guest-auth-chooser:not(.guest-qr-mode) #dialog-description {
+  padding:9px 11px;margin:10px 0 14px;border:1px solid var(--line);
+  border-inline-start:3px solid #478691;border-radius:10px;background:var(--panel);color:var(--fg);
+  font-size:14px;line-height:1.4;
+}
+#info.guest-auth-chooser:not(.guest-qr-mode) [data-auth-method]:not(form) {
+  border-radius:12px;min-height:48px;background:var(--panel);border:1px solid var(--line);
+}
+#info.guest-auth-chooser:not(.guest-qr-mode) [data-auth-method]:not(form):is([aria-disabled="true"],[data-unavailable="true"]) {
+  background:transparent;border-style:dashed;color:var(--muted);
+}
+#info.guest-auth-chooser:not(.guest-qr-mode) [data-auth-method]:not(form):not([aria-disabled="true"]):not([data-unavailable="true"]):hover {background:var(--hover)}
+#info.guest-auth-chooser:not(.guest-qr-mode) .auth-method-unavailable {
+  font-size:12px;font-weight:550;padding:3px 6px;border-radius:6px;background:var(--panel);
+}
+#info.guest-auth-chooser:not(.guest-qr-mode) .guest-email-entry .guest-email-continue {border-radius:12px}
+#info.guest-auth-chooser:not(.guest-qr-mode) .guest-email-entry input {background:var(--bg)}
+#info.guest-auth-chooser:not(.guest-qr-mode) .auth-method-back {border-radius:10px}
+@media(max-width:340px){
+  #info.guest-auth-chooser:not(.guest-qr-mode) .auth-method-unavailable{padding-inline:3px;font-size:11px}
+  #info.guest-auth-chooser:not(.guest-qr-mode) #dialog-description{padding:8px 9px}
+}
+
+/* Guest destinations use a consistent top header, not a long stack of empty space. */
+body[data-guest-auth] .guest-destination-header {display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 12px;min-height:44px}
+body[data-guest-auth] .guest-destination-header h1 {margin:0;font-size:27px;line-height:1.2;min-width:0}
+body[data-guest-auth] .guest-destination-header .back-link {margin:0;min-height:44px;padding-inline:6px;flex:none;text-decoration:none}
+body[data-guest-auth] .guest-destination-intro {font-size:14px;line-height:1.5;margin:0 0 18px;color:var(--muted)}
+body[data-guest-auth] #panel.guest-help-page {width:min(960px,calc(100% - 32px));padding:18px 0 24px}
+body[data-guest-auth] .guest-help-page .guest-help-filter {margin:12px 0 6px}
+body[data-guest-auth] .guest-help-page .guest-help-search-row {flex-wrap:nowrap;gap:8px}
+body[data-guest-auth] .guest-help-page #guest-help-search {flex:1;min-width:0;min-height:48px;background:var(--panel);border-radius:12px;padding:10px 13px;font-size:16px}
+body[data-guest-auth] .guest-help-page .guest-help-search-row button {min-height:44px;flex:none;padding-inline:12px;white-space:normal}
+body[data-guest-auth] .guest-help-page #guest-help-note {font-size:13px;margin:6px 0 16px}
+body[data-guest-auth] .guest-help-page .guest-help-search-status[data-empty] {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+body[data-guest-auth] .guest-help-page .guest-help-search-status:not([data-empty]) {font-size:13px;margin:6px 0 12px}
+body[data-guest-auth] .guest-help-page #guest-help-results {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:stretch}
+body[data-guest-auth] .guest-help-page #guest-help-results .panel-card {display:flex;flex-direction:column;align-items:start;min-width:0;margin:0;padding:15px;border-radius:14px;gap:8px;background:var(--panel)}
+body[data-guest-auth] .guest-help-page #guest-help-results .panel-card h2 {font-size:16px;line-height:1.3;margin:0}
+body[data-guest-auth] .guest-help-page #guest-help-results .panel-card p {font-size:13px;line-height:1.48;margin:0;overflow-wrap:anywhere;color:var(--muted)}
+body[data-guest-auth] .guest-help-page #guest-help-results .panel-card .pill {margin-top:auto;min-height:44px;max-width:100%;white-space:normal}
+@media(max-width:420px){body[data-guest-auth] .guest-destination-header h1{font-size:24px}body[data-guest-auth] .guest-destination-header .back-link{font-size:13px}}
+
+@media(max-width:1000px){body[data-guest-auth] .guest-help-page #guest-help-results{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){body[data-guest-auth] .guest-help-page #guest-help-results{grid-template-columns:1fr}}
+
+/* ChatTPG actually offers free guest/account access, not replicated paid tiers. */
+body[data-guest-auth] #panel.guest-plans-page {width:min(820px,calc(100% - 32px));padding:18px 0 30px}
+body[data-guest-auth] .guest-plans-page .guest-destination-header {display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:10px;margin-block-end:16px}
+body[data-guest-auth] .guest-plans-page .guest-destination-header h1 {grid-column:2;grid-row:1;justify-self:center;text-align:center;font-size:30px}
+body[data-guest-auth] .guest-plans-page .guest-destination-header .back-link {grid-column:1;grid-row:1;justify-self:start}
+body[data-guest-auth] .guest-plans-page .guest-destination-intro {text-align:center;font-size:15px;max-width:600px;margin:0 auto 24px}
+body[data-guest-auth] .guest-plans-page .guest-plans-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+body[data-guest-auth] .guest-plans-page .panel-card {margin:0;padding:22px;border-radius:16px;background:var(--panel);min-width:0}
+body[data-guest-auth] .guest-plans-page .guest-plans-grid .panel-card {display:flex;flex-direction:column;align-items:start;gap:12px;border-top:3px solid #478691;min-height:174px}
+body[data-guest-auth] .guest-plans-page .guest-plans-grid .panel-card:nth-child(2){border-top-color:#647ab8}
+body[data-guest-auth] .guest-plans-page .panel-card h2 {font-size:21px;margin:0;line-height:1.3}
+body[data-guest-auth] .guest-plans-page .panel-card p {font-size:14px;line-height:1.5;margin:0;color:var(--muted)}
+body[data-guest-auth] .guest-plans-page .panel-card .pill {min-height:44px;max-width:100%;white-space:normal;margin-top:auto}
+body[data-guest-auth] .guest-plans-page .guest-plans-support {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:7px 16px;margin-top:16px;padding:16px 20px;background:var(--bg)}
+body[data-guest-auth] .guest-plans-page .guest-plans-support h2 {font-size:16px;grid-column:1}
+body[data-guest-auth] .guest-plans-page .guest-plans-support p {grid-column:1}
+body[data-guest-auth] .guest-plans-page .guest-plans-support .pill {grid-column:2;grid-row:1/3;margin-top:0}
+@media(max-width:600px){
+  body[data-guest-auth] .guest-plans-page .guest-destination-header{grid-template-columns:44px minmax(0,1fr) 44px;gap:8px}
+  body[data-guest-auth] .guest-plans-page .guest-destination-header h1{font-size:24px}
+  body[data-guest-auth] .guest-plans-page .guest-destination-back-label{display:none}
+  body[data-guest-auth] .guest-plans-page .guest-plans-grid{grid-template-columns:1fr;gap:12px}
+  body[data-guest-auth] .guest-plans-page .panel-card{padding:16px}
+  body[data-guest-auth] .guest-plans-page .guest-plans-grid .panel-card{min-height:0}
+  body[data-guest-auth] .guest-plans-page .guest-plans-support{display:flex;align-items:start;flex-direction:column;gap:8px}
+}
+
+/* The actual sidebar opens the existing reference overview (already high on
+   desktop). Keep its real directory, logos, disclosure, and connector gates;
+   improve only search target size, row rhythm and distinguishable navigation. */
+body[data-guest-auth] .plugin-page:not(.plugin-detail-page) .plugin-page-header {grid-template-columns:minmax(0,1fr) minmax(200px,240px);align-items:start}
+body[data-guest-auth] .plugin-page:not(.plugin-detail-page) .directory-search,
+body[data-guest-auth] .plugin-page:not(.plugin-detail-page) .directory-search:has(.directory-clear-action:not([hidden])) {width:240px;height:46px;min-height:46px;max-width:100%;border-radius:12px}
+body[data-guest-auth] .plugin-page:not(.plugin-detail-page) .directory-search input {min-height:44px;min-width:0;font-size:14px;border-radius:12px}
+body[data-guest-auth] .plugin-page:not(.plugin-detail-page) .reference-directory-search input {height:46px;padding-inline:12px 46px}
+body[data-guest-auth] .plugin-page:not(.plugin-detail-page) .reference-directory-search:has(.directory-clear-action:not([hidden])) input {padding-inline-end:91px}
+body[data-guest-auth] .plugin-page:not(.plugin-detail-page) .directory-search .directory-search-action {width:44px;height:44px;min-width:44px;min-height:44px;border-radius:10px}
+body[data-guest-auth] .plugin-page:not(.plugin-detail-page) .reference-directory-search .directory-clear-action {inset-inline-end:45px}
+body[data-guest-auth] .plugin-reference-overview .catalog-scope {align-items:center;gap:8px 12px;flex-wrap:wrap}
+body[data-guest-auth] .plugin-reference-overview .catalog-scope .panel-note {font-size:13px;line-height:1.4}
+body[data-guest-auth] .plugin-page.plugin-reference-overview .catalog-overview-actions {display:flex;flex-wrap:wrap;gap:8px}
+body[data-guest-auth] .plugin-page.plugin-reference-overview .catalog-overview-actions .back-link {font-size:13px;min-height:44px;padding:0 8px;border-radius:9px;text-decoration:none}
+body[data-guest-auth] .plugin-page.plugin-reference-overview .catalog-overview-actions .back-link:hover {background:var(--hover)}
+body[data-guest-auth] .plugin-page:not(.plugin-detail-page) .directory-grid {gap:10px 14px}
+body[data-guest-auth] .plugin-page:not(.plugin-detail-page) .directory-section-heading h2 {font-weight:600}
+body[data-guest-auth] .plugin-reference-overview .reference-directory-entry:not(.publisher-listing) .directory-card {min-height:72px;padding:8px;border:1px solid var(--line);background:var(--panel);border-radius:12px}
+body[data-guest-auth] .plugin-reference-overview .reference-directory-entry:not(.publisher-listing) .directory-card:hover {background:var(--hover)}
+body[data-guest-auth] .plugin-page:not(.plugin-reference-overview):not(.plugin-detail-page) {padding-top:16px}
+body[data-guest-auth] .plugin-page:not(.plugin-reference-overview):not(.plugin-detail-page)>.back-link {margin:0 0 8px;min-height:44px}
+@media(max-width:767px){
+  body[data-guest-auth] .plugin-page:not(.plugin-detail-page) .plugin-page-header {grid-template-columns:minmax(0,1fr);gap:10px}
+  body[data-guest-auth] .plugin-page:not(.plugin-detail-page) .directory-search,
+  body[data-guest-auth] .plugin-page:not(.plugin-detail-page) .directory-search:has(.directory-clear-action:not([hidden])) {width:100%;justify-self:stretch}
+  body[data-guest-auth] .plugin-page:not(.plugin-detail-page) .directory-search input {font-size:16px}
+  body[data-guest-auth] .plugin-page.plugin-reference-overview .catalog-overview-actions .back-link {padding-inline:8px}
+}
+
+body[data-guest-auth] .plugin-reference-overview .directory-see-more {margin-top:8px}
+
+/* Original local image examples, compact description surface, truthful opt-in. */
+body[data-guest-auth] #panel.images-page {width:min(768px,calc(100% - 32px));padding:18px 0 24px}
+body[data-guest-auth] .images-page .guest-destination-header {display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:10px;margin:0 0 8px}
+body[data-guest-auth] .images-page .guest-destination-header h1 {grid-column:2;grid-row:1;justify-self:center;font-size:28px;text-align:center}
+body[data-guest-auth] .images-page .guest-destination-header .back-link {grid-column:1;grid-row:1;justify-self:start}
+body[data-guest-auth] .images-page .guest-destination-intro {text-align:center;font-size:14px;margin:0 0 16px}
+body[data-guest-auth] .images-page .image-composer {margin:0;border-radius:26px}
+body[data-guest-auth] .images-page .image-composer:has(.attachment[hidden]) {min-height:52px;padding:3px 9px;gap:6px}
+body[data-guest-auth] .images-page .image-composer:has(.attachment[hidden]) #image-description {line-height:24px;min-height:24px}
+body[data-guest-auth] .images-page #image-help {margin:10px 0 0;font-size:13px;line-height:1.4;color:var(--muted);max-width:none}
+body[data-guest-auth] .images-page .image-examples {margin-top:23px}
+body[data-guest-auth] .images-page .image-example-card {overflow:hidden}
+@media(max-width:767px){
+  body[data-guest-auth] .images-page .image-composer:has(.attachment[hidden]) {display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:center}
+  body[data-guest-auth] .images-page .image-composer:has(.attachment[hidden]) #image-description {grid-area:1/2}
+  body[data-guest-auth] .images-page .image-composer:has(.attachment[hidden]) .composer-actions {display:contents}
+  body[data-guest-auth] .images-page .image-composer:has(.attachment[hidden]) .composer-actions>.tools:first-child {grid-area:1/1}
+  body[data-guest-auth] .images-page .image-composer:has(.attachment[hidden]) .composer-actions>.tools:last-child {grid-area:1/3;gap:0}
+  body[data-guest-auth] .images-page .image-composer:has(.attachment[hidden]):has(#image-tools[hidden]) {grid-template-columns:0 minmax(0,1fr) auto}
+}
+@media(max-width:520px){
+  body[data-guest-auth] .images-page .guest-destination-header {grid-template-columns:44px minmax(0,1fr) 44px;gap:8px}
+  body[data-guest-auth] .images-page .guest-destination-back-label {display:none}
+  body[data-guest-auth] .images-page .guest-destination-header h1 {font-size:24px}
 }

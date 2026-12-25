@@ -193,16 +193,31 @@ function guestSettings(panel) {
   more.open=!guestSettingsCompact.matches || guestSettingsMoreOpen || history.state?.oxygenGuestSettingsReturn==="privacy";
   summary.addEventListener("click",()=>{if(guestSettingsCompact.matches)guestSettingsMoreOpen=!more.open;});
   if(document.body.dataset.guestAuth){
-    // Keep actual Appearance and Language together as primary settings,
-    // including on a narrow screen. Details contains only additional data
-    // and account controls, not a second copy of the primary form.
+    // Group the real controls, without hiding Data controls on mobile or
+    // inventing model-training/personalisation switches. Only appearance and
+    // supported locale preferences are persisted; account settings stay gated.
     const dictation=general.querySelector("#guest-language");
     if(dictation?.disabled)dictation.closest(".settings-row").remove();
     resetLocale.classList.add("guest-language-reset");
-    account.classList.add("guest-settings-account");
-    more.append(summary,controls,account);
+    function group(block) {
+      const rows=document.createElement("div");rows.className="guest-settings-group";
+      rows.append(...[...block.children].slice(1));block.append(rows);return rows;
+    }
+    function sideAction(row, button, heading, description, notice) {
+      const copy=document.createElement("div");copy.className="guest-settings-action-copy";
+      copy.append(heading,description);row.classList.add("guest-settings-action-row");
+      row.replaceChildren(copy,button);if(notice)row.append(notice);
+    }
+    sideAction(data,action,data.querySelector("h3"),data.querySelector("p"),status);
+    sideAction(about,privacy,textNode("h3",uiText("Privacy and model processing")),textNode("p",uiText("See what stays in this tab and what is sent.")));
+    group(general);group(controls);
+    account.classList.add("guest-settings-account","guest-settings-action-row");
+    const accountCopy=document.createElement("div");accountCopy.className="guest-settings-action-copy";
+    accountCopy.append(account.querySelector("h2"),account.querySelector("p"));
+    const accountAction=account.querySelector("a");account.replaceChildren(accountCopy,accountAction);
+    panel.append(account);
   }else{
     more.append(summary,general.querySelector("#guest-interface-language").closest(".settings-row"),general.querySelector("#guest-language").closest(".settings-row"),resetLocale,localeStatus,controls,account);
+    panel.append(more);
   }
-  panel.append(more);
 }

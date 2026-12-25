@@ -110,11 +110,8 @@ def fixture(guest, browser, touch, enabled):
     expect(p.locator('section[aria-labelledby="guest-settings-general"] #guest-interface-language')).to_be_visible()
     assert p.locator("#guest-theme").bounding_box()["height"]>=44
     assert p.locator("#guest-interface-language").bounding_box()["height"]>=44
-    if touch:
-        expect(p.locator("#guest-settings-data")).to_be_hidden()
-        p.locator("#guest-settings-more-toggle").click()
-        expect(p.locator("#guest-settings-data")).to_be_visible()
-    else:expect(p.locator("#guest-settings-more-toggle")).to_be_hidden()
+    expect(p.locator("#guest-settings-data")).to_be_visible()
+    expect(p.locator("#guest-settings-more-toggle")).to_have_count(0)
     expect(p.locator("#guest-language")).to_have_count(0)
     p.locator(".guest-settings-header").get_by_role("link",name="Back to chat").press("Enter")
     expect(p.locator("#prompt")).to_be_focused()
@@ -137,20 +134,15 @@ def fixture(guest, browser, touch, enabled):
     p.locator("#guest-theme").select_option("black")
     expect(p.locator("html")).to_have_attribute("data-theme","black")
     p.locator("#guest-theme").select_option("dark")
-    if touch and not p.locator("#guest-interface-language").is_visible():
-        p.locator("#guest-settings-more-toggle").click()
     p.locator("#guest-interface-language").select_option("ta")
     expect(p.locator("html")).to_have_attribute("lang", "ta")
     expect(p.locator("#guest-interface-language")).to_be_focused()
     p.reload()
     expect(p.locator("html")).to_have_attribute("data-theme", "dark")
     expect(p.locator("html")).to_have_attribute("lang", "ta")
-    if touch and not p.locator("#guest-interface-reset").is_visible():
-        p.locator("#guest-settings-more-toggle").click()
     expect(p.locator("#guest-interface-reset")).to_be_visible()
     p.locator("#guest-interface-reset").click()
     expect(p.locator("html")).to_have_attribute("lang", "en")
-    if touch and not p.locator("#guest-settings-privacy").is_visible():p.locator("#guest-settings-more-toggle").click()
     p.locator("#guest-settings-privacy").press("Enter")
     expect(p.locator("#panel-title")).to_be_focused()
     expect(p.locator("#panel")).to_contain_text("not verified full pages" if enabled else "Research briefs are off")

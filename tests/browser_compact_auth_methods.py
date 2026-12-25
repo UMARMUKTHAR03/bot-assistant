@@ -46,6 +46,9 @@ def run():
             trigger.click();expect(p).to_have_title("Log in to ChatTPG");d=p.locator("#info.guest-auth-chooser");expect(d).to_be_visible()
             no_personalization()
             expect(d.locator("#dialog-description")).to_have_count(1)
+            expect(d.locator("#dialog-description")).to_have_css("border-radius","10px")
+            expect(d.locator('[data-auth-method="google"]')).to_have_css("border-radius","12px")
+            expect(d.locator('form[data-auth-method="email"] button')).to_have_css("border-radius","12px")
             expect(d).to_contain_text("ChatTPG is independent")
             expect(d.locator('a[data-auth-method="google"]')).to_be_visible()
             expect(d.locator('button[data-auth-method="qr"]')).to_be_enabled()
@@ -59,6 +62,8 @@ def run():
             expect(d.locator('button[data-auth-method="qr"] svg')).to_be_visible()
             expect(d.locator('[role="status"]')).to_be_empty()
             expect(d.locator(".dialog-close button")).to_be_focused()
+            if os.getenv("OXYGEN_VISUAL_CAPTURE"):
+                p.screenshot(path=str(Path(os.environ["OXYGEN_VISUAL_CAPTURE"])/f"account-modal-{width}.png"))
             p.keyboard.press("Tab")
             expect(d.locator('a[data-auth-method="google"]')).to_be_focused()
             p.keyboard.press("Shift+Tab")

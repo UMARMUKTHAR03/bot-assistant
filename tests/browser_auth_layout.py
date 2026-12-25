@@ -99,6 +99,8 @@ def run():
                 expect(page.locator(".auth-footer")).to_contain_text("Sign-in provided by Firebase.")
                 expect(page.locator("#auth-form")).to_be_visible()
                 expect(page.locator("#auth-form")).to_have_attribute("data-protected-choices","")
+                expect(page.locator("#auth-project")).to_have_css("border-radius","12px")
+                expect(page.locator("#google-login")).to_have_css("border-radius","14px")
                 box=page.locator("#auth-form").bounding_box();assert 0<box["width"]<=384
                 assert abs(box["x"]+box["width"]/2-width/2)<=1
                 if width>=500:assert box["width"]==384
@@ -161,6 +163,7 @@ def run():
                     actual=page.locator(selector).bounding_box()
                     assert actual["height"]>=height_min and abs(actual["width"]-second["width"])<1,(selector,actual,second)
                 assert page.locator(".auth-edit-address").bounding_box()["height"]>=44
+                expect(page.locator("#auth-password-help")).to_have_css("border-radius","10px")
                 page.locator("#auth-password").fill("fixture-only-password")
                 page.locator("#auth-password-toggle").click()
                 expect(page.locator("#auth-password")).to_have_attribute("type", "text")
@@ -243,6 +246,14 @@ def run():
                 expect(page.locator("#auth-provider-availability")).to_be_hidden()
                 expect(page.locator("#apple-login")).to_be_hidden()
                 expect(page.locator("#phone-login")).to_be_hidden()
+                if width==390 and theme=="dark":
+                    # Only a synthetic flag: the optional approved black Apple
+                    # mark must remain on its required contrasting white tile.
+                    cfg["appleEnabled"]=True;page.reload()
+                    apple=page.locator("#apple-login");expect(apple).to_be_visible()
+                    expect(apple).to_have_css("background-color","rgb(255, 255, 255)")
+                    apple.hover();expect(apple).to_have_css("background-color","rgb(255, 255, 255)")
+                    cfg["appleEnabled"]=False
                 page.goto(ORIGIN + "/auth/qr/approve#" + "a"*32)
                 expect(page.locator("#qr-grant-panel")).to_be_visible()
                 expect(page.locator("#qr-account")).to_have_text("Synthetic Oxygen Account")

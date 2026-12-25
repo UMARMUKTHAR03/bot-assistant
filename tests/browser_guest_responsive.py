@@ -98,6 +98,8 @@ def run():
                 box = page.locator("#" + id_).bounding_box()
                 assert box and box["width"] > 0 and 0 <= box["x"] <= width-box["width"]+.5, id_
 
+            # The active guest starter is a real action, not muted supporting copy.
+            assert page.locator("#starter").evaluate("e=>getComputedStyle(e).color===getComputedStyle(e.closest('#chat')).color")
             field = page.locator("#prompt")
             expect(field).to_have_attribute("placeholder","Ask ChatTPG")
             if wide: expect(field).to_have_css("font-size","17px")

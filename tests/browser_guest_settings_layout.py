@@ -1,5 +1,6 @@
 """Guest-only Settings hierarchy, narrow view and real control accessibility."""
 import os
+from pathlib import Path
 from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright,expect
 from backend.guest_static import GuestStatic
@@ -41,14 +42,14 @@ def run():
             expect(mode).to_have_value("black");expect(language).to_have_value("ta")
             p.locator("#guest-interface-reset").press("Enter");expect(p.locator("html")).to_have_attribute("lang","en")
             expect(mode).to_have_value("black")
-            if w<=640:
-                more=p.locator("#guest-settings-more-toggle")
-                expect(more).to_be_visible()
-                # Locale rerender/focus restoration may intentionally preserve an
-                # already-open detail. Check keyboard reachability either way.
-                if not p.locator("#guest-settings-data").is_visible():more.press("Enter")
+            expect(p.locator("#guest-settings-more-toggle")).to_have_count(0)
+            expect(general.locator(".guest-settings-group")).to_be_visible()
+            expect(p.locator('section[aria-labelledby="guest-settings-data"] .guest-settings-group')).to_be_visible()
             expect(p.locator("#guest-settings-data")).to_be_visible()
             expect(p.locator(".guest-settings-account").get_by_role("link",name="Log in")).to_have_attribute("href","/auth/firebase/login")
+            if os.getenv("OXYGEN_VISUAL_CAPTURE"):
+                p.locator("#stage").evaluate("e=>e.scrollTop=0")
+                p.screenshot(path=str(Path(os.environ["OXYGEN_VISUAL_CAPTURE"])/f"settings-{w}.png"))
             p.locator("#guest-settings-privacy").press("Enter");expect(p.locator("#panel-title")).to_be_focused()
             p.go_back();expect(p.locator("#guest-settings-privacy")).to_be_focused()
             expect(p.locator("html")).to_have_attribute("data-theme","black")
@@ -56,6 +57,6 @@ def run():
             assert not p.locator("#panel").evaluate("e=>e.classList.contains('guest-settings-page')")
             assert not denied,denied
             assert p.evaluate("document.documentElement.scrollWidth<=innerWidth")
-            c.close();print(f"PASS {w}x{h}: high Settings heading, contextual Back, primary appearance/language, keyboard/data/privacy/account, theme and locale retention",flush=True)
+            c.close();print(f"PASS {w}x{h}: centered high Settings heading, grouped real controls, all data controls reachable, contextual Back, theme and locale retention",flush=True)
         b.close()
 if __name__=="__main__":run()

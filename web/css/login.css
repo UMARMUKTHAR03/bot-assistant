@@ -381,3 +381,25 @@ body.oxygen-auth:has(#auth-form[data-owned-password]:not([hidden])) .auth-footer
     font-size:.875rem;
     margin:.08rem 0 .25rem;
 }
+
+/* Own-branded ChatTPG auth pages: a readable project notice, distinct
+   soft-corner method tiles, and a visually separate owned-password warning.
+   Provider destinations, credential validation, and QR logic are untouched. */
+.oxygen-auth .auth-project {
+    background:var(--surface);border:1px solid var(--line);
+    border-inline-start:3px solid light-dark(#306c68,#8ed0c5);
+    border-radius:12px;padding:.6rem .75rem;color:var(--ink);line-height:1.4;
+}
+.oxygen-auth #auth-form .provider {border-radius:14px}
+.oxygen-auth #auth-form .provider:not(#apple-login):not([disabled]):hover {background:light-dark(#eaf2f1,#283b3a)}
+.oxygen-auth #auth-form[data-protected-choices] :is(#apple-unavailable,#phone-unavailable) {border-radius:14px}
+.oxygen-auth #auth-form .auth-field input:not([type=checkbox]) {border-radius:12px}
+.oxygen-auth #auth-form button[type=submit] {border-radius:14px}
+.oxygen-auth #auth-form[data-owned-password] #auth-password-help {
+    background:var(--surface);border:1px solid var(--line);border-radius:10px;
+    border-inline-start:3px solid light-dark(#306c68,#8ed0c5);padding:.55rem .65rem;
+    color:var(--ink);line-height:1.45;
+}
+.oxygen-auth #auth-form .auth-edit-address:focus-visible {border-radius:8px}
+.oxygen-auth #auth-form .auth-links :is(a,button):hover {color:light-dark(#246360,#a6e1d8)}
+.oxygen-auth #verification-return,.oxygen-auth #first-profile {background:var(--surface);border-radius:14px}

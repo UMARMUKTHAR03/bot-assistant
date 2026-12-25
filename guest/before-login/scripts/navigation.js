@@ -24,6 +24,7 @@ function guestHelp(panel, baseCards) {
   label.htmlFor = "guest-help-search";
   const input = document.createElement("input");
   input.type = "search"; input.id = label.htmlFor; input.maxLength = 120;
+  if(document.body.dataset.guestAuth){label.classList.add("sr-only");input.placeholder=uiText("Search help topics");}
   input.dir = "auto"; input.autocomplete = "off";
   input.setAttribute("aria-describedby","guest-help-note");
   input.setAttribute("aria-controls","guest-help-results");
@@ -33,6 +34,7 @@ function guestHelp(panel, baseCards) {
   const note = textNode("p",uiText("Only the topics on this page are searched. Your search is not sent anywhere."));
   note.id = "guest-help-note";
   const status = textNode("p",""); status.setAttribute("role","status"); status.setAttribute("aria-atomic","true");
+  status.classList.add("guest-help-search-status");
   const results = document.createElement("section"); results.id = "guest-help-results";
   results.setAttribute("aria-label",uiText("Help topics"));
   const topics = baseCards.slice();
@@ -66,6 +68,7 @@ function guestHelp(panel, baseCards) {
       if (!item.box.hidden) count++;
     }
     clear.disabled = !input.value;
+    status.toggleAttribute("data-empty",!words.length);
     status.textContent = !words.length ? uiText("Showing all help topics.") : !count ? uiText("No matching help topics. Try fewer words or clear your search.") :
       count === 1 ? uiText("1 matching help topic.") : uiText("{count} matching help topics.").replace("{count}",String(count));
   }
@@ -91,10 +94,12 @@ function unifiedGuestTools() {
 }
 function unifiedGuestPanel(key) {
   if (!document.body.dataset.guestAuth) return null;
+  if (key==="help") return {...panels.help,intro:"Browse help for ChatTPG. These topics are local guidance, not live support."};
+  if (key==="images") return {...panels.images,intro:"Start with an image description."};
   if (key==="plans") return {title:"Plans and pricing",intro:"ChatTPG is free to use here. It does not sell subscriptions or take payments.",cards:[
     ["Guest access","Chat without an account. Usage limits apply.","home"],
-    ["What is included","See the tools available here.","previewHelp"],
-    ["Account settings","Open your ChatTPG workspace.","login"]
+    ["ChatTPG account","Sign in to keep and revisit conversations in your workspace.","login"],
+    ["Available tools","Browse what is actually available here and how it works.","previewHelp"]
   ]};
   if (key==="research") return {title:"Deep research",intro:unifiedGuestTools().at(-1)[1],cards:[
     ["ChatTPG Help","See how the guest tools work before sharing a question.","previewHelp"]
@@ -129,6 +134,11 @@ function showPanel(key, focus=true) {
   $("panel").classList.toggle("images-page",key === "images");
   const ownGuestSettings=key==="settings"&&Boolean(document.body.dataset.guestAuth);
   $("panel").classList.toggle("guest-settings-page",ownGuestSettings);
+  const ownGuestHelp=key==="help"&&Boolean(document.body.dataset.guestAuth);
+  $("panel").classList.toggle("guest-help-page",ownGuestHelp);
+  const ownGuestPlans=key==="plans"&&Boolean(document.body.dataset.guestAuth);
+  const ownGuestImages=key==="images"&&Boolean(document.body.dataset.guestAuth);
+  $("panel").classList.toggle("guest-plans-page",ownGuestPlans);
   document.querySelectorAll(".nav-item[data-panel], #iphone-drawer-settings").forEach(link => {
     if (link.dataset.panel === key) link.setAttribute("aria-current","page");
     else link.removeAttribute("aria-current");
@@ -164,12 +174,26 @@ function showPanel(key, focus=true) {
     back.innerHTML=icon("back");back.append(backLabel);
     intro.className="guest-settings-intro";
     header.append(title,back);$("panel").append(header,intro);
+  } else if(ownGuestHelp||ownGuestPlans||ownGuestImages){
+    const header=document.createElement("header");header.className="guest-destination-header";
+    if(ownGuestPlans||ownGuestImages){
+      back.setAttribute("aria-label",uiText("Back to chat"));
+      back.innerHTML=icon("back");const label=textNode("span",uiText("Back to chat"));label.className="guest-destination-back-label";back.append(label);
+    }
+    header.append(title,back);intro.className="guest-destination-intro";
+    $("panel").append(header,intro);
   } else $("panel").append(back,title,intro);
   if (key === "settings") guestSettings($("panel"));
   else if (key === "images") imageComposer($("panel"));
   else if (key === "plugins") pluginDirectory($("panel"),category);
   else if (key === "help") guestHelp($("panel"),panel.cards);
-  else panel.cards.forEach(card => $("panel").append(panelCard(card)));
+  else if(ownGuestPlans){
+    // Two actual access modes, not invented paid products or billing tiers.
+    const grid=document.createElement("div");grid.className="guest-plans-grid";
+    grid.append(...panel.cards.slice(0,2).map(card=>panelCard(card)));
+    const support=panelCard(panel.cards[2]);support.classList.add("guest-plans-support");
+    $("panel").append(grid,support);
+  }else panel.cards.forEach(card => $("panel").append(panelCard(card)));
   if (focus) {
     const settingFocus = key === "settings" && history.state?.oxygenGuestSettingsReturn === "privacy" ? $("guest-settings-privacy") : null;
     (settingFocus || title).focus();

@@ -1,9 +1,17 @@
 "use strict";
+const researchPopover=$("sidebar-research-popover");
+const researchFinePointer=matchMedia("(hover:hover) and (pointer:fine)");
+let researchMode=null,researchShowTimer=0,researchHideTimer=0;
+function cancelResearchTimers() {
+  clearTimeout(researchShowTimer);clearTimeout(researchHideTimer);
+  researchShowTimer=researchHideTimer=0;
+}
 function researchTrigger() {
   return document.querySelector('[data-sidebar-research][aria-expanded="true"]');
 }
 function closeSidebarResearch(restoreFocus=false) {
-  const popover=$("sidebar-research-popover");
+  const popover=researchPopover;
+  cancelResearchTimers();researchMode=null;
   if (popover.hidden) return false;
   const trigger=researchTrigger();
   popover.hidden=true;
@@ -19,24 +27,57 @@ function placeSidebarResearch() {
   const left=Math.ceil(leftOrigin+8), top=Math.ceil(topOrigin+8);
   const right=Math.floor(leftOrigin+(vv?.width ?? document.documentElement.clientWidth)-8);
   const bottom=Math.floor(topOrigin+(vv?.height ?? document.documentElement.clientHeight)-8);
-  const w=Math.max(1,Math.min(306,right-left)), maxHeight=Math.max(1,bottom-top);
+  const w=Math.max(1,Math.min(document.body.dataset.guestAuth?340:306,right-left)), maxHeight=Math.max(1,bottom-top);
   popover.style.width=w+"px";
   popover.style.maxHeight=maxHeight+"px";
   const height=popover.getBoundingClientRect().height;
   const preferredX=mobile.matches ? a.left+8 : a.right+8;
-  const preferredY=mobile.matches ? a.bottom+6 : a.top;
+  const preferredY=mobile.matches ? a.bottom+6 : a.top-(document.body.dataset.guestAuth?10:0);
   popover.style.left=Math.max(left,Math.min(preferredX,right-w))+"px";
   popover.style.top=Math.max(top,Math.min(preferredY,bottom-height))+"px";
 }
-function openSidebarResearch(trigger) {
-  if (trigger===researchTrigger()) { closeSidebarResearch(true); return; }
-  closeSidebarResearch();
+function openSidebarResearch(trigger,mode="explicit") {
+  cancelResearchTimers();
+  if (trigger===researchTrigger()) {
+    // A deliberate click after a hover preview pins the card, rather than
+    // unexpectedly dismissing what the person has just opened.
+    if (mode==="hover") return;
+    if (researchMode==="explicit") { closeSidebarResearch(true); return; }
+    researchMode="explicit";trigger.focus({preventScroll:true});return;
+  }
+  closeSidebarResearch();researchMode=mode;
   trigger.setAttribute("aria-expanded","true");
-  $("sidebar-research-popover").hidden=false;
+  researchPopover.hidden=false;
   placeSidebarResearch();
-  if (mobile.matches) $("sidebar-research-popover").querySelector("button:not([hidden]),a[href]").focus({preventScroll:true});
+  if (mode==="hover") return; // hovering never steals keyboard focus
+  if (mobile.matches) researchPopover.querySelector("button:not([hidden]),a[href]").focus({preventScroll:true});
   else trigger.focus({preventScroll:true});
 }
+function canPreviewResearch(trigger) {
+  return Boolean(document.body.dataset.guestAuth && researchFinePointer.matches && !mobile.matches &&
+    trigger.getClientRects().length && !trigger.closest("[inert]") && !document.querySelector("dialog[open]"));
+}
+function leaveResearchPreview() {
+  clearTimeout(researchShowTimer);researchShowTimer=0;
+  clearTimeout(researchHideTimer);
+  if(researchMode!=="hover")return;
+  researchHideTimer=setTimeout(()=>{
+    if(researchMode==="hover"&&!researchPopover.matches(":hover")&&!researchTrigger()?.matches(":hover")) closeSidebarResearch();
+  },250);
+}
+for(const trigger of document.querySelectorAll("button[data-sidebar-research]")) {
+  trigger.addEventListener("pointerenter",event=>{
+    if(event.pointerType!=="mouse" || !canPreviewResearch(trigger) || researchMode==="explicit")return;
+    cancelResearchTimers();
+    researchShowTimer=setTimeout(()=>{
+      if(canPreviewResearch(trigger)&&trigger.matches(":hover")&&researchMode!=="explicit")openSidebarResearch(trigger,"hover");
+    },180);
+  });
+  trigger.addEventListener("pointerleave",leaveResearchPreview);
+}
+researchPopover.addEventListener("pointerenter",()=>{clearTimeout(researchHideTimer);researchHideTimer=0;});
+researchPopover.addEventListener("pointerleave",leaveResearchPreview);
+researchFinePointer.addEventListener("change",()=>{if(researchMode==="hover")closeSidebarResearch();});
 document.addEventListener("click",event=>{
   const trigger=event.target.closest("button[data-sidebar-research]");
   if (trigger) openSidebarResearch(trigger);
@@ -46,6 +87,7 @@ document.addEventListener("pointerdown",event=>{
 });
 document.addEventListener("focusin",event=>{
   if (!event.target.closest("#sidebar-research-popover,[data-sidebar-research]")) closeSidebarResearch();
+  else if(researchMode==="hover"&&researchPopover.contains(event.target)){researchMode="explicit";cancelResearchTimers();}
 });
 document.addEventListener("keydown",event=>{
   const trigger=researchTrigger();
