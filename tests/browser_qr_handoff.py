@@ -11,6 +11,7 @@ from types import SimpleNamespace
 from urllib.parse import urlsplit
 import json
 import os
+import random
 import ssl
 import subprocess
 import time
@@ -32,6 +33,47 @@ from tests.browser_workspace_entry import Quiet
 
 ROOT=Path(__file__).resolve().parents[1]
 UI=ROOT/"guest/unified-auth-ui"
+
+def decode_fixture_qr(png,expected):
+    """Decode the exact displayed PNG; an empty detector result is not a mismatch.
+
+    OpenCV 5.1.0's default detector occasionally returns empty for valid
+    randomized ticket patterns. Use its independent ArUco detector only
+    on that false-negative path. Never accept a nonempty different URL.
+    """
+    mat=cv2.imdecode(np.frombuffer(png,dtype=np.uint8),cv2.IMREAD_GRAYSCALE)
+    assert mat is not None and mat.ndim==2,"Displayed QR is not a valid grayscale PNG"
+    scan,_,_=cv2.QRCodeDetector().detectAndDecode(mat)
+    if scan:
+        assert scan==expected,"Default detector decoded a different challenge"
+        return scan
+    # OpenCV QRCodeDetectorAruco is available in the pinned CI version.
+    # On builds without it, keep failing closed rather than skip decoding.
+    assert hasattr(cv2,"QRCodeDetectorAruco"),"QR decoder returned empty and no alternate detector is available"
+    scan,_,_=cv2.QRCodeDetectorAruco().detectAndDecode(mat)
+    assert scan==expected,"Alternate detector could not decode the exact current challenge"
+    return scan
+
+
+def verify_decoder_regression():
+    # Fixed synthetic sample 112 from a seeded 400-URL encoder stress
+    # test. It is a default-detector false negative with OpenCV 5.1.0.95;
+    # newer detectors may decode it on the first attempt. Both paths must
+    # recover exactly the known fixture URL, never a different one.
+    rng=random.Random(53128)
+    for _ in range(113):ticket=base64.urlsafe_b64encode(rng.randbytes(24)).decode().rstrip("=")
+    expected="https://127.0.0.1:40012/auth/qr/approve#"+ticket
+    mat=cv2.QRCodeEncoder_create().encode(expected)
+    mat=cv2.copyMakeBorder(mat,4,4,4,4,cv2.BORDER_CONSTANT,value=255)
+    mat=cv2.resize(mat,None,fx=6,fy=6,interpolation=cv2.INTER_NEAREST)
+    ok,png=cv2.imencode(".png",mat)
+    assert ok and decode_fixture_qr(png.tobytes(),expected)==expected
+    try:
+        decode_fixture_qr(png.tobytes(),expected+"x")
+    except AssertionError:pass
+    else:raise AssertionError("Decoder accepted a different expected challenge")
+    print("PASS deterministic synthetic QR detector regression and strict wrong-payload rejection",flush=True)
+
 
 def run(expiry_only=False):
     with TemporaryDirectory() as folder, sync_playwright() as pw:
@@ -106,11 +148,18 @@ def run(expiry_only=False):
                 image=page.locator("#guest-qr-picture")
                 bounds=page.locator("#info").bounding_box()
                 assert bounds["width"]<=page.viewport_size["width"] and bounds["height"]<=page.viewport_size["height"],bounds
+                # Bind to the current create response, not a previous image
+                # in an asynchronously reopened/expired dialog.
+                page.wait_for_function("""expected=>{const e=document.querySelector('#guest-qr-picture');
+                    return e&&e.getAttribute('src')===expected&&e.complete&&e.naturalWidth>0;
+                }""",arg=challenge["image"])
                 expect(image).to_be_visible()
-                png=base64.b64decode(image.get_attribute("src").split(",",1)[1])
-                mat=cv2.imdecode(np.frombuffer(png,dtype=np.uint8),cv2.IMREAD_GRAYSCALE)
-                scan,_,_=cv2.QRCodeDetector().detectAndDecode(mat)
-                assert scan==origin+"/auth/qr/approve#"+challenge["ticket"]
+                source=image.get_attribute("src")
+                assert source==challenge["image"],"Visible QR does not match current create response"
+                png=base64.b64decode(source.split(",",1)[1],validate=True)
+                expected=origin+"/auth/qr/approve#"+challenge["ticket"]
+                scan=decode_fixture_qr(png,expected)
+                assert scan==expected
                 assert challenge["secret"] not in scan
                 return scan,challenge
             if expiry_only:
@@ -188,5 +237,6 @@ def run(expiry_only=False):
             server.shutdown();server.server_close()
 
 if __name__=="__main__":
+    verify_decoder_regression()
     run()
     run(expiry_only=True)
