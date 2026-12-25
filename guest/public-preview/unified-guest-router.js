@@ -23,7 +23,12 @@ function paintPreviewRoute(focus=true) {
   const tool=panelEl.dataset.referenceDetailTool || modal.dataset.routeTool || document.activeElement?.closest(".directory-card")?.dataset.tool;
   delete modal.dataset.routeSlot;
   delete modal.dataset.routeTool;
-  const panel=currentPanel();
+  let panel=currentPanel();
+  if(panel&&!Object.hasOwn(panels,panel)){
+    // Unknown public panel names only: keep all valid feature, connector and
+    // auth/deep-link paths untouched and do not add a broken history entry.
+    history.replaceState(null,"","#home");panel="";
+  }
   const id=new URLSearchParams(location.hash.slice(1)).get("tool");
   const ref=panel==="plugins" && currentPluginCategory().startsWith("ref:") && referenceTool(id);
   showPanel(panel,focus && !ref);
@@ -34,7 +39,13 @@ function paintPreviewRoute(focus=true) {
   else if (slot) document.querySelector('[data-slot="'+CSS.escape(slot)+'"]')?.focus({preventScroll:false});
   else if (tool) document.querySelector('.directory-card[data-tool="'+CSS.escape(tool)+'"]')?.focus({preventScroll:true});
 }
-$("skip-preview").onclick=e=>{e.preventDefault();navigate("");prompt.focus();};
+$("skip-preview").onclick=e=>{
+  e.preventDefault();
+  if(!$("panel").hidden){
+    const heading=$("panel-title");
+    if(heading)heading.focus();
+  }else prompt.focus();
+};
 const originalGuestNavigate=navigate;
 navigate=function(key,category="") {
   if ($("reply-share").open) $("reply-share").close();

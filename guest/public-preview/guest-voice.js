@@ -6,7 +6,7 @@
   if(!trigger||!input||!document.body.dataset.guestAuth||!input.available())return;
   const create=(tag,text,cls)=>{const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e;};
   const dlg=create("dialog"), title=create("h2","Voice in ChatTPG");
-  const info=create("p","Tap to talk starts the microphone in this dialog. After your speech and a pause, ChatTPG sends one recording to Groq for transcription and the text with recent turns for a reply. Mute or End stops listening. No background recording.");
+  const info=create("p",guestVoicePrivacyText()+" No background recording.");
   dlg.id="guest-voice";title.id="guest-voice-title";info.id="guest-voice-privacy";dlg.setAttribute("aria-labelledby",title.id);
   const status=create("p"), heard=create("p"), reply=create("p"), replyLimit=create("p"), readLabel=create("label"), read=create("input"), actions=create("div","","dialog-actions");
   status.id="guest-voice-status";status.setAttribute("role","status");
@@ -15,7 +15,8 @@
   read.type="checkbox";read.id="guest-voice-read";readLabel.append(read,document.createTextNode(" Read replies with a device voice"));
   const talk=create("button","Tap to talk","pill primary"), mute=create("button","Mute","pill"), leave=create("button","End","pill");
   talk.type=mute.type=leave.type="button";talk.id="guest-voice-talk";mute.id="guest-voice-mute";leave.id="guest-voice-end";talk.setAttribute("aria-describedby",info.id);
-  actions.append(talk,mute,leave);dlg.append(title,info,heard,reply,replyLimit,status,readLabel,actions);document.body.append(dlg);
+  const dismiss=create("button","×","icon-button");dismiss.type="button";dismiss.id="guest-voice-close";dismiss.setAttribute("aria-label","Close Voice");dismiss.title="Close Voice";
+  actions.append(talk,mute,leave);dlg.append(title,dismiss,info,heard,reply,replyLimit,status,readLabel,actions);document.body.append(dlg);
   let generation=0, phase="ready", history=[], pending=null, requestTimer=0, resumeTimer=0, sessionTimer=0, playTimer=0, utterance=null;
   let active=false, turns=0;
   const voice=()=>window.speechSynthesis?.getVoices().find(v=>v.localService && v.default)||
@@ -38,7 +39,7 @@
     heard.textContent=reply.textContent=replyLimit.textContent=status.textContent="";state("ready");
   }
   function close(){cleanup();if(dlg.open)dlg.close();}
-  dlg.addEventListener("cancel",e=>{e.preventDefault();close();});leave.onclick=close;
+  dlg.addEventListener("cancel",e=>{e.preventDefault();close();});leave.onclick=dismiss.onclick=close;
   dlg.addEventListener("close",()=>{if(!dlg.open)cleanup();});
   window.addEventListener("pagehide",close);window.addEventListener("hashchange",close);
   document.addEventListener("visibilitychange",()=>{if(document.hidden&&dlg.open)close();});

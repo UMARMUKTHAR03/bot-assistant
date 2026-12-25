@@ -924,3 +924,71 @@ body[data-guest-auth] .images-page .image-example-card {overflow:hidden}
   body[data-guest-auth] .images-page .guest-destination-back-label {display:none}
   body[data-guest-auth] .images-page .guest-destination-header h1 {font-size:24px}
 }
+
+/* Safe text-node-only reply formatting. */
+#chat .message.assistant .message-text :is(ul,ol) {margin:.4em 0 .6em;padding-inline-start:1.6em;white-space:normal}
+#chat .message.assistant .message-text li {padding-inline-start:.2em;white-space:pre-wrap;overflow-wrap:anywhere}
+#chat .message.assistant .message-text code {font-family:ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere}
+
+/* Keep localized legal text legible and separate actual touch targets. */
+body[data-guest-auth] .footer .legal-links {align-items:center;gap:6px;justify-content:center;flex-wrap:wrap}
+body[data-guest-auth] .footer .legal-links a {display:inline-flex;align-items:center;justify-content:center;min-height:24px;padding-inline:6px;min-width:24px}
+@media(max-width:640px),(pointer:coarse){body[data-guest-auth] .footer .legal-links a {min-height:44px;min-width:44px;padding-inline:7px}}
+
+/* Interaction boundaries need stronger contrast than decorative dividers.
+   Keep the independent teal, voice accent and manual appearance choices. */
+:root {--guest-control-line:#85858d}
+:root:is([data-theme="dark"],[data-theme="black"]) {--guest-control-line:#82828b}
+body[data-guest-auth] #chat #entry #composer.public-guest-composer:not(:focus-within),
+body[data-guest-auth] #chat #entry #starter,
+body[data-guest-auth] #demo-account-actions a.pill:not(.primary),
+body[data-guest-auth] #panel.guest-settings-page .guest-settings-group .settings-row select,
+body[data-guest-auth] #guest-help-search,
+body[data-guest-auth] #guest-brief-query,
+#info.guest-auth-chooser .guest-email-entry input:not([aria-invalid="true"]),
+#info.guest-auth-chooser:not(.guest-qr-mode) [data-auth-method]:not(form) {
+  border-color:var(--guest-control-line);
+}
+
+/* Let translated text determine width. Retain both genuine account choices,
+   and preserve a 44px hit region and enough inner breathing room. */
+body[data-guest-auth] .topbar #demo-account-actions > a.pill {
+  width:auto;min-width:44px;padding-inline:14px;
+  text-align:center;white-space:normal;overflow-wrap:anywhere;
+}
+@media(max-width:767px) {
+  body[data-guest-auth] .topbar #demo-account-actions > a.pill {padding-inline:8px}
+  body[data-guest-auth] #chat:not(.has-messages) #entry h1 {
+    inline-size:100%;max-inline-size:100%;margin-inline:auto;text-align:center;
+  }
+}
+
+/* One actual guest research action; optional account actions read as such. */
+body[data-guest-auth] #sidebar-research-popover.guest-research-ready .research-popover-actions {
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+}
+body[data-guest-auth] #sidebar-research-popover.guest-research-ready #guest-brief-open {grid-column:1/-1}
+body[data-guest-auth] #guest-brief-dialog #guest-research-run.primary {
+  background:var(--accent);color:var(--inverse);border-color:transparent;
+}
+body[data-guest-auth] #guest-brief-dialog #guest-research-run.primary:disabled {opacity:.55;cursor:default}
+
+/* Keep the accessible conversation topic without repeating the user's
+   opening prompt visually. The guest legal/independence footer stays
+   reachable after a turn, as it is on the landing page. */
+body[data-guest-auth] #guest-conversation-title.sr-only {
+  position:absolute;inline-size:1px;block-size:1px;max-inline-size:1px;
+  margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;
+}
+body[data-guest-auth]:has(#chat.has-messages:not([hidden])) footer .legal-links {display:inline-flex;flex-wrap:wrap}
+body[data-guest-auth]:has(#chat.has-messages:not([hidden])) #landing-disclosure {display:inline}
+
+body[data-guest-auth] .guest-help-filter button:disabled {opacity:.45;cursor:default}
+body[data-guest-auth] #chat #entry #composer.search-preview,
+body[data-guest-auth] #chat:not(.has-messages) #entry #composer.public-guest-composer.search-preview:has(#attachment[hidden]):not(:has(#guest-file-chip:not([hidden]))) {border-radius:26px}
+body[data-guest-auth] #guest-prompt-limit {margin:4px 6px 0;color:var(--muted);font-size:12px;line-height:1.4;text-align:end}
+
+/* Tamil is not a letter-by-letter wrapping script. Keep the short Login
+   word intact and let the longer signup phrase wrap at whitespace only. */
+:root[lang="ta"] body[data-guest-auth] .topbar #demo-account-actions > a.pill {overflow-wrap:normal;word-break:normal}
+:root[lang="ta"] body[data-guest-auth] .topbar #demo-account-actions > a.primary {white-space:nowrap;flex:none}

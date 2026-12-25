@@ -49,6 +49,8 @@ class GuestTextContract(unittest.TestCase):
                 self.assertIn("ChatTPG's independent guest text assistant",CHATTPG_SYSTEM)
                 self.assertIn("not ChatGPT or an OpenAI service",CHATTPG_SYSTEM)
                 self.assertIn("cannot access other chats",CHATTPG_SYSTEM)
+                self.assertIn("text-only turn cannot invoke tools",CHATTPG_SYSTEM)
+                self.assertIn("when offered",CHATTPG_SYSTEM)
                 # Historical standalone endpoint remains its own preview.
                 self.assertEqual(rows(payload)[0],{"role":"system","content":SYSTEM})
             finally:main.shutdown()

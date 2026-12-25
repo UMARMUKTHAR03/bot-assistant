@@ -11,7 +11,7 @@ function fixture(opts={}) {
     GoogleAuthProvider:class {setCustomParameters(params){calls.push(["params",params]);}},
     signInWithRedirect:async a=>calls.push(["redirect",a]),
     signInWithPopup:async a=>{calls.push(["popup",a]);return {user};},
-    getRedirectResult:async a=>{calls.push(["result",a]);return opts.result===undefined?{operationType:"signIn",providerId:"google.com",user}:opts.result;},
+    getRedirectResult:async a=>{calls.push(["result",a]);if(opts.changeModeOnResult)location.hash="#signup";return opts.result===undefined?{operationType:"signIn",providerId:"google.com",user}:opts.result;},
     reload:async a=>{calls.push(["reload",a]);if(opts.unverified)a.emailVerified=false;},
     getIdTokenResult:async()=>({signInProvider:opts.provider||"google.com",token:"fixture-id-token"}),
     signOut:async a=>calls.push(["signout",a])
@@ -61,4 +61,12 @@ test("cross-origin, query injection and stale marker fail closed",async()=>{
   const stale=fixture();stale.store.set(key,String(Date.now()-11*60*1000));
   await assert.rejects(stale.flow.finishGoogleRedirect());
   assert.equal(stale.calls.length,0);
+});
+
+test("provider completion cannot exchange after auth mode changes while SDK result is pending",async()=>{
+  const {flow,store,calls}=fixture({changeModeOnResult:true});
+  store.set(key,String(Date.now()));
+  await assert.rejects(flow.finishGoogleRedirect());
+  assert.equal(calls.filter(c=>c[0]==="request"||c[0]==="replace").length,0);
+  assert.ok(!store.has(key));
 });

@@ -37,6 +37,9 @@ def exercise(page):
             if page.locator("#sidebar").evaluate("s=>s.inert") and btn.is_visible():
                 btn.click()
         page.locator("#sidebar button[data-sidebar-research]").first.click()
+        pop=page.locator("#sidebar-research-popover")
+        expect(pop.locator(".research-popover-actions .primary")).to_have_count(1)
+        expect(pop.locator(".research-popover-actions .primary")).to_have_text("Start research")
         page.locator("#guest-brief-open").click()
     q=page.locator("#guest-brief-query");consent=page.locator("#guest-brief-opt-in")
     run=page.locator("#guest-research-run");status=page.locator("#guest-research-status")
@@ -44,6 +47,14 @@ def exercise(page):
     count=lambda:page.evaluate("calls.length")
     def answer(data,code=200,index=-1,headers=None):
         page.evaluate("([i,s,d,h])=>calls.at(i).answer(s,d,h)",[index,code,data,headers or {"Content-Type":"application/json"}])
+    # The composer menu offers the same actual signed-out briefing surface.
+    page.evaluate("document.documentElement.dataset.theme='dark'")
+    page.locator("#more").click()
+    row=page.locator('#tools-menu [data-dialog="research"]')
+    assert row.evaluate("e=>Boolean(e.compareDocumentPosition(document.querySelector('.guest-tools-label')) & Node.DOCUMENT_POSITION_FOLLOWING)")
+    row.click();expect(q).to_be_focused();assert count()==0;expect(consent).not_to_be_checked()
+    assert run.evaluate("e=>getComputedStyle(e).backgroundColor") != page.locator("#guest-brief-close").evaluate("e=>getComputedStyle(e).backgroundColor")
+    page.locator("#guest-brief-close").click()
     open_brief()
     page.evaluate("historyTurns=[{role:'user',content:'PRIVATE chat'}]")
     q.fill("An evidence question");assert count()==0

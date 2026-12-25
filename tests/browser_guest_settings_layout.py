@@ -36,10 +36,21 @@ def run():
             assert mode.locator("option").evaluate_all("options=>options.map(o=>o.value)")==["system","light","dark","black"]
             expect(language.locator('option[value="ta"]')).to_be_attached()
             mode.select_option("black");expect(p.locator("html")).to_have_attribute("data-theme","black")
+            feedback=mode.locator("..").locator("#guest-theme-feedback")
+            expect(feedback).to_have_text("Appearance saved in this browser.")
+            expect(feedback).to_have_attribute("role","status")
+            assert feedback.bounding_box()["y"] < language.bounding_box()["y"],(feedback.bounding_box(),language.bounding_box())
             language.select_option("ta");expect(p.locator("html")).to_have_attribute("lang","ta")
             expect(language).to_be_focused()
+            assert "ஆக்சிஜன்" not in p.locator("#panel").inner_text()
             p.reload()
             expect(mode).to_have_value("black");expect(language).to_have_value("ta")
+            expect(p.locator("#landing-disclosure")).to_contain_text("தனித்த சேவை; OpenAI சேவை அல்ல.")
+            expect(p.locator('.legal-links a[data-panel="data-use"]')).to_have_text("தரவுப் பயன்பாடு")
+            assert p.locator("#landing-disclosure a").get_attribute("href").startswith("https://github.com/")
+            if w<=500:
+                for link in p.locator(".legal-links a").all():
+                    assert link.bounding_box()["height"]>=44
             p.locator("#guest-interface-reset").press("Enter");expect(p.locator("html")).to_have_attribute("lang","en")
             expect(mode).to_have_value("black")
             expect(p.locator("#guest-settings-more-toggle")).to_have_count(0)

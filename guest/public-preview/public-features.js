@@ -627,7 +627,10 @@
     const el=(tag,id,text)=>{const n=document.createElement(tag);if(id)n.id=id;if(text)n.textContent=text;return n;};
     const opener=el("button","guest-brief-open","Start research");opener.type="button";opener.className="pill primary";
     $("sidebar-research-copy").textContent="Search web excerpts, not full pages.";
-    popover.querySelector(".research-popover-actions").prepend(opener);
+    popover.classList.add("guest-research-ready");
+    const previewActions=popover.querySelector(".research-popover-actions");
+    for(const a of previewActions.querySelectorAll("a"))a.classList.remove("primary");
+    previewActions.prepend(opener);
     const dlg=el("dialog","guest-brief-dialog"), form=el("form","guest-brief-form"), title=el("h2","guest-brief-title","Deep research");
     dlg.setAttribute("aria-labelledby",title.id);
     const question=el("textarea","guest-brief-query"), label=el("label",null,"Research question");
@@ -639,7 +642,7 @@
     const actions=el("div");actions.className="research-popover-actions";
     const run=el("button","guest-research-run","Run brief"), stop=el("button","guest-research-cancel","Stop waiting"), close=el("button","guest-brief-close","Close");
     run.type="submit";stop.type=close.type="button";stop.hidden=true;
-    for(const b of [run,stop,close])b.className="pill";
+    for(const b of [run,stop,close])b.className="pill";run.classList.add("primary");
     const status=el("p","guest-research-status");status.setAttribute("role","status");
     const out=el("section","guest-research-results");
     actions.append(run,stop,close);form.append(label,question,info,opt,actions);

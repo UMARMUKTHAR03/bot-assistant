@@ -114,11 +114,14 @@ guestSettingsCompact.addEventListener("change",()=>{
   details.open=!guestSettingsCompact.matches || guestSettingsMoreOpen || details.contains(document.activeElement);
 });
 function guestSettings(panel) {
-  const feedback = textNode("p","");
-  feedback.className = "panel-note settings-feedback";
-  feedback.setAttribute("role","status");
+  const feedbackByName=new Map();
+  function feedbackFor(name,id){
+    const el=textNode("p","");el.className="panel-note settings-feedback";el.id=id;el.setAttribute("role","status");
+    feedbackByName.set(name,el);return el;
+  }
   function stored(saved, name) {
-    feedback.textContent = uiText(saved ? name + " saved in this browser." : name + " applied in this tab. This browser did not allow saving it.");
+    const feedback=feedbackByName.get(name);
+    if(feedback)feedback.textContent = uiText(saved ? name + " saved in this browser." : name + " applied in this tab. This browser did not allow saving it.");
   }
   function section(id, title, glyph) {
     const block = document.createElement("section");
@@ -142,9 +145,13 @@ function guestSettings(panel) {
     settingsSelect("guest-interface-language","Interface language","Changes Home and Settings text. Catalog entries, some dialogs, and browser controls may remain in English.",oxygenLocalChoices,oxygenPreference,value=>setOxygenLocale(value),"globe"),
     settingsSelect("guest-language","Dictation language",dictationInfo,languages,dictationLanguage,value => {
       dictationLanguage = value; stored(savePreference("oxygen-preview-dictation-language",value),"Dictation language");
-    },"globe"),
-    feedback
+    },"globe")
   );
+  for(const [id,name] of [["guest-theme","Appearance"],["guest-language","Dictation language"]]){
+    const select=general.querySelector("#"+id), row=select.closest(".settings-row");
+    const feedback=feedbackFor(name,id+"-feedback");
+    row.firstElementChild.append(feedback);
+  }
   const resetLocale=textNode("button",uiText("Reset interface language"));
   resetLocale.type="button";resetLocale.className="pill locale-reset";resetLocale.id="guest-interface-reset";
   resetLocale.onclick=()=>setOxygenLocale("en",true);

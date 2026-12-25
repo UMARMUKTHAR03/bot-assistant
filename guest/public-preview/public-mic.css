@@ -65,3 +65,6 @@
 }
 
 #guest-voice #guest-voice-reply-limit {font-size:13px;color:var(--muted);line-height:1.4}
+
+#guest-voice h2 {padding-inline-end:48px}
+#guest-voice #guest-voice-close {position:absolute;inset-block-start:14px;inset-inline-end:14px;font-size:26px;line-height:1;color:var(--fg)}

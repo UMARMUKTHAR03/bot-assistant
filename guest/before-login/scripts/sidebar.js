@@ -124,9 +124,11 @@ document.addEventListener("scroll",event=>{
 },true);
 
 
-function say(text) {
-  $("status").textContent = uiText(text);
-  $("status").hidden = !text;
+function say(text, announceOnly = false) {
+  const status=$("status");
+  status.classList.toggle("sr-only",Boolean(announceOnly));
+  status.textContent = uiText(text);
+  status.hidden = !text;
 }
 function setSidebar(open, moveFocus = true) {
   closeSidebarResearch();

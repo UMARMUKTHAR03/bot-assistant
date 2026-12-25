@@ -29,8 +29,8 @@ class UnifiedEntryTest(unittest.TestCase):
             threading.Thread(target=server.serve_forever, daemon=True).start()
             self.addCleanup(server.shutdown)
 
-            def req(method, route, data=None, *, cookie=None, source=origin, csrf=True):
-                h = {"Host": hostname, "Origin": source}
+            def req(method, route, data=None, *, cookie=None, source=origin, csrf=True, headers=None):
+                h = {"Host": hostname, "Origin": source, **(headers or {})}
                 if csrf:
                     h["X-Oxygen-Auth"] = "1"
                 if cookie:
@@ -66,6 +66,24 @@ class UnifiedEntryTest(unittest.TestCase):
             self.assertEqual((status, hdr["Location"]), (303, "/oxygen-app/"))
             self.assertIn(b"ChatTPG", req("GET", "/oxygen-app/")[2])
             self.assertEqual(req("GET", "/api/history")[0], 401)
+            doc={"Accept":"text/html,application/xhtml+xml","Sec-Fetch-Dest":"document","Sec-Fetch-Mode":"navigate"}
+            status,hdr,body=req("GET","/nonexistent",headers=doc,csrf=False)
+            self.assertEqual(status,404)
+            self.assertIn("text/html",hdr["Content-Type"])
+            self.assertIn(b"Back to ChatTPG",body)
+            self.assertIn("default-src 'none'",hdr["Content-Security-Policy"])
+            self.assertEqual(req("HEAD","/nonexistent",headers=doc,csrf=False)[0],404)
+            for route in ("/api/history","/api/nonexistent","/api","/auth/nonexistent","/auth","/provider-auth/drive/callback","/account.js","/chat.js","/workspace","/v1/nonexistent","/unknown.css","/unknown?next=malicious","/unknown%2fapi"):
+                code,headers,_=req("GET",route,headers=doc)
+                self.assertEqual(code,401,(route,code))
+                self.assertIn("application/json",headers["Content-Type"])
+            self.assertEqual(req("GET","/nonexistent",headers=doc)[0],401)
+            self.assertEqual(req("GET","/nonexistent",headers={**doc,"X-Oxygen-Future-Internal":"1"},csrf=False)[0],401)
+            self.assertEqual(req("GET","/nonexistent",headers={"Accept":"application/json"})[0],401)
+            self.assertEqual(req("GET","/nonexistent",headers={**doc,"X-Oxygen-Workspace-Context":"invalid"})[0],401)
+            self.assertEqual(req("GET","/nonexistent",headers={**doc,"Origin":"https://other.test"},csrf=False)[0],403)
+            self.assertEqual(req("GET","/nonexistent",headers={**doc,"Host":"other.test"},csrf=False)[0],401)
+            self.assertEqual(req("POST","/nonexistent",{},headers=doc)[0],401)
             self.assertEqual(req("POST", "/auth/register", profile)[0], 410)
             endpoint = "/auth/firebase/session"
             data = {"idToken":"verified-fixture"}

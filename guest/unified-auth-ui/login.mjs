@@ -29,6 +29,32 @@ function reviewConnectorIntent(){
 reviewConnectorIntent();
 document.querySelectorAll('a[href="/oxygen-app/"]').forEach(link=>link.addEventListener("click",clearConnectorIntent));
 const form=document.querySelector("form"), status=document.querySelector("#status");
+// Each mode has its own SDK form binding. Re-enter a clean document after
+// changing a supported fragment rather than reuse handlers closed over the
+// old signup/login mode. Never treat an arbitrary fragment as a reset or a
+// provider launch, and never carry an address/password into the new mode.
+const authIntentKeys=["oxygen.auth.method.v1","oxygen.auth.email-handoff.v1","oxygen.auth.google-handoff.v1"];
+const validModeHashes=["","#signup","#qr-phone","#qr-phone-signup"];
+function clearModeHandoffs(){
+  try{
+    for(const key of authIntentKeys)sessionStorage.removeItem(key);
+    sessionStorage.removeItem("oxygen.auth.redirect-view.v1");
+    // The Firebase project ID is not fetched yet on an invalid initial
+    // fragment. Clear only this app's per-project redirect marker namespace
+    // in this tab. A normal, valid provider return never calls this cleanup.
+    for(let i=sessionStorage.length-1;i>=0;i--){
+      const key=sessionStorage.key(i);
+      if(key?.startsWith("oxygen.google.redirect.v1."))sessionStorage.removeItem(key);
+    }
+  }catch{}
+}
+if(!validModeHashes.includes(location.hash)&&location.pathname==="/auth/firebase/login"&&!location.search){
+  clearModeHandoffs();
+  try{history.replaceState(null,"",location.pathname);}catch{}
+}
+const startingHash=location.hash;
+const phoneModeHash=startingHash.startsWith("#qr-phone");
+
 // The UI preference alone never launches or authorizes authentication.
 let selectedMethod=null,explicitGoogleHandoff=false,handedEmail=null,authEntry="protected";
 try {
@@ -88,6 +114,27 @@ if(ownAuthViewRoute){
   }catch{}
 }
 
+
+// Hash navigation and browser Back/Forward deliberately use a fresh form.
+// pagehide below performs the existing verification/phone/QR cleanup. No
+// new SDK calls, mail request or provider launch originate from a hash.
+window.addEventListener("hashchange",()=>{
+  if(location.pathname!=="/auth/firebase/login"||location.search)return;
+  const next=location.hash;
+  if(next===startingHash)return;
+  const allowed=phoneModeHash?["#qr-phone","#qr-phone-signup"]:["","#signup","#login"];
+  const target=allowed.includes(next)?(next==="#login"?"":next):(phoneModeHash?"#qr-phone":"");
+  clearModeHandoffs();
+  form.hidden=true;
+  form.reset();
+  form.elements.email.value=form.elements.password.value="";
+  form.elements.password.type="password";
+  document.querySelector("#profile-form").reset();
+  document.querySelector("#phone-number").value=document.querySelector("#phone-code").value="";
+  try{history.replaceState({oxygenAuthEntry:authEntry},"",location.pathname+target);}catch{}
+  location.reload();
+});
+
 try {
   const response=await fetch("/auth/firebase/config",{credentials:"same-origin",cache:"no-store",redirect:"error"});
   if (!response.ok) throw new Error("Configuration unavailable");
@@ -96,7 +143,7 @@ try {
   if(qrPhone)document.querySelector("#qr-phone-instructions").hidden=false;
   const signupMode=["#signup","#qr-phone-signup"].includes(location.hash) && typeof flow?.signup==="function";
   if(signupMode){document.title="Create your ChatTPG account";document.querySelector("#auth-title").textContent="Create your ChatTPG account";document.querySelector("#auth-email-mode").textContent="Create account by email";const login=document.querySelector("#return-login");login.hidden=false;
-    login.addEventListener("click",event=>{event.preventDefault();history.replaceState(null,"",qrPhone?"/auth/firebase/login#qr-phone":"/auth/firebase/login");location.reload();});
+    login.addEventListener("click",event=>{event.preventDefault();location.hash=qrPhone?"#qr-phone":"";});
     form.querySelector("button[type=submit]").textContent="Create account";form.setAttribute("aria-label","Create your ChatTPG account");form.elements.password.autocomplete="new-password";document.querySelector("#signup-notice").hidden=false;}
   const passwordToggle=document.querySelector("#auth-password-toggle");
   const hidePassword=()=>{
@@ -282,8 +329,7 @@ try {
   create.addEventListener("click",()=>{
     if(!signupAvailable||checking)return;
     hidePassword();form.elements.password.value="";
-    location.href=qrPhone?"/auth/firebase/login#qr-phone-signup":"/auth/firebase/login#signup";
-    location.reload();
+    location.hash=qrPhone?"#qr-phone-signup":"#signup";
   });
   profileForm.addEventListener("submit",async event=>{
     event.preventDefault();if(checking||!profileForm.reportValidity())return;

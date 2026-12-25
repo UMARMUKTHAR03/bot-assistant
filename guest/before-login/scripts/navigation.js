@@ -1,8 +1,8 @@
 "use strict";
 function cardAction(kind, box) {
   if (!kind) return;
-  const links = {home:["Try guest chat","#home"],login:["Log in","#login"],signup:["Sign up for free","#signup"],previewHelp:["Preview help","#?panel=help"],previewSettings:["Preview settings","#?panel=settings"],previewData:["Learn more about preview data","#?panel=data-use"]};
-  if(document.body.dataset.guestAuth){links.previewHelp[0]="Help";links.previewSettings[0]="Settings";links.previewData[0]="Privacy";}
+  const links = {home:["Try guest chat","#home"],login:["Log in","#login"],signup:["Sign up for free","#signup"],previewHelp:["Preview help","#?panel=help"],previewSettings:["Preview settings","#?panel=settings"],previewData:["Learn more about preview data","#?panel=data-use"],privacy:["Privacy","#?panel=privacy"]};
+  if(document.body.dataset.guestAuth){links.previewHelp[0]="Help";links.previewSettings[0]="Settings";links.previewData[0]="Data use";}
   const a = buttonLink(...links[kind]);
   if (kind === "home") a.onclick = (event) => { if (inPage(event)) { event.preventDefault(); navigate(""); prompt.focus(); } };
   box.append(a);
@@ -52,7 +52,7 @@ function guestHelp(panel, baseCards) {
   if(document.body.dataset.guestAuth){
     topics[0]=["Chat","Ask a question. Shift + Enter starts a new line.","home"];
     topics[1]=["Settings","Change appearance, language or clear this tab’s chat.","previewSettings"];
-    topics[2]=["Privacy","See what stays in this tab and what is sent.","previewData"];
+    topics[2]=["Privacy","See what stays in this tab and what is sent.","privacy"];
   }
   const normalize = (value) => value.normalize("NFKC").toLocaleLowerCase();
   const items = topics.map((topic) => {
@@ -92,6 +92,9 @@ function unifiedGuestTools() {
     ["Deep research",flags.guestResearch==="brief" ? ("Run sends the question to Tavily for up to two searches. The brief contains excerpts, not verified full pages. "+(flags.guestSynthesis==="groq-snippets" ? "A separate opt-in shares the question and excerpts with Groq for a summary." : "Model summaries are off.")) : "Research briefs are off. No sources are requested."],
   ];
 }
+function guestVoicePrivacyText(){
+  return "Voice opens without recording. Tap to talk starts the microphone in the visible dialog. After speech and a pause, or when you choose Finish & reply, the recording goes to Groq for transcription and the text with up to two recent voice turns goes for a reply. Listening can resume after a reply while Voice stays active. Mute, End or closing the dialog stops listening. Voice pauses after four completed turns or five minutes; earlier submissions cannot be recalled.";
+}
 function unifiedGuestPanel(key) {
   if (!document.body.dataset.guestAuth) return null;
   if (key==="help") return {...panels.help,intro:"Browse help for ChatTPG. These topics are local guidance, not live support."};
@@ -104,11 +107,18 @@ function unifiedGuestPanel(key) {
   if (key==="research") return {title:"Deep research",intro:unifiedGuestTools().at(-1)[1],cards:[
     ["ChatTPG Help","See how the guest tools work before sharing a question.","previewHelp"]
   ]};
-  if (key==="privacy" || key==="data-use") return {title:panels[key].title,intro:"These details apply to the signed-out ChatTPG page.",cards:[
-    ["Guest messages","Typing stays in the tab. Send shares the message and up to two recent completed chat turns with Groq. Clearing guest chat cannot recall information already sent."],
-    ["Mic and dictation","Starting dictation needs microphone access. Stop to transcribe sends audio to Groq; enabling live draft sends short clips while recording. Review the text before sending a chat message."],
-    ["Voice","Finish & reply sends a recorded turn to Groq for transcription. The text and up to two recent voice turns are sent for a reply. Ending Voice clears the turns in this tab."],
-    ["Settings","Appearance and interface language can be saved in this browser. They are not account settings."],
+  if (key==="privacy") return {title:"Guest privacy",intro:"Your choices and what leaves this signed-out page.",cards:[
+    ["Before sharing","Guest chat stays in this tab until you choose Send. Groq receives the message and up to two completed recent turns. Do not share confidential or personal information."],
+    ["Your controls","New chat, refresh or Clear guest chat remove this tab’s conversation. Clearing or stopping cannot recall any information already sent. Appearance and interface language can remain in this browser."],
+    ["Microphone and Voice",guestVoicePrivacyText()+" Dictation is separate: Stop sends audio for transcription, and optional live draft sends short clips. The transcript can be reviewed before sending a chat message."],
+    ["Other processing",unifiedGuestTools().at(-1)[1]+" Review the Data use page for search, image and file processing when available.","previewData"],
+    ["Account and provider privacy","This page does not open your signed-in account history or connect external accounts. Provider requests may be subject to the respective provider’s own privacy and service terms. No provider retention or deletion guarantee is made here."]
+  ]};
+  if (key==="data-use") return {title:"How ChatTPG uses guest data",intro:"What is sent, to whom, and when you select each action.",cards:[
+    ["Guest text · Groq","Send shares the message and up to two recent completed chat turns with Groq. Typing alone stays in the tab."],
+    ["Mic and dictation · Groq","Starting dictation needs microphone access. Stop to transcribe sends audio to Groq; enabling live draft sends short clips while recording. Review the text before sending a chat message."],
+    ["Voice · Groq",guestVoicePrivacyText()],
+    ["Browser preferences","Appearance and interface language can be saved in this browser. These are local browser choices."],
     ...unifiedGuestTools()
   ]};
   return null;
@@ -127,6 +137,12 @@ function showPanel(key, focus=true) {
   delete $("panel").dataset.referenceDetailSlot;
   delete $("panel").dataset.referenceDetailTool;
   $("panel").replaceChildren(); $("panel").hidden = !panel; chat.hidden = !!panel;
+  if(document.body.dataset.guestAuth){
+    const skip=$("skip-preview"), label=skip.querySelector("[data-oxygen-text]");
+    skip.href=panel?"#panel-title":"#prompt";
+    label.dataset.oxygenText=panel?"Skip to content":"Skip to chat";
+    label.textContent=uiText(label.dataset.oxygenText);
+  }
   updateScrollLatest();
   $("panel").classList.toggle("plugin-page",key === "plugins");
   const isCatalogOverview=key==="plugins" && category==="ref:all" && !referenceRoute().query;

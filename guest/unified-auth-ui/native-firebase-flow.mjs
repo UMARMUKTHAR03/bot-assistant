@@ -111,7 +111,10 @@ export function nativeFirebaseFlow({ enabled = false, expectedOrigin, auth, sdk,
     startGoogleRedirect:()=>run(async()=>{
       if(location.pathname!=="/auth/firebase/login" || location.search ||
           !["","#signup","#qr-phone","#qr-phone-signup"].includes(location.hash)) throw sessionFailure("oxygen/redirect");
+      const startHash=location.hash;
       await stopWaiting();clearSetup();clearPhone();
+      if(location.hash!==startHash||location.search||location.pathname!=="/auth/firebase/login")
+        throw sessionFailure("oxygen/redirect");
       try {
         const tab=getTabStorage();
         const timestamp=String(Date.now());tab.setItem(redirectKey,timestamp);
@@ -128,6 +131,7 @@ export function nativeFirebaseFlow({ enabled = false, expectedOrigin, auth, sdk,
       const age=Date.now()-stamp;
       if(!Number.isSafeInteger(stamp)||age<0||age>redirectTTL||location.pathname!=="/auth/firebase/login"||
           location.search||!["","#signup","#qr-phone","#qr-phone-signup"].includes(location.hash))throw sessionFailure("oxygen/redirect");
+      const returnHash=location.hash;
       const other=getRedirectAuth();let token;
       try{
         // Do not use currentUser, callback parameters, or a stored token as a substitute.
@@ -137,6 +141,8 @@ export function nativeFirebaseFlow({ enabled = false, expectedOrigin, auth, sdk,
         if(result.user.emailVerified!==true)throw sessionFailure("oxygen/redirect");
         token=await getToken(result.user,"google.com");
       }finally{await sdk.signOut(other);}
+      if(location.hash!==returnHash||location.search||location.pathname!=="/auth/firebase/login")
+        throw sessionFailure("oxygen/redirect");
       return exchangeToken(token);
     })
   }:{};

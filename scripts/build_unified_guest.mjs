@@ -53,7 +53,7 @@ replaceOnce("index.html",'placeholder="Ask anything"','placeholder="Ask ChatTPG"
 replaceOnce("index.html","<title>ChatTPG · Public demo</title>","<title>ChatTPG · Guest chat</title>");
 replaceOnce("index.html",
   '<span id="conversation-disclosure" data-oxygen-text="ChatTPG can make mistakes. These replies are simulated.">ChatTPG can make mistakes. These replies are simulated.</span>',
-  '<span id="conversation-disclosure">ChatTPG can make mistakes. Verify important replies.</span>');
+  '<span id="conversation-disclosure" data-oxygen-text="ChatTPG can make mistakes. Verify important replies.">ChatTPG can make mistakes. Verify important replies.</span>');
 copyFileSync(join(root,"guest/public-preview/guest-voice.js"),join(guest,"scripts/guest-voice.js"));
 // The unified runtime provisions bounded guest chat + mic together. Keep the
 // button inert until its controller really initializes; don't inherit the
@@ -80,7 +80,7 @@ writeFileSync(entryPage,markup
   .replaceAll("Make ChatTPG yours","Keep your conversations")
   .replaceAll("Try a sample workspace without creating an account.","Log in to save and revisit chats in your ChatTPG workspace.")
   .replace("Public ChatTPG Chat and dictation preview. Accounts and search are off.","Public ChatTPG guest chat, dictation and account sign-in.")
-  .replace("Limited public Chat and dictation. Voice calls, web search and accounts are off.",'<a href="https://github.com/UMARMUKTHAR03/bot-assistant" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">ChatTPG</a> · Independent, not an OpenAI service.'));
+  .replace("Limited public Chat and dictation. Voice calls, web search and accounts are off.",'<a href="https://github.com/UMARMUKTHAR03/bot-assistant" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">ChatTPG</a> · <span data-oxygen-text="Independent, not an OpenAI service.">Independent, not an OpenAI service.</span>'));
 
 
 // Public ownership proof supplied by this deployment's owner. The unified guest

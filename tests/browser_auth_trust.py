@@ -102,7 +102,7 @@ def run():
                 for signup in (False, True):
                     if signup:
                         page.goto(ORIGIN+"/auth/firebase/login#signup")
-                        page.reload()  # hash-only same-page navigation doesn't start a new auth screen
+                        expect(page.locator("#auth-title")).to_have_text("Create your ChatTPG account")
                     expect(page.locator('meta[name="google-site-verification"]')).to_have_count(0)
                     expect(page.locator("#auth-project")).to_be_visible()
                     expect(page.locator("#auth-project")).to_contain_text("not an OpenAI service")
@@ -131,16 +131,18 @@ def run():
                     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
                 # Disabled options remain available in configurations that explicitly enable them.
                 cfg.update(appleEnabled=True, phoneEnabled=True)
+                page.goto(ORIGIN+"/oxygen-app/")
                 page.goto(ORIGIN+"/auth/firebase/login")
-                page.reload()
                 expect(page.locator("#apple-login")).to_be_visible()
                 expect(page.locator("#phone-login")).to_be_visible()
                 expect(page.locator("#auth-provider-availability")).to_be_hidden()
+                page.goto(ORIGIN+"/oxygen-app/")  # QR phone approval uses a distinct document
                 page.goto(ORIGIN+"/auth/firebase/login#qr-phone")
-                page.reload()
+                expect(page.locator("#qr-phone-instructions")).to_be_visible()
                 for btn in ("apple", "phone", "qr"):
                     expect(page.locator("#"+btn+"-login")).to_be_hidden()
-                page.goto(ORIGIN+"/auth/firebase/login");page.reload()
+                page.goto(ORIGIN+"/oxygen-app/")
+                page.goto(ORIGIN+"/auth/firebase/login")
                 expect(page.locator("#reset-password")).to_be_visible()
                 assert_readable(page.locator("#reset-password"))
                 page.get_by_label("Email address").fill("synthetic@example.test")

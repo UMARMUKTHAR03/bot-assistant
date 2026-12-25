@@ -403,3 +403,13 @@ body.oxygen-auth:has(#auth-form[data-owned-password]:not([hidden])) .auth-footer
 .oxygen-auth #auth-form .auth-edit-address:focus-visible {border-radius:8px}
 .oxygen-auth #auth-form .auth-links :is(a,button):hover {color:light-dark(#246360,#a6e1d8)}
 .oxygen-auth #verification-return,.oxygen-auth #first-profile {background:var(--surface);border-radius:14px}
+
+/* Keep meaningful form-control edges readable against both owned auth
+   surfaces; decorative separators and distinct disclosure are unchanged. */
+.oxygen-auth {--auth-control-line:light-dark(#85858d,#82828b)}
+.oxygen-auth #auth-form .auth-field input:not([type=checkbox]),
+.oxygen-auth #auth-form .provider:not(#apple-login),
+.oxygen-auth #auth-form .auth-unavailable-info button,
+.oxygen-auth #auth-form[data-protected-choices] :is(#apple-unavailable,#phone-unavailable) {
+  border-color:var(--auth-control-line);
+}

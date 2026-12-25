@@ -1009,9 +1009,47 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(400, {"error": message})
         return self._json(200, result)
 
+    def _public_not_found(self, unified):
+        """Only a plain, unknown public document navigation; never an auth/API route."""
+        if not unified or self.command not in ("GET", "HEAD"):
+            return False
+        path = self.path
+        # Deliberately conservative: ordinary single-segment public URLs,
+        # no query, encoded path, extension, reserved endpoint or workspace
+        # header. Keep unknown API/assets/private requests on existing gates.
+        if (not re.fullmatch(r"/[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}", path)
+                or path in STATIC_ROUTES or path in PLUGIN_REFERENCE_ASSETS
+                or path.lower() in ("/api", "/auth", "/provider-auth", "/oxygen-app", "/v1",
+                                    "/account", "/workspace", "/plugin-reference")
+                or self.headers.get_all("Host") != [unified.host]
+                or self.headers.get_all("Origin") not in (None, [unified.origin])
+                or any(name.lower().startswith("x-oxygen-") for name in self.headers.keys())
+                or self.headers.get_all("Authorization") is not None
+                or self.headers.get_all("Sec-Fetch-Dest") not in (None, ["document"])
+                or self.headers.get_all("Sec-Fetch-Mode") not in (None, ["navigate"])
+                or not any(item.split(";", 1)[0].strip().lower() == "text/html"
+                           for item in self.headers.get("Accept", "").split(","))):
+            return False
+        body = (ROOT / "web/public-not-found.html").read_bytes()
+        self.send_response(404)
+        for name, value in (
+            ("Content-Type", "text/html; charset=utf-8"),
+            ("Content-Length", str(len(body))), ("Cache-Control", "no-store"),
+            ("X-Content-Type-Options", "nosniff"), ("Referrer-Policy", "no-referrer"),
+            ("Content-Security-Policy", "default-src 'none'; style-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'"),
+            ("X-Frame-Options", "DENY"),
+        ):
+            self.send_header(name, value)
+        self.end_headers()
+        if self.command == "GET":
+            self.wfile.write(body)
+        return True
+
     def do_HEAD(self):
         unified = getattr(self.server, "oxygen_unified", None)
         if unified and unified.handle(self):
+            return
+        if self._public_not_found(unified):
             return
         if self.path.partition("?")[0] not in ("/", "/api/health"):
             return self.send_error(405)
@@ -1020,6 +1058,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         unified = getattr(self.server, "oxygen_unified", None)
         if unified and unified.handle(self):
+            return
+        if self._public_not_found(unified):
             return
         if not self._is_local():
             return

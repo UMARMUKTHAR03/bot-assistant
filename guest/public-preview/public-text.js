@@ -13,6 +13,50 @@ function publicPreviewLimitHint(response) {
  const parts=[hours&&amount(hours,"hour"),minutes&&amount(minutes,"minute"),rest&&amount(rest,"second")].filter(Boolean);
  return "Try again in "+parts.join(" ")+" or later.";
 }
+// Deliberately small Markdown subset for untrusted guest model text. All
+// payload bytes become text nodes; only local, fixed element names are used.
+// URLs and HTML are never interpreted. Fenced code is kept literally.
+function renderGuestReply(target, raw) {
+ const doc=target.ownerDocument, out=doc.createDocumentFragment(), plain=[];
+ let list=null, ordered=false, next=0, inCode=false;
+ function inline(node,text){
+  let start=0, cleaned="";
+  const tokens=/\*\*([^*\r\n]+)\*\*|`([^`\r\n]+)`/g;
+  for(const match of text.matchAll(tokens)){
+   const before=text.slice(start,match.index);
+   node.append(doc.createTextNode(before));cleaned+=before;
+   const span=doc.createElement(match[1]!==undefined?"strong":"code");
+   span.textContent=match[1]??match[2];node.append(span);cleaned+=span.textContent;
+   start=match.index+match[0].length;
+  }
+  const tail=text.slice(start);node.append(doc.createTextNode(tail));return cleaned+tail;
+ }
+ for(const line of raw.replace(/\r\n?/g,"\n").split("\n")){
+  if(/^\s*`{3}/.test(line)){
+   inCode=!inCode;list=null;
+   const row=doc.createElement("div");row.textContent=line;out.append(row);plain.push(line);continue;
+  }
+  const item=!inCode&&line.match(/^ {0,3}(?:([-*+])\s+|(\d{1,6})[.)]\s+)(.+)$/);
+  if(item){
+   const number=item[2]===undefined?0:Number(item[2]), hasNumber=Boolean(item[2]);
+   if(!list||ordered!==hasNumber||(hasNumber&&number!==next)){
+    list=doc.createElement(hasNumber?"ol":"ul");if(hasNumber)list.start=number;
+    out.append(list);ordered=hasNumber;
+   }
+   const li=doc.createElement("li"), cleaned=inline(li,item[3]);list.append(li);
+   plain.push((hasNumber?number+". ":"• ")+cleaned);next=number+1;
+  }else{
+   list=null;
+   const row=doc.createElement("div");
+   const cleaned=inCode?(row.textContent=line,line):inline(row,line);
+   // Retain empty lines as a visible line break without inventing content.
+   if(!line)row.append(doc.createElement("br"));
+   out.append(row);plain.push(cleaned);
+  }
+ }
+ target.replaceChildren(out);
+ return plain.join("\n");
+}
 (() => {
  const url="https://oxygen-public-text-api.onrender.com/v1/text";
  const fallback=displaySample, clear=clearGuestChat;
@@ -34,8 +78,9 @@ function publicPreviewLimitHint(response) {
     :"Stop sends the recording to Groq for a transcript. Review the editable result; it is never sent as a Chat message automatically."]);
  }
  panels.terms.intro="Public AI replies can be wrong. Do not rely on them for important decisions or share sensitive information.";
- $("conversation-disclosure").removeAttribute("data-oxygen-text");
- $("conversation-disclosure").textContent=(document.body.dataset.guestAuth?"ChatTPG":"ChatTPG")+" can make mistakes. Verify important replies.";
+ const replyNotice="ChatTPG can make mistakes. Verify important replies.";
+ $("conversation-disclosure").dataset.oxygenText=replyNotice;
+ $("conversation-disclosure").textContent=uiText(replyNotice);
  const status=(t,s)=>{t.article.querySelector(".message-text").textContent=s;say(s);};
  function finish(t,pointerStop=false){
   clearTimeout(t.timer);if(request!==t)return false;
@@ -133,13 +178,13 @@ function publicPreviewLimitHint(response) {
    // keyboard sends. Explicit keyboard navigation still uses normal focus.
    const moveFocus=!document.body.dataset.guestAuth&&mayFocusReply(t,focusTarget);
    if(!finish(t))return;
-   t.article.querySelector(".message-text").textContent=data.reply;
+   const replyText=renderGuestReply(t.article.querySelector(".message-text"),data.reply);
    if(data.truncated===true){
      const note=document.createElement("p");note.className="guest-reply-limit";
      note.textContent="Reply reached the guest response limit. Ask to continue.";
      t.article.append(note);
    }
-   t.article.append(previewReplyActions(data.reply));
+   t.article.append(previewReplyActions(replyText));
    historyTurns=historyTurns.concat([{role:"user",content:message},{role:"assistant",content:clip(data.reply,900)}]).slice(-4);
    say("");
    if(moveFocus && document.activeElement===prompt)focusTarget.focus({preventScroll:true});

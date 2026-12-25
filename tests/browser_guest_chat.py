@@ -39,6 +39,13 @@ def exercise(page):
     page.keyboard.press("Shift+Tab")
     expect(field).to_be_focused()
     expect(page.locator("#composer")).not_to_have_css("box-shadow", "none")
+    limit=page.locator("#guest-prompt-limit")
+    field.fill("x"*450);expect(limit).to_have_text("Message length · 450 / 500")
+    field.fill("x"*499);field.press("End");field.press("a")
+    expect(limit).to_have_text("Message limit reached · 500 / 500")
+    field.press("a");assert len(field.input_value())==500
+    assert page.evaluate("calls.length")==0
+    field.fill("");expect(limit).to_be_hidden()
     last = page.locator(".assistant .message-text").last
     def send(text):
         field.fill(text)
@@ -72,7 +79,13 @@ def exercise(page):
             {"role":"user","content":q}, {"role":"assistant","content":a})]
         answer(200, {"reply":reply})
         expect(last).to_have_text(reply)
-        expect(page.locator("#guest-conversation-title")).to_have_text("Hello")
+        title=page.locator("#guest-conversation-title")
+        expect(title).to_have_text("Hello")
+        assert title.evaluate("e=>e.tagName")== "H1"
+        assert title.bounding_box()["width"]<=1
+        expect(page.locator(".assistant b.guest-response-label").last).to_have_attribute("aria-level","2")
+        expect(page.locator("#landing-disclosure")).to_be_visible()
+        expect(page.locator(".legal-links a[data-panel='privacy']")).to_be_visible()
         expect(page.locator(".assistant b.guest-response-label").last).to_have_text("Assistant reply")
         expect(page.locator(".assistant b.guest-response-label img")).to_have_count(0)
         expect(last).to_have_css("box-shadow","none")
@@ -150,6 +163,22 @@ def exercise(page):
     expect(last).to_have_text("Complete answer")
     expect(page.locator(".assistant").last.locator(".guest-reply-limit")).to_have_count(0)
     assert page.evaluate("calls.every(c=>c.url==='/v1/text' && c.method==='POST' && c.credentials==='omit' && c.redirect==='error')")
+    send("Format fixture")
+    raw="**Capabilities**\n* Explain **ideas**\n- `code`\n\n3. <img src=x onerror=alert(1)>\n4. <script>alert(1)</script>\n[unsafe](javascript:alert(1))"
+    answer(200,{"reply":raw})
+    expect(last.locator("ul li")).to_have_count(2)
+    expect(last.locator("ol li")).to_have_count(2)
+    expect(last.locator("ol")).to_have_attribute("start","3")
+    expect(last.locator("strong")).to_have_count(2)
+    expect(last.locator("code")).to_have_text("code")
+    expect(last.locator("img,script,a")).to_have_count(0)
+    expect(last).to_contain_text("<script>alert(1)</script>")
+    page.locator(".assistant").last.get_by_role("button",name="Share").click()
+    clean="Capabilities\n• Explain ideas\n• code\n\n3. <img src=x onerror=alert(1)>\n4. <script>alert(1)</script>\n[unsafe](javascript:alert(1))"
+    expect(page.locator("#reply-share-text")).to_have_value(clean)
+    page.get_by_role("button",name="Close reply text").click()
+    send("next fixture")
+    assert page.evaluate("calls.at(-1).body.context.at(-1).content")==raw
     assert "sensitive diagnostic" not in page.locator("body").inner_text()
 
 
@@ -162,7 +191,7 @@ def run():
                        env={**os.environ,"OXYGEN_PUBLIC_GUEST_FILES":"bounded"})
         dist=work/"public-preview-dist/oxygen-app"
         markup=(dist/"index.html").read_text()
-        assert '<span id="conversation-disclosure">ChatTPG can make mistakes. Verify important replies.</span>' in markup
+        assert '<span id="conversation-disclosure" data-oxygen-text="ChatTPG can make mistakes. Verify important replies.">ChatTPG can make mistakes. Verify important replies.</span>' in markup
         assert "These replies are simulated." not in markup
         browser=pw.chromium.launch(executable_path=os.getenv("OXYGEN_TEST_CHROMIUM"),
                                    args=["--disable-dev-shm-usage"])

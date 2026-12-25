@@ -64,7 +64,13 @@
     addDescription(files,document.body.dataset.guestFiles==="bounded"?"Select a supported document":"Preview locally");
     addDescription(search,document.body.dataset.guestSearch==="tavily-basic"?"Search public web sources":"No live search in this build");
     addDescription(create,document.body.dataset.guestImages==="cloudflare-free"?"Generate from a description":"Sign in to create");
-    addDescription(research,"Sign in for workspace research");
+    const guestBrief=document.getElementById("guest-brief-open");
+    if(research&&guestBrief&&document.body.dataset.guestResearch==="brief"){
+      menu.querySelector(".guest-tools-label")?.before(research);
+      research.onclick=()=>{setMenu(false,true);guestBrief.click();};
+      research.setAttribute("aria-haspopup","dialog");
+    }
+    addDescription(research,guestBrief?"Open a guest research brief; no search until Run":"Sign in for workspace research");
     addDescription(signInFiles,"Sign in to use workspace files");
   }
   const viewport=window.visualViewport, root=document.documentElement;

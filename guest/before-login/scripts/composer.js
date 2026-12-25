@@ -11,6 +11,17 @@ function controls() {
   $("voice").hidden = showSend || !!request;
   $("stop").hidden = !request;
   resizePrompt();
+  if(document.body.dataset.guestAuth){
+    let counter=$("guest-prompt-limit");
+    if(!counter){
+      counter=document.createElement("p");counter.id="guest-prompt-limit";counter.setAttribute("role","status");
+      counter.hidden=true;$("composer").after(counter);
+    }
+    const max=prompt.maxLength,n=prompt.value.length,near=max>0&&n>=max-50;
+    counter.hidden=!near;
+    const text=near?uiText(n>=max?"Message limit reached":"Message length")+" · "+n+" / "+max:"";
+    if(counter.textContent!==text)counter.textContent=text;
+  }
 }
 function guestDefaultPlaceholder(){return document.body.dataset.guestAuth?"Ask ChatTPG":"Ask anything";}
 function guestSearchPlaceholder() {
@@ -26,7 +37,7 @@ function setSearch(on, moveFocus = true) {
   controls();
   if (!request) say(on ? (document.body.dataset.guestSearch==="tavily-basic"
     ? uiText("Web search")
-    : "Web search is not connected. No lookup will be made.") : "");
+    : "Web search is not connected. No lookup will be made.") : "", on && document.body.dataset.guestSearch==="tavily-basic");
   if (moveFocus) prompt.focus({preventScroll:true});
 }
 $("search-mode").onclick = () => setSearch(!search);
@@ -162,8 +173,12 @@ let guestConversationTitle;
 function updateGuestConversationTitle(message) {
   if(!document.body.dataset.guestAuth)return;
   if(!guestConversationTitle){
-    guestConversationTitle=document.createElement("h2");
+    guestConversationTitle=document.createElement("h1");
     guestConversationTitle.id="guest-conversation-title";guestConversationTitle.dir="auto";
+    // The first prompt remains visible in its message bubble. Preserve the
+    // meaningful conversation heading for assistive tech, not as a duplicate
+    // copy above the message or an invented summary.
+    guestConversationTitle.classList.add("sr-only");
     guestConversationTitle.hidden=true;
     messages.before(guestConversationTitle);
   }
@@ -183,7 +198,7 @@ function addMessage(role, text, sources=[]) {
   if (role === "assistant") {
     const heading = document.createElement("b");
     heading.setAttribute("role","heading");
-    heading.setAttribute("aria-level","4");
+    heading.setAttribute("aria-level",document.body.dataset.guestAuth?"2":"4");
     heading.tabIndex = -1;
     if(document.body.dataset.guestAuth){
       // Identify the response for assistive technology without repeating the app brand.

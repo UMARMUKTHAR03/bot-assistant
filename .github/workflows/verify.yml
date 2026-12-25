@@ -48,6 +48,7 @@ jobs:
           python -m tests.browser_google_mode
           python -m tests.browser_google_handoff
           python -m tests.browser_auth_return_state
+          python -m tests.browser_auth_hash_modes
           python -m tests.browser_protected_auth
           python -m tests.browser_email_steps
           python -m tests.browser_guest_email_handoff
@@ -57,7 +58,11 @@ jobs:
           python -m tests.browser_guest_auth_startup
           python -m tests.browser_guest_settings_layout
           python -m tests.browser_guest_visual_destinations
+          python -m tests.browser_guest_audit_ui
           python -m tests.browser_guest_research_preview
+          python -m tests.browser_guest_chat
+          python -m tests.browser_guest_search
+          python -m tests.browser_guest_research
           python -m tests.browser_auth_trust
           python -m tests.browser_guest_navigation
           python -m tests.browser_compact_auth_methods
