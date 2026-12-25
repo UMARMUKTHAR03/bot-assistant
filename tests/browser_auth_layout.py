@@ -106,6 +106,14 @@ def run():
                 expect(page.locator("#phone-login")).to_be_hidden()
                 expect(page.locator("#auth-provider-availability")).to_have_text("Apple and Phone sign-in unavailable.")
                 expect(page.locator("#auth-provider-availability").locator("button,input,a")).to_have_count(0)
+                for name,label in (("apple","Apple sign-in"),("phone","Phone verification code sign-in")):
+                    detail=page.locator("#"+name+"-unavailable")
+                    expect(detail).to_be_visible();expect(detail).to_be_enabled()
+                    detail.focus();detail.press("Enter")
+                    expect(page.locator("#status")).to_have_text(label+" is currently unavailable. Choose another sign-in method.")
+                    expect(page.locator("#phone-panel")).to_be_hidden()
+                    assert not calls and not off_origin
+
                 expect(page.locator("#auth-password-help")).to_contain_text("Never enter your Google, Apple or ChatGPT password")
                 capture("login")
                 if width==390 and theme=="light":

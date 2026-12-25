@@ -45,8 +45,8 @@ navigate=function(key,category="") {
 // links keep their existing fixed auth routes and intent behavior. The chooser
 // never receives credentials; its links lead to ChatTPG's actual auth page.
 let authChooserTrigger = null, chooserVersion=0, guestTitleBeforeAuth="";
-const authMethodKey="oxygen.auth.method.v1";
-function clearAuthMethod(){try{sessionStorage.removeItem(authMethodKey);}catch{}}
+const authMethodKey="oxygen.auth.method.v1",googleHandoffKey="oxygen.auth.google-handoff.v1";
+function clearAuthMethod(){try{sessionStorage.removeItem(authMethodKey);sessionStorage.removeItem(googleHandoffKey);}catch{}}
 function chooserMark(){const mark=document.createElement("img");mark.src="./assets/oxygen-mark.svg";mark.alt="";mark.width=24;mark.height=24;return mark;}
 function paintAuthChoices(signup=false){
   $("dialog-title").removeAttribute("tabindex");
@@ -80,8 +80,130 @@ function methodContent(item, method, label, available=false, checking=false){
   if(!available&&!checking){
     const note=document.createElement("small");note.className="auth-method-unavailable";note.textContent="Unavailable";note.setAttribute("aria-hidden","true");item.append(note);
     item.setAttribute("aria-label",label+", unavailable");
+    item.dataset.unavailable="true";
+    // Apple and phone have a meaningful info action even when not configured.
+    // Keep these buttons keyboard/click accessible; never start provider auth.
+    if(method==="apple"||method==="phone")item.removeAttribute("aria-disabled");
   }
 }
+// Same-page, first-party QR handoff. The server creates the challenge and
+// decides whether a directly authenticated phone approved it. Neither the
+// QR fragment nor the redemption secret is persisted or used as a login token.
+let guestQR=null;
+const guestQRPost=async(op,payload)=>{
+  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),10000);
+  try{
+    const response=await fetch("/auth/qr/"+op,{method:"POST",mode:"same-origin",credentials:"same-origin",
+      referrerPolicy:"same-origin",referrer:"/",redirect:"error",cache:"no-store",signal:controller.signal,
+      headers:{"Content-Type":"application/json","X-Oxygen-Auth":"1"},body:JSON.stringify(payload)});
+    return {ok:response.ok,status:response.status,data:await response.json()};
+  }finally{clearTimeout(timeout);}
+};
+function guestQRStopClock(run){clearTimeout(run.poll);clearInterval(run.clock);run.poll=run.clock=null;}
+function guestQRActive(run){return guestQR===run&&modal.open&&authChooserTrigger!==null;}
+function guestQREnded(run,message){
+  guestQRStopClock(run);run.grant=null;run.picture.removeAttribute("src");run.code.textContent="";run.details.hidden=true;
+  if(!guestQRActive(run))return;
+  run.status.textContent=message;run.restart.hidden=false;run.restart.focus();
+}
+function guestQRBusy(run){run.status.textContent="Checking this QR request. Try again in a moment.";}
+// No visible close/back operation while approval redemption is in flight:
+// a server completion may already have issued a legitimate session cookie.
+async function leaveGuestQR(toMethods){
+  const run=guestQR;if(!run)return;
+  if(run.busy){guestQRBusy(run);return;}
+  guestQRStopClock(run);
+  run.busy=true;const grant=run.grant;
+  if(grant){
+    run.status.textContent="Cancelling QR sign-in…";
+    try{
+      if(!(await guestQRPost("cancel",grant)).ok)throw Error();
+    }catch{
+      run.busy=false;guestQREnded(run,"Stopped watching this request. Cancellation was not confirmed. Do not approve the old code; choose Back to leave this screen.");return;
+    }
+  }
+  run.grant=null;run.picture.removeAttribute("src");run.code.textContent="";
+  if(!guestQRActive(run))return;
+  guestQR=null;modal.classList.remove("guest-qr-mode");
+  if(toMethods){
+    document.title=run.signup?"Create your ChatTPG account":"Log in to ChatTPG";
+    paintMethods(run.signup);
+  }else modal.close();
+}
+async function guestQRPoll(run){
+  if(!guestQRActive(run)||!run.grant||run.busy)return;
+  if(Date.now()>=run.expires){guestQREnded(run,"This QR code expired. Stay signed in on your phone and get a new code.");return;}
+  run.busy=true;
+  try{
+    const result=await guestQRPost("redeem",run.grant);
+    if(!guestQRActive(run))return;
+    if(result.ok&&result.data?.state==="approved"){
+      guestQRStopClock(run);run.grant=null;run.picture.removeAttribute("src");run.code.textContent="";
+      run.status.textContent="Approval confirmed. Opening ChatTPG…";location.replace("/");return;
+    }
+    if(!result.ok||result.data?.state!=="pending"){
+      guestQREnded(run,"This QR request ended. Get a new QR code to start again.");return;
+    }
+    run.status.textContent="Waiting for explicit approval from your signed-in phone.";
+    run.poll=setTimeout(()=>guestQRPoll(run),3000);
+  }catch{
+    if(guestQRActive(run))guestQREnded(run,"QR approval could not be confirmed. Check your connection; do not approve the old request.");
+  }finally{run.busy=false;}
+}
+async function guestQRCreate(run) {
+  if(!guestQRActive(run)||run.busy)return;
+  run.busy=true;run.restart.hidden=true;run.details.hidden=true;run.status.textContent="Creating your ChatTPG QR code…";
+  try{
+    const result=await guestQRPost("create",{}),d=result.data;
+    if(!result.ok||!Number.isInteger(d?.expiresIn)||d.expiresIn<1||d.expiresIn>120||
+      !/^[A-Za-z0-9_-]{32}$/.test(d?.ticket)||!/^[A-Za-z0-9_-]{43}$/.test(d?.secret)||
+      !/^\d{8}$/.test(d?.code)||typeof d.image!=="string"||d.image.length>180000||
+      !/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(d.image))throw Error();
+    const grant={ticket:d.ticket,secret:d.secret};
+    if(!guestQRActive(run)){void guestQRPost("cancel",grant).catch(()=>{});return;}
+    run.grant=grant;run.expires=Date.now()+d.expiresIn*1000;
+    const update=()=>{const remaining=Math.max(0,Math.ceil((run.expires-Date.now())/1000));run.timer.textContent=Math.floor(remaining/60)+":"+String(remaining%60).padStart(2,"0");};
+    update();run.clock=setInterval(update,1000);run.picture.src=d.image;run.code.textContent=d.code;run.details.hidden=false;
+    run.status.textContent="Waiting for explicit approval from your signed-in phone.";
+    run.poll=setTimeout(()=>guestQRPoll(run),3000);
+  }catch{
+    if(guestQRActive(run))guestQREnded(run,"Could not create a QR code. If already signed in on this browser, use a separate signed-out browser. Otherwise wait and try again.");
+  }finally{run.busy=false;}
+}
+function showGuestQR(signup){
+  if(guestQR||!modal.open||!authChooserTrigger)return;
+  ++chooserVersion;clearAuthMethod();modal.classList.add("guest-qr-mode");
+  $("dialog-title").textContent="Sign in to ChatTPG with QR code";
+  document.title="QR sign-in · ChatTPG";
+  // Retain the visibly independent first-party identity above the QR panel.
+  const actions=$("dialog-actions");actions.replaceChildren();
+  const element=(tag,id,copy)=>{const e=document.createElement(tag);if(id)e.id=id;if(copy)e.textContent=copy;return e;};
+  const explanation=element("p","guest-qr-explanation","Scan with your phone. Check the ChatTPG account and comparison code on both devices, then explicitly approve only a request you started.");
+  const details=element("section","guest-qr-details");details.hidden=true;
+  const picture=element("img","guest-qr-picture");picture.alt="ChatTPG QR code for approving this sign-in";picture.width=208;picture.height=208;
+  const codeLine=element("p",null,"Comparison code: "),code=element("strong","guest-qr-code");codeLine.append(code);
+  const timeLine=element("p",null,"Time left: "),timer=element("span","guest-qr-time");timer.setAttribute("role","timer");timer.setAttribute("aria-live","off");timeLine.append(timer);
+  details.append(picture,codeLine,timeLine);
+  const status=element("p","guest-qr-status");status.setAttribute("role","status");status.className="auth-method-status";
+  const restart=element("button","guest-qr-restart","Get a new QR code");restart.type="button";restart.className="pill";restart.hidden=true;
+  const back=element("button","guest-qr-back","Cancel QR sign-in and go back");back.type="button";back.className="pill auth-method-back";
+  const run={signup,details,picture,code,timer,status,restart,grant:null,busy:false,poll:null,clock:null,expires:0};
+  guestQR=run;restart.onclick=()=>guestQRCreate(run);back.onclick=()=>leaveGuestQR(true);
+  actions.append(explanation,details,status,restart,back);$("dialog-title").focus();void guestQRCreate(run);
+}
+modal.querySelector(".dialog-close").addEventListener("submit",event=>{
+  if(guestQR){event.preventDefault();void leaveGuestQR(false);}
+});
+modal.addEventListener("cancel",event=>{
+  if(guestQR){event.preventDefault();void leaveGuestQR(false);}
+});
+// On a page navigation, stop polling; unmatched/abandoned server grants expire.
+window.addEventListener("pagehide",()=>{
+  if(guestQR){guestQRStopClock(guestQR);guestQR.picture.removeAttribute("src");guestQR.code.textContent="";guestQR=null;}
+});
+window.addEventListener("pageshow",event=>{
+  if(event.persisted&&modal.open&&modal.classList.contains("guest-qr-mode"))modal.close();
+});
 async function paintMethods(signup){
   const version=++chooserVersion;clearAuthMethod();
   const actions=$("dialog-actions"), title=$("dialog-title"), description=$("dialog-description");
@@ -96,7 +218,9 @@ async function paintMethods(signup){
     methodContent(item,method,label,false,true);
     item.setAttribute("aria-disabled","true");
     item.onclick=()=>{
-      status.textContent=(method==="apple"||method==="phone")?"Service unavailable. Choose another sign-in method.":"This method is unavailable right now.";
+      status.textContent=item.dataset.unavailable==="true"
+        ? (method==="apple"?"Apple sign-in":method==="phone"?"Phone verification code sign-in":labels[method])+" — Service unavailable right now. Choose another sign-in method."
+        : "Checking available sign-in methods…";
     };
     actions.append(item);methodLinks[method]=item;
   }
@@ -114,16 +238,31 @@ async function paintMethods(signup){
     const target=guestAuthTarget(signup?"#signup":"#login");
     for(const method of Object.keys(labels)){
       if(!available[method]||!target)continue;
+      if(method==="qr"){
+        const item=methodLinks[method];item.removeAttribute("aria-disabled");delete item.dataset.unavailable;
+        methodContent(item,method,labels[method],true);item.onclick=()=>showGuestQR(signup);
+        first??=item;continue;
+      }
       const link=document.createElement("a");link.className="pill";link.href=target;link.dataset.authMethod=method;
       methodContent(link,method,labels[method],true);
+      // The auth document may run the already-reviewed redirect mode only
+      // after a trusted click on this exact first-party Google action. Share
+      // origin, never the referring page path, with this one own-route handoff.
+      const reviewedGoogle=method==="google"&&enabled&&config.googleRedirectEnabled===true;
+      if(reviewedGoogle)link.referrerPolicy="origin";
       link.addEventListener("click",event=>{
         if(!inPage(event)||event.defaultPrevented)return;
-        try{sessionStorage.setItem(authMethodKey,JSON.stringify({method,signup,expiresAt:Date.now()+120000}));}catch{}
+        try{
+          sessionStorage.removeItem(googleHandoffKey);
+          sessionStorage.setItem(authMethodKey,JSON.stringify({method,signup,expiresAt:Date.now()+120000}));
+          if(reviewedGoogle&&event.isTrusted&&(!navigator.userActivation||navigator.userActivation.isActive))
+            sessionStorage.setItem(googleHandoffKey,JSON.stringify({issuedAt:Date.now(),signup}));
+        }catch{}
       });
       methodLinks[method].replaceWith(link);first??=link;
     }
     for(const method of Object.keys(methodLinks)){
-      if(methodLinks[method].isConnected)methodContent(methodLinks[method],method,labels[method]);
+      if(methodLinks[method].isConnected&&!(method==="qr"&&available.qr&&target))methodContent(methodLinks[method],method,labels[method]);
     }
     status.textContent=enabled?"":"Sign-in is currently unavailable.";
     if(document.activeElement===title)(first||back).focus();
@@ -150,6 +289,10 @@ for (const link of document.querySelectorAll("#demo-account-actions a[href], #de
 }
 modal.addEventListener("close",()=>{
   if(!authChooserTrigger) return;
+  if(guestQR){const run=guestQR;guestQR=null;guestQRStopClock(run);run.picture.removeAttribute("src");run.code.textContent="";
+    if(run.grant&&!run.busy)void guestQRPost("cancel",run.grant).catch(()=>{});
+  }
+  modal.classList.remove("guest-qr-mode");
   ++chooserVersion;clearAuthMethod();const previous=authChooserTrigger;authChooserTrigger=null;
   if(guestTitleBeforeAuth)document.title=guestTitleBeforeAuth;guestTitleBeforeAuth="";
   modal.classList.remove("guest-auth-chooser");

@@ -27,14 +27,28 @@ function reviewConnectorIntent(){
 reviewConnectorIntent();
 document.querySelectorAll('a[href="/oxygen-app/"]').forEach(link=>link.addEventListener("click",clearConnectorIntent));
 const form=document.querySelector("form"), status=document.querySelector("#status");
-// A short-lived same-tab UI preference; never authorizes or triggers provider sign-in.
-let selectedMethod=null;
+// The UI preference alone never launches or authorizes authentication.
+let selectedMethod=null,explicitGoogleHandoff=false;
 try {
   const key="oxygen.auth.method.v1", raw=sessionStorage.getItem(key);
   sessionStorage.removeItem(key);
   if(raw){
     const v=JSON.parse(raw),now=Date.now();
     if(["google","qr","apple","phone","email"].includes(v.method)&&typeof v.signup==="boolean"&&v.signup===(location.hash==="#signup")&&["","#signup"].includes(location.hash)&&Number.isSafeInteger(v.expiresAt)&&v.expiresAt>now&&v.expiresAt<=now+120000) selectedMethod=v.method;
+  }
+ }catch{}
+// Independently consume a fresh, exact first-party click handoff. Neither
+// marker grants an identity/session, influences the selected Google account,
+// or substitutes for the Firebase SDK and the strict server verification.
+try{
+  const key="oxygen.auth.google-handoff.v1",raw=sessionStorage.getItem(key);
+  sessionStorage.removeItem(key);
+  if(raw){
+    const v=JSON.parse(raw),age=Date.now()-v.issuedAt;
+    explicitGoogleHandoff=selectedMethod==="google"&&location.pathname==="/auth/firebase/login"&&!location.search&&
+      ["","#signup"].includes(location.hash)&&document.referrer===location.origin+"/"&&
+      performance.getEntriesByType("navigation")[0]?.type==="navigate"&&Object.keys(v).sort().join(",")==="issuedAt,signup"&&
+      typeof v.signup==="boolean"&&v.signup===(location.hash==="#signup")&&Number.isSafeInteger(v.issuedAt)&&age>=0&&age<=15000;
   }
 }catch{}
 
@@ -117,13 +131,21 @@ try {
   const offerPopup=()=>{useRedirect=false;describeGoogle();google.querySelector(".provider-label").textContent="Continue with Google in a popup";};
   // A cancelled navigation may restore this page from bfcache with the old tap still pending.
   window.addEventListener("pageshow",event=>{if(event.persisted && useRedirect && flow.hasGoogleRedirect?.())location.reload();});
-  google.addEventListener("click",async()=>{
+  const launchGoogle=async(automatic=false)=>{
     if(checking||google.disabled||form.getAttribute("aria-busy")==="true"||typeof flow.googleLogin!=="function")return;
+    // No programmatic popup. Only the reviewed, explicit guest handoff may
+    // start a same-tab SDK redirect before displaying the full form again.
+    if(automatic&&!useRedirect)return;
     checking=true;google.disabled=true;form.setAttribute("aria-busy","true");hidePassword();form.elements.password.value="";status.textContent=useRedirect?"Opening Google in this tab…":"Opening the Google sign-in window…";
-    try{const result=useRedirect ? await flow.startGoogleRedirect() : await flow.googleLogin();if(result==="onboarding_required")showSetup();else if(result==="signed_in_for_qr")showPhoneReady();}
+    try{
+      const result=useRedirect ? await flow.startGoogleRedirect() : await flow.googleLogin();
+      if(result==="onboarding_required")showSetup();else if(result==="signed_in_for_qr")showPhoneReady();
+      else if(automatic){offerPopup();status.textContent="If Google did not open, continue with the Google popup.";}
+    }
     catch(error){if(["auth/popup-closed-by-user","auth/cancelled-popup-request"].includes(error?.code))clearConnectorIntent();if(useRedirect)offerPopup();showLoginFailure(status,error,"google");}
     finally{checking=false;google.disabled=false;form.removeAttribute("aria-busy");}
-  });
+  };
+  google.addEventListener("click",()=>launchGoogle());
   const apple=document.querySelector("#apple-login");
   apple.hidden=qrPhone||typeof flow.appleLogin!=="function";
   apple.addEventListener("click",async()=>{
@@ -167,6 +189,13 @@ try {
   if(!qrPhone && phone.hidden)unavailable.push("Phone");
   providerAvailability.hidden=!unavailable.length;
   providerAvailability.textContent=unavailable.length?unavailable.join(" and ")+" sign-in unavailable.":"";
+  const unavailableInfo=document.querySelector("#auth-unavailable-info");
+  unavailableInfo.hidden=!unavailable.length;
+  for(const [method,label] of [["apple","Apple sign-in"],["phone","Phone verification code sign-in"]]){
+    const button=document.querySelector("#"+method+"-unavailable");
+    button.hidden=!unavailable.includes(method==="apple"?"Apple":"Phone");
+    button.onclick=()=>{status.textContent=label+" is currently unavailable. Choose another sign-in method.";};
+  }
 
   for (const [button,available] of [[apple,typeof flow.appleLogin==="function"],[phone,typeof flow.requestPhoneCode==="function"],[qr,config.qrEnabled===true]]) {
     button.querySelector(".availability").hidden=available;
@@ -297,7 +326,25 @@ try {
     if(result==="onboarding_required")showSetup();
     else if(result==="signed_in_for_qr")showPhoneReady();
     else if(result==="no_redirect"){form.hidden=false;offerPopup();status.textContent="Choose a sign-in method to continue.";}
-  }else{form.hidden=false;status.textContent="";
+  }else{
+    if(selectedMethod==="google"&&!google.hidden){
+      // No repeated choice list: only the selected provider and an explicit
+      // switch back to the other methods. Firebase owns the provider screen.
+      for(const item of form.querySelectorAll(".provider-list > button:not(#google-login),.auth-divider,#auth-email-mode,.auth-field,#auth-provider-availability,#auth-unavailable-info,#signup-notice,.auth-links > *,button[type=submit]"))item.hidden=true;
+      form.elements.email.disabled=form.elements.password.disabled=true;
+      const others=document.createElement("button");others.type="button";others.textContent="Other sign-in methods";
+      form.querySelector(".auth-links").append(others);others.onclick=()=>location.reload();
+      if(explicitGoogleHandoff&&useRedirect&&config.googleRedirectEnabled===true&&config.expectedOrigin===location.origin){
+        // The guest click already selected Google. The secure auth route
+        // remains in place to run Firebase's reviewed redirect implementation.
+        document.title="Connecting to Google · ChatTPG";
+        await launchGoogle(true);
+        document.title=signupMode?"Create your ChatTPG account":"Log in to ChatTPG";
+        form.hidden=false;
+      }else{form.hidden=false;status.textContent="Continue with Google to sign in to your ChatTPG account.";}
+      google.focus({preventScroll:false});
+    }else {
+    form.hidden=false;status.textContent="";
     // An explicit guest email choice opens a dedicated first step on the real
     // ChatTPG auth origin. Nothing is transmitted or persisted on this step.
     if(selectedMethod==="email"){
@@ -310,7 +357,7 @@ try {
       form.querySelector(".auth-links").prepend(change,others);
       others.onclick=()=>{password.value="";location.reload();};
       form.querySelector(".provider-list").hidden=true;form.querySelector(".auth-divider").hidden=true;
-      document.querySelector("#auth-provider-availability").hidden=true;
+      document.querySelector("#auth-provider-availability").hidden=true;document.querySelector("#auth-unavailable-info").hidden=true;
       const first=()=>{
         step=1;email.readOnly=false;password.value="";hidePassword();password.disabled=true;field.hidden=true;
         change.hidden=true;submit.textContent="Continue with email";status.textContent="";email.focus();
@@ -329,5 +376,6 @@ try {
     }
     const target=selectedMethod==="google"?document.querySelector("#google-login"):selectedMethod==="qr"?document.querySelector("#qr-login"):selectedMethod==="apple"?document.querySelector("#apple-login"):selectedMethod==="phone"?document.querySelector("#phone-login"):selectedMethod==="email"?document.querySelector("#auth-email"):null;
     if(target&&!target.hidden&&!target.disabled)target.focus({preventScroll:false});
+    }
   }
 } catch { status.textContent="ChatTPG sign-in is unavailable right now."; }

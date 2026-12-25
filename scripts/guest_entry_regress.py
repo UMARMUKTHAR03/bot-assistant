@@ -9,9 +9,9 @@ import sys
 from concurrent.futures import ThreadPoolExecutor,as_completed
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
-BROWSER=("guest_navigation","guest_responsive","auth_layout","auth_trust","compact_auth_art","compact_auth_methods","google_mode","email_steps","auth_reset","guest_search","guest_chat","guest_files","guest_images","guest_plugin_search","guest_mic","workspace_session","workspace_boot_navigation")
+BROWSER=("guest_navigation","guest_responsive","auth_layout","auth_trust","compact_auth_art","compact_auth_methods","qr_handoff","google_mode","google_handoff","email_steps","email_journey","auth_reset","guest_search","guest_chat","guest_files","guest_images","guest_plugin_search","guest_mic","workspace_session","workspace_boot_navigation")
 SUITES={name:[sys.executable,"-m","tests.browser_"+name] for name in BROWSER}
-SUITES["backend"]=[sys.executable,"-m","unittest","tests.test_unified_entry","tests.test_unified_runtime","tests.test_firebase_native","tests.test_guest_features","tests.test_guest_files","tests.test_guest_images","tests.test_guest_search","tests.test_guest_research","tests.test_guest_frame_headers","tests.test_guest_provider_status"]
+SUITES["backend"]=[sys.executable,"-m","unittest","tests.test_unified_entry","tests.test_unified_runtime","tests.test_firebase_native","tests.test_guest_features","tests.test_guest_files","tests.test_guest_images","tests.test_guest_search","tests.test_guest_research","tests.test_guest_frame_headers","tests.test_guest_provider_status","tests.test_release_acceptance_local","tests.test_email_action_gate"]
 SUITES["provider-flow"]=["node","--test","tests/test_google_redirect_guard.mjs","tests/test_email_action_return.mjs"]
 def main():
     dst=Path(sys.argv[1]);dst.mkdir(parents=True,exist_ok=True)
@@ -24,6 +24,13 @@ def main():
             p=subprocess.run(SUITES[k],cwd=ROOT,env=env,stdout=f,stderr=subprocess.STDOUT)
         return k,p.returncode
     bad=[]
+    # Run the fixed-timeout backend HTTP/PDF fixtures away from the browser
+    # workload on small machines (the CI also runs backend tests separately).
+    if "backend" in wanted:
+        k,rc=run("backend")
+        print(("PASS" if rc==0 else "FAIL")+" "+k,flush=True)
+        if rc:bad.append(k)
+        wanted=[k for k in wanted if k!="backend"]
     with ThreadPoolExecutor(max_workers=3) as pool:
         for future in as_completed([pool.submit(run,k) for k in wanted]):
             k,rc=future.result()

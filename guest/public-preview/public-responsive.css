@@ -607,7 +607,7 @@ body[data-guest-auth] #sidebar .sidebar-account .pill {margin-block-start:4px}
 #info.guest-auth-chooser .auth-method-unavailable {font-size:11px;line-height:1.2;color:var(--muted);font-weight:500}
 #info.guest-auth-chooser .auth-method-status:empty {display:none}
 #info.guest-auth-chooser .auth-method-status:not(:empty) {text-align:start;line-height:1.35}
-#info.guest-auth-chooser [data-auth-method][aria-disabled="true"] {opacity:1;color:var(--muted);background:transparent}
+#info.guest-auth-chooser [data-auth-method]:is([aria-disabled="true"],[data-unavailable="true"]) {opacity:1;color:var(--muted);background:transparent}
 #info.guest-auth-chooser #dialog-title:focus {outline:none}
 @media(max-width:340px) {
   #info.guest-auth-chooser {padding:20px 16px}
@@ -631,3 +631,11 @@ body[data-guest-auth] #chat #entry #composer.public-guest-composer #voice:not(:d
 body[data-guest-auth] #chat #entry #composer #dictate {min-inline-size:44px;min-block-size:44px}
 body[data-guest-auth] #chat #entry #starter {font-size:14px;font-weight:600;min-inline-size:148px}
 body[data-guest-auth] #chat #entry #starter > i {display:none}
+
+/* First-party QR approval stays in the branded guest dialog. */
+#info.guest-qr-mode #guest-qr-picture {display:block;inline-size:min(208px,100%);block-size:auto;aspect-ratio:1;object-fit:contain;margin:.4rem auto;border:6px solid #fff;border-radius:8px;background:#fff}
+#info.guest-qr-mode #guest-qr-details {text-align:center}
+#info.guest-qr-mode #guest-qr-details p {margin:.25rem 0}
+#info.guest-qr-mode #guest-qr-code {font-family:ui-monospace,monospace;letter-spacing:.08em}
+#info.guest-qr-mode #guest-qr-explanation {font-size:.875rem;margin:.25rem 0;line-height:1.4}
+#info.guest-qr-mode #guest-qr-status {font-size:.875rem;line-height:1.4}

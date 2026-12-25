@@ -226,7 +226,7 @@ def fixture(guest, browser, touch, enabled):
             assert len(auth)==count and dialog.locator("input,textarea").count()==0
             assert dialog.bounding_box()["width"]<=416 and dialog.bounding_box()["x"]>=0
             links=dialog.locator("#dialog-actions a:visible")
-            expect(links).to_have_count(3) # genuine configured Google, QR and own email
+            expect(links).to_have_count(2) # genuine Google/email route; QR is an on-page action
             p.keyboard.press("Escape")
             expect(dialog).to_be_hidden(); expect(trigger).to_be_focused()
             trigger.click(); expect(dialog).to_be_visible()

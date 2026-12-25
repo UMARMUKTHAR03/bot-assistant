@@ -48,7 +48,7 @@ def run():
             expect(d.locator("#dialog-description")).to_have_count(1)
             expect(d).to_contain_text("ChatTPG is independent")
             expect(d.locator('a[data-auth-method="google"]')).to_be_visible()
-            expect(d.locator('a[data-auth-method="qr"]')).to_be_visible()
+            expect(d.locator('button[data-auth-method="qr"]')).to_be_enabled()
             expect(d.locator('a[data-auth-method="email"]')).to_be_visible()
             assert d.locator("[data-auth-method]").evaluate_all("xs=>xs.map(x=>x.dataset.authMethod)")==["google","apple","phone","qr","email"]
             assert not nav and p.url==APP and d.locator("input,textarea").count()==0
@@ -56,14 +56,17 @@ def run():
             expect(d.locator('a[data-auth-method="google"] img')).to_have_attribute("src","/auth/firebase/art/google-g.png")
             expect(d.locator('a[data-auth-method="google"]')).to_have_accessible_name("Continue with Google")
             expect(d.locator('a[data-auth-method="email"] svg')).to_be_visible()
-            expect(d.locator('a[data-auth-method="qr"] svg')).to_be_visible()
+            expect(d.locator('button[data-auth-method="qr"] svg')).to_be_visible()
             expect(d.locator('[role="status"]')).to_be_empty()
             for row in d.locator('[data-auth-method]').all():
                 box=row.bounding_box()
                 assert box["height"]>=44 and box["x"]>=0 and box["x"]+box["width"]<=width,box
             assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
             for method in ("apple","phone"):
-                d.locator('button[data-auth-method="'+method+'"]').click(force=True)
+                item=d.locator('button[data-auth-method="'+method+'"]')
+                expect(item).to_be_enabled()
+                item.focus();item.press("Enter")
+                expect(d.locator('[role="status"]')).to_contain_text("Apple sign-in" if method=="apple" else "Phone verification code sign-in")
                 expect(d.locator('[role="status"]')).to_contain_text("Service unavailable")
                 assert not nav
             d.get_by_role("button",name="Back",exact=True).click()
