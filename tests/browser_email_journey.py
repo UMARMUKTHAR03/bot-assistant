@@ -109,11 +109,12 @@ def run():
                 p.goto(origin+"/")
                 expect(p).to_have_url(origin+"/oxygen-app/")
                 p.locator("#demo-account-actions a[href$='#signup']" if signup_choice else "#demo-account-actions a:visible").first.click()
-                p.locator('#info a[data-auth-method="email"]').click()
+                p.locator("#guest-auth-email").fill(ADDRESS)
+                p.locator('#info form[data-auth-method="email"]').get_by_role("button",name="Continue with email").click()
                 expect(p).to_have_url(origin+"/auth/firebase/login"+("#signup" if signup_choice else ""))
                 email=p.get_by_label("Email address")
-                expect(email).to_be_focused();email.fill(ADDRESS)
-                expect(p.get_by_label("ChatTPG password",exact=True)).to_be_hidden()
+                expect(email).to_have_value(ADDRESS);expect(email).not_to_be_editable()
+                expect(p.get_by_label("ChatTPG password",exact=True)).to_be_focused()
                 return p,email
             def owner(c):
                 token=next(x["value"] for x in c.cookies() if x["name"]=="bot_session")
@@ -124,7 +125,7 @@ def run():
             def assert_no_session(c):
                 assert not any(x["name"]=="bot_session" for x in c.cookies())
             desktop=ctx(1363,936)
-            p,email=enter(desktop,True);email.press("Enter")
+            p,email=enter(desktop,True)
             pwd=p.get_by_label("ChatTPG password",exact=True)
             pwd.fill(PASS_A);p.locator("#auth-form button[type=submit]").click()
             expect(p.locator("#verification-return")).to_be_visible()
@@ -148,7 +149,7 @@ def run():
             expect(p).to_have_url(origin+"/");expect(p.locator(".chat")).to_be_visible()
             first=owner(desktop);p.wait_for_function("() => typeof chatReady !== 'undefined' && chatReady")
             mobile=ctx(390,844,registered=True)
-            p,email=enter(mobile);email.press("Enter");p.get_by_label("ChatTPG password",exact=True).fill(PASS_A)
+            p,email=enter(mobile);p.get_by_label("ChatTPG password",exact=True).fill(PASS_A)
             p.locator("#auth-form button[type=submit]").click()
             expect(p).to_have_url(origin+"/");assert owner(mobile)==first;p.wait_for_function("() => typeof chatReady !== 'undefined' && chatReady")
             recovery=ctx(390,844,registered=True)
@@ -160,7 +161,7 @@ def run():
             assert_no_session(recovery)
             # Simulated provider-hosted password change; the app never handles the link/code.
             p.evaluate("localStorage.setItem('qa-reset','yes')")
-            email.press("Enter");pwd=p.get_by_label("ChatTPG password",exact=True);pwd.fill(PASS_A)
+            pwd=p.get_by_label("ChatTPG password",exact=True);pwd.fill(PASS_A)
             p.locator("#auth-form button[type=submit]").click()
             expect(p.locator("#status")).to_contain_text("Could not sign in")
             assert_no_session(recovery)

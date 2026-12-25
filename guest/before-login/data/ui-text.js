@@ -31,6 +31,8 @@ Object.assign(oxygenDictionary,{
 
 Object.assign(oxygenDictionary,{
   "Guest research briefs are off in this build. Signing in does not run research.":"இந்தப் பதிப்பில் விருந்தினர் ஆராய்ச்சி அறிக்கைகள் கிடைக்காது. உள்நுழைவதால் ஆராய்ச்சி தொடங்காது.",
+  "Keep your conversations":"உங்கள் உரையாடல்களை வைத்திருங்கள்",
+  "Log in to save and revisit chats in your ChatTPG workspace.":"உங்கள் ChatTPG பணியிடத்தில் உரையாடல்களைச் சேமித்து மீண்டும் பார்க்க உள்நுழையுங்கள்.",
   "Sign in to open your ChatTPG workspace.":"உங்கள் ChatTPG பணியிடத்தைத் திறக்க உள்நுழையுங்கள்.",
   "Sign in to manage your ChatTPG account. Guest preferences stay in this browser.":"உங்கள் ChatTPG கணக்கை நிர்வகிக்க உள்நுழையுங்கள். விருந்தினர் விருப்பங்கள் இந்த உலாவியில் இருக்கும்.",
   "Clear messages from this tab without changing your saved preferences or account.":"சேமித்த விருப்பங்களையோ கணக்கையோ மாற்றாமல் இந்தத் தாவலில் உள்ள செய்திகளை அழிக்கலாம்.",

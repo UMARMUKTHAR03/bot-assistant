@@ -107,6 +107,10 @@ def run():
                     expect(page.locator("#auth-project")).to_be_visible()
                     expect(page.locator("#auth-project")).to_contain_text("not an OpenAI service")
                     expect(page.locator("#auth-project a")).to_have_attribute("href", REPO)
+                    expect(page.locator("#auth-password")).to_be_hidden()
+                    for btn in ("google","qr"):expect(page.locator("#"+btn+"-login")).to_be_visible()
+                    page.locator("#auth-email").fill("fixture@example.test")
+                    page.get_by_role("button",name="Continue with email",exact=True).click()
                     expect(page.locator("#auth-password")).to_have_accessible_name("ChatTPG password")
                     expect(page.locator("#auth-password")).to_have_attribute("aria-describedby", "auth-password-help")
                     expect(page.locator("#auth-password-help")).to_be_visible()
@@ -119,6 +123,7 @@ def run():
                     assert page.locator("#auth-password-help").evaluate("(e)=>Boolean(e.compareDocumentPosition(document.querySelector('#auth-password'))&Node.DOCUMENT_POSITION_FOLLOWING)")
                     assert page.locator("#auth-password-toggle").bounding_box()["height"]>=44
 
+                    page.get_by_role("button",name="Other sign-in methods").click()
                     for btn in ("google", "qr"):
                         expect(page.locator("#"+btn+"-login")).to_be_visible()
                     for btn in ("apple", "phone"):

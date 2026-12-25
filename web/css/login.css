@@ -99,7 +99,7 @@ body.oxygen-auth {
 .oxygen-auth :is(button[type=submit],#qr-approve,#qr-direct-login,#qr-close-tab,#check-verification){min-height:52px;background:var(--action);color:var(--bg);border-color:var(--action)}
 .oxygen-auth button:disabled{opacity:.55;cursor:default}
 .oxygen-auth .provider-list {display:grid;gap:.55rem}
-.oxygen-auth .provider-list:not(:has(button:not([hidden]))),.oxygen-auth .provider-list:not(:has(button:not([hidden])))+.auth-divider{display:none}
+.oxygen-auth .provider-list:not(:has(button:not([hidden]))),.oxygen-auth form:not(:has(.provider-list button:not([hidden]))) .auth-divider{display:none}
 .oxygen-auth .provider {display:flex;align-items:center;gap:.8rem;min-height:52px;text-align:left;padding:.6rem 1.15rem;background:var(--surface);font-size:1rem;font-weight:500}
 .oxygen-auth .provider :is(svg,.provider-mark,picture){display:block;width:20px;height:20px;object-fit:contain;flex:none;filter:none}
 .oxygen-auth .provider picture .apple {object-fit:contain}

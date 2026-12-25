@@ -127,7 +127,11 @@ function publicPreviewLimitHint(response) {
    }
    const data=await res.json();
    if(!data||typeof data.reply!=="string"||!data.reply.trim()||data.reply.length>6000)throw new SyntaxError();
-   const moveFocus=mayFocusReply(t,focusTarget);
+   // The unified guest transcript already announces updates through its
+   // polite log. Keep the user's composer/navigation focus on completion
+   // instead of focusing the full reply and drawing an unintended box for
+   // keyboard sends. Explicit keyboard navigation still uses normal focus.
+   const moveFocus=!document.body.dataset.guestAuth&&mayFocusReply(t,focusTarget);
    if(!finish(t))return;
    t.article.querySelector(".message-text").textContent=data.reply;
    t.article.append(previewReplyActions(data.reply));

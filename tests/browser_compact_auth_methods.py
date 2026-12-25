@@ -49,13 +49,13 @@ def run():
             expect(d).to_contain_text("ChatTPG is independent")
             expect(d.locator('a[data-auth-method="google"]')).to_be_visible()
             expect(d.locator('button[data-auth-method="qr"]')).to_be_enabled()
-            expect(d.locator('a[data-auth-method="email"]')).to_be_visible()
+            expect(d.locator('form[data-auth-method="email"]')).to_be_visible()
             assert d.locator("[data-auth-method]").evaluate_all("xs=>xs.map(x=>x.dataset.authMethod)")==["google","apple","phone","qr","email"]
-            assert not nav and p.url==APP and d.locator("input,textarea").count()==0
+            assert not nav and p.url==APP and d.locator("input[type=email]").count()==1 and d.locator("input:not([type=email]),textarea").count()==0
             assert d.bounding_box()["width"]<=width and d.bounding_box()["height"]<=height
             expect(d.locator('a[data-auth-method="google"] img')).to_have_attribute("src","/auth/firebase/art/google-g.png")
             expect(d.locator('a[data-auth-method="google"]')).to_have_accessible_name("Continue with Google")
-            expect(d.locator('a[data-auth-method="email"] svg')).to_be_visible()
+            expect(d.locator('form[data-auth-method="email"] input[type=email]')).to_be_visible()
             expect(d.locator('button[data-auth-method="qr"] svg')).to_be_visible()
             expect(d.locator('[role="status"]')).to_be_empty()
             for row in d.locator('[data-auth-method]').all():
@@ -73,16 +73,17 @@ def run():
             expect(d).to_be_hidden();expect(p).to_have_title("ChatTPG · Guest chat")
             p.locator("#demo-account-actions a[href$='#signup']").click()
             expect(p).to_have_title("Create your ChatTPG account")
-            expect(d.locator('a[data-auth-method="email"]')).to_have_attribute("href","/auth/firebase/login#signup")
+            expect(d.locator('form[data-auth-method="email"] input')).to_be_visible()
             p.keyboard.press("Escape")
             expect(d).to_be_hidden()
             expect(p.locator("#demo-account-actions a[href$='#signup']")).to_be_focused()
             trigger.click()
-            method=d.locator('a[data-auth-method="email"]');expect(method).to_be_visible()
-            method.click();expect(p.get_by_role("heading",name="Secure route fixture")).to_be_visible()
+            method=d.locator('form[data-auth-method="email"]');expect(method).to_be_visible()
+            method.locator("input").fill("test@example.test");method.get_by_role("button",name="Continue with email").click();expect(p.get_by_role("heading",name="Secure route fixture")).to_be_visible()
             assert len(nav)==1
             marker=p.evaluate("JSON.parse(sessionStorage.getItem('oxygen.auth.method.v1'))")
             assert marker["method"]=="email" and not marker["signup"]
+            assert "test@example.test" not in p.url
             if width==390:
                 # Config is not an authority for a different host. Fail closed
                 # before navigation and never show an active provider logo.

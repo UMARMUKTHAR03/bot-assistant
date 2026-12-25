@@ -71,7 +71,8 @@ def fixture(guest, browser, touch, enabled):
         # compact sidebar, not the standalone preview style.
         expect(anchor).to_have_css("font-size", "15px" if touch else "14px")
         assert anchor.bounding_box()["height"] >= (44 if touch else 36)
-        expect(p.locator("#sidebar .sidebar-account h2")).to_be_hidden()
+        expect(p.locator("#sidebar .sidebar-account h2")).to_have_text("Keep your conversations")
+        expect(p.locator("#sidebar .sidebar-account h2")).to_be_visible()
         anchor.click()
         expect(p.locator("#panel-title")).to_be_focused()
         expect(anchor).to_have_attribute("aria-current", "page")
@@ -223,10 +224,11 @@ def fixture(guest, browser, touch, enabled):
             expect(dialog).to_be_visible()
             expect(dialog).to_contain_text("ChatTPG is independent, not an OpenAI service.")
             expect(p).to_have_url(APP)
-            assert len(auth)==count and dialog.locator("input,textarea").count()==0
+            expect(dialog.locator("input[type=email]")).to_be_visible()
+            assert len(auth)==count and dialog.locator("input[type=email]").count()==1 and dialog.locator("input:not([type=email]),textarea").count()==0
             assert dialog.bounding_box()["width"]<=416 and dialog.bounding_box()["x"]>=0
             links=dialog.locator("#dialog-actions a:visible")
-            expect(links).to_have_count(2) # genuine Google/email route; QR is an on-page action
+            expect(links).to_have_count(1) # Google route; QR and address-only email are on-page actions
             p.keyboard.press("Escape")
             expect(dialog).to_be_hidden(); expect(trigger).to_be_focused()
             trigger.click(); expect(dialog).to_be_visible()
@@ -241,12 +243,14 @@ def fixture(guest, browser, touch, enabled):
             dialog.locator('[data-auth-method="phone"]').click(force=True)
             expect(dialog.locator('[role="status"]')).to_contain_text("Service unavailable")
             expect(p).to_have_url(APP); assert len(auth)==count
-            assert dialog.locator("input,textarea").count()==0
+            assert dialog.locator("input[type=email]").count()==1 and dialog.locator("input:not([type=email]),textarea").count()==0
             dialog.get_by_role("button", name="Back", exact=True).click()
             expect(dialog).to_be_hidden();expect(trigger).to_be_focused()
             trigger.click();expect(dialog).to_be_visible()
-            method=dialog.locator('a[data-auth-method="email"]')
-            gate(method,signup=signup)
+            method=dialog.locator('form[data-auth-method="email"]')
+            method.locator("input").fill("test@example.test");method.get_by_role("button",name="Continue with email").click()
+            expect(p).to_have_url(LOGIN+("#signup" if signup else ""))
+            expect(p.get_by_role("heading",name="Local login route fixture")).to_be_visible()
             marker=p.evaluate("JSON.parse(sessionStorage.getItem('oxygen.auth.method.v1'))")
             assert marker["method"]=="email" and marker["signup"]==signup
             assert len(auth)==count+1

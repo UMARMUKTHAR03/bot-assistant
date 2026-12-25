@@ -47,7 +47,10 @@ jobs:
           python -m tests.browser_auth_layout
           python -m tests.browser_google_mode
           python -m tests.browser_google_handoff
+          python -m tests.browser_auth_return_state
+          python -m tests.browser_protected_auth
           python -m tests.browser_email_steps
+          python -m tests.browser_guest_email_handoff
           python -m tests.browser_email_journey
           OXYGEN_QA_ENTRY_ONLY=1 python -m tests.browser_workspace_boot_navigation
           python -m tests.browser_auth_trust

@@ -147,7 +147,12 @@ def run():
                 for item in sidebar.locator('nav[aria-label="ChatTPG"] .nav-item').all():
                     assert item.bounding_box()["height"] >= 44
                     expect(item).to_have_css("font-size", "15px")
-                expect(sidebar.locator(".sidebar-account h2")).to_be_hidden()
+                expect(sidebar.locator(".sidebar-account h2")).to_have_text("Keep your conversations")
+                expect(sidebar.locator(".sidebar-account h2")).to_be_visible()
+                expect(sidebar.locator(".sidebar-account p")).to_contain_text("Log in to save and revisit chats")
+                expect(sidebar.locator(".sidebar-account p")).to_be_visible()
+                invitation=sidebar.locator(".sidebar-account")
+                assert invitation.evaluate("e=>{const h=e.querySelector('h2').getBoundingClientRect(),p=e.querySelector('p').getBoundingClientRect(),b=e.querySelector('a.pill').getBoundingClientRect(),r=e.getBoundingClientRect();return h.bottom<=p.top+1 && p.bottom<=b.top+1 && h.right<=r.right+1 && p.right<=r.right+1}")
                 expect(sidebar.locator(".sidebar-account .pill").first).to_be_visible()
                 expect(sidebar.locator(".sidebar-account .pill").first).to_have_attribute("href", "/auth/firebase/login")
                 if width==390:
@@ -176,7 +181,12 @@ def run():
                     box=item.bounding_box()
                     assert box and box["height"] >= (44 if touch else 36)
                     expect(item).to_have_css("font-size", "14px")
-                expect(sidebar.locator(".sidebar-account h2")).to_be_hidden()
+                expect(sidebar.locator(".sidebar-account h2")).to_have_text("Keep your conversations")
+                expect(sidebar.locator(".sidebar-account h2")).to_be_visible()
+                expect(sidebar.locator(".sidebar-account p")).to_contain_text("Log in to save and revisit chats")
+                expect(sidebar.locator(".sidebar-account p")).to_be_visible()
+                invitation=sidebar.locator(".sidebar-account")
+                assert invitation.evaluate("e=>{const h=e.querySelector('h2').getBoundingClientRect(),p=e.querySelector('p').getBoundingClientRect(),b=e.querySelector('a.pill').getBoundingClientRect(),r=e.getBoundingClientRect();return h.bottom<=p.top+1 && p.bottom<=b.top+1 && h.right<=r.right+1 && p.right<=r.right+1}")
                 if width==1363:
                     report_geometry(page,"1363x936 expanded sidebar","#sidebar,#sidebar .sidebar-head,#sidebar .brand,#close-sidebar,#sidebar nav[aria-label='ChatTPG'] .nav-item,#sidebar .sidebar-account .pill")
                 if os.getenv("OXYGEN_GUEST_SIDEBAR_CAPTURE") and width==1363:

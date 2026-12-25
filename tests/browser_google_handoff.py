@@ -43,8 +43,11 @@ def run():
             p=ctx.new_page();p.on("pageerror",lambda err:errors.append(str(err)))
             p.goto(APP);p.locator("#demo-account-actions a[href$='#signup']" if signup else "#demo-account-actions a:visible").first.click()
             expect(p.locator("#info.guest-auth-chooser")).to_be_visible()
+            p.locator("#guest-auth-email").fill("unsent@example.test")
             p.locator('#info a[data-auth-method="google"]').click()
             expect(p).to_have_url(LOGIN+("#signup" if signup else ""))
+            assert p.evaluate("sessionStorage.getItem('oxygen.auth.email-handoff.v1')") is None
+            assert "unsent@example.test" not in p.url
             if reviewed:
                 p.wait_for_function("window.modeLog.join(',')==='same-tab'")
                 assert p.evaluate("document.referrer")==ORIGIN+"/"
@@ -65,6 +68,12 @@ def run():
             # Reload or a direct URL is not an explicit guest provider choice.
             p.reload();expect(p.locator("#google-login")).to_be_visible()
             assert p.evaluate("modeLog")==[]
+            expect(p.locator("#auth-email")).to_be_hidden();expect(p.locator("#auth-password")).to_be_hidden()
+            p.get_by_role("button",name="Other sign-in methods").click()
+            expect(p).to_have_url(APP);expect(p.locator("#info.guest-auth-chooser")).to_be_visible()
+            expect(p.locator("#dialog-title")).to_have_text("Create your ChatTPG account" if signup else "Log in to ChatTPG")
+            expect(p.locator("#guest-auth-email")).to_have_value("")
+            p.keyboard.press("Escape")
             # Even a fresh UI hint without a distinct handoff may never auto-start.
             p.goto(APP)
             p.evaluate("""sessionStorage.setItem('oxygen.auth.method.v1',JSON.stringify({method:'google',signup:false,expiresAt:Date.now()+60000}))""")

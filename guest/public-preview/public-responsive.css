@@ -516,8 +516,10 @@ body[data-guest-auth] #sidebar .sidebar-account {
   padding-block-start:12px;
   border-block-start:1px solid var(--line);
 }
-body[data-guest-auth] #sidebar .sidebar-account h2,
-body[data-guest-auth] #sidebar .sidebar-account p {display:none}
+body[data-guest-auth] #sidebar .sidebar-account {flex:0 0 auto;min-inline-size:0;overflow-wrap:anywhere}
+body[data-guest-auth] #sidebar .sidebar-account h2 {display:block;margin:0 0 7px;font-size:16px;line-height:1.3;font-weight:650;color:var(--fg)}
+body[data-guest-auth] #sidebar .sidebar-account p {display:block;margin:0 0 9px;font-size:13px;line-height:1.4;color:var(--muted)}
+/* Published guest drawer only; collapsed rail has no account-invitation row. */
 body[data-guest-auth] #sidebar .sidebar-account .pill {margin-block-start:4px}
 @media(min-width:768px) and (pointer:fine) {
   body[data-guest-auth] #rail-open,
@@ -639,3 +641,13 @@ body[data-guest-auth] #chat #entry #starter > i {display:none}
 #info.guest-qr-mode #guest-qr-code {font-family:ui-monospace,monospace;letter-spacing:.08em}
 #info.guest-qr-mode #guest-qr-explanation {font-size:.875rem;margin:.25rem 0;line-height:1.4}
 #info.guest-qr-mode #guest-qr-status {font-size:.875rem;line-height:1.4}
+
+/* Own address-only entry, distinct from the protected password document. */
+#info.guest-auth-chooser form.guest-email-entry {display:grid;grid-template-columns:minmax(0,1fr);gap:8px;justify-items:stretch;padding:0;text-align:start;width:100%;min-width:0;margin:0}
+#info.guest-auth-chooser .guest-email-divider {display:flex;align-items:center;gap:10px;color:var(--muted);font-size:12px;margin-block:6px 2px;font-weight:550}
+#info.guest-auth-chooser .guest-email-divider::before,#info.guest-auth-chooser .guest-email-divider::after {content:"";flex:1;min-width:8px;border-block-start:1px solid var(--line)}
+#info.guest-auth-chooser .guest-email-entry label {font-size:13px;font-weight:550;color:var(--ink);margin:0}
+#info.guest-auth-chooser .guest-email-entry input {box-sizing:border-box;width:100%;min-width:0;min-height:48px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);font:inherit;font-size:16px}
+#info.guest-auth-chooser .guest-email-entry input:focus-visible {outline:2px solid #478691;outline-offset:1px}
+#info.guest-auth-chooser .guest-email-entry input[aria-invalid="true"] {border-color:#a84545}
+#info.guest-auth-chooser .guest-email-entry .guest-email-continue {justify-content:center;min-height:48px;background:#296a73;color:#fff;border:1px solid #296a73;font-weight:600}

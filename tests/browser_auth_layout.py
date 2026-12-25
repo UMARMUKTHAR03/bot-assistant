@@ -98,7 +98,7 @@ def run():
                 assert page.locator("html").evaluate("e=>getComputedStyle(e).colorScheme")=="light"
                 expect(page.locator(".auth-footer")).to_contain_text("Sign-in provided by Firebase.")
                 expect(page.locator("#auth-form")).to_be_visible()
-                for selector in ("#google-login", "#qr-login", "#auth-email", "#auth-password", '#auth-form button[type="submit"]'):
+                for selector in ("#google-login", "#qr-login", "#auth-email", '#auth-form button[type="submit"]'):
                     box = page.locator(selector).bounding_box()
                     assert 44 <= box["height"] <= 50, (selector,box)
                     assert box["width"] <= 348, (selector,box)
@@ -114,6 +114,7 @@ def run():
                     expect(page.locator("#phone-panel")).to_be_hidden()
                     assert not calls and not off_origin
 
+                expect(page.locator("#auth-password")).to_be_hidden()
                 expect(page.locator("#auth-password-help")).to_contain_text("Never enter your Google, Apple or ChatGPT password")
                 capture("login")
                 if width==390 and theme=="light":
@@ -136,9 +137,14 @@ def run():
                     expect(page.locator("#status")).to_contain_text("window closed")
                     intent_is()
                     set_intent("google-drive")
+                page.locator("#auth-email").fill("fixture@example.test")
+                page.get_by_role("button",name="Continue with email",exact=True).click()
+                expect(page.locator("#auth-password")).to_be_visible()
                 page.locator("#auth-password").fill("fixture-only-password")
                 page.locator("#auth-password-toggle").click()
                 expect(page.locator("#auth-password")).to_have_attribute("type", "text")
+                page.get_by_role("button",name="Other sign-in methods").click()
+                expect(page.locator("#auth-password")).to_be_hidden();expect(page.locator("#auth-password")).to_have_value("")
                 page.locator("#qr-login").click()
                 expect(page.locator("#qr-panel")).to_be_visible()
                 expect(page.locator("#auth-form")).to_be_hidden()
@@ -169,6 +175,7 @@ def run():
                 compact()
                 capture("signup")
                 page.get_by_label("Email address").fill("fixture@example.test")
+                page.get_by_role("button",name="Continue with email",exact=True).click()
                 page.get_by_label("ChatTPG password", exact=True).fill("fixture-only-password")
                 page.get_by_role("button", name="Create account", exact=True).click()
                 expect(page.locator("#verification-return")).to_be_visible()
@@ -179,6 +186,7 @@ def run():
                 page.locator("#return-login").click()
                 expect(page.get_by_role("heading", name="Log in to ChatTPG")).to_be_visible()
                 page.get_by_label("Email address").fill("fixture@example.test")
+                page.get_by_role("button",name="Continue with email",exact=True).click()
                 page.get_by_label("ChatTPG password", exact=True).fill("fixture-only-password")
                 page.locator("#reset-password").click()
                 expect(page.locator("#status")).to_contain_text("If an eligible account exists")

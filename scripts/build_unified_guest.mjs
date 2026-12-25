@@ -67,7 +67,8 @@ writeFileSync(entryPage,markup
   .replaceAll('href="#signup"','hidden data-signup-gate href="/auth/firebase/login"')
   .replaceAll("Try the demo sign-in flow. This preview does not browse, compare sources or save research reports.","Guest research briefs are off in this build. Signing in does not run research.")
   .replaceAll("Learn more about preview data","Data use")
-  .replaceAll("Try a sample workspace without creating an account.","Sign in to open your ChatTPG workspace.")
+  .replaceAll("Make ChatTPG yours","Keep your conversations")
+  .replaceAll("Try a sample workspace without creating an account.","Log in to save and revisit chats in your ChatTPG workspace.")
   .replace("Public ChatTPG Chat and dictation preview. Accounts and search are off.","Public ChatTPG guest chat, dictation and account sign-in.")
   .replace("Limited public Chat and dictation. Voice calls, web search and accounts are off.",'<a href="https://github.com/UMARMUKTHAR03/bot-assistant" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">ChatTPG</a> · Independent, not an OpenAI service.'));
 

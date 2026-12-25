@@ -62,7 +62,9 @@ def exercise(page):
                ("What is my favourite colour?","Blue."),
                ("Next question","Next answer"))
     for i,(question,reply) in enumerate(exchanges):
-        send(question)
+        if i==1:
+            field.fill(question);page.locator("#send").click()
+        else:send(question)
         assert count()==i+1
         expect(stop).to_be_visible()
         ctx = page.evaluate("calls.at(-1).body.context")
@@ -74,6 +76,18 @@ def exercise(page):
         expect(page.locator(".assistant b.guest-response-label").last).to_have_text("Assistant reply")
         expect(page.locator(".assistant b.guest-response-label img")).to_have_count(0)
         expect(last).to_have_css("box-shadow","none")
+        expect(last).not_to_be_focused()
+        expect(last).to_have_css("outline-style","none")
+        expect(page.locator("#messages")).to_have_attribute("role","log")
+        expect(page.locator("#messages")).to_have_attribute("aria-live","polite")
+        if page.viewport_size["width"]>1000:
+            expect(field).to_be_focused()
+            if i==0:
+                # Deliberate focus still gets the accessible keyboard ring;
+                # only unsolicited movement onto new replies is removed.
+                last.focus();expect(last).to_be_focused()
+                expect(last).to_have_css("outline-style","solid")
+                field.focus()
     send("திரும்ப முயற்சி")
     stop.click()
     assert page.evaluate("calls.at(-1).signal.aborted") and count()==5

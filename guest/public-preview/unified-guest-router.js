@@ -45,13 +45,16 @@ navigate=function(key,category="") {
 // links keep their existing fixed auth routes and intent behavior. The chooser
 // never receives credentials; its links lead to ChatTPG's actual auth page.
 let authChooserTrigger = null, chooserVersion=0, guestTitleBeforeAuth="";
-const authMethodKey="oxygen.auth.method.v1",googleHandoffKey="oxygen.auth.google-handoff.v1";
-function clearAuthMethod(){try{sessionStorage.removeItem(authMethodKey);sessionStorage.removeItem(googleHandoffKey);}catch{}}
+const authMethodKey="oxygen.auth.method.v1",googleHandoffKey="oxygen.auth.google-handoff.v1",emailHandoffKey="oxygen.auth.email-handoff.v1";
+function clearAuthMethod(){try{sessionStorage.removeItem(authMethodKey);sessionStorage.removeItem(googleHandoffKey);sessionStorage.removeItem(emailHandoffKey);}catch{}}
 function chooserMark(){const mark=document.createElement("img");mark.src="./assets/oxygen-mark.svg";mark.alt="";mark.width=24;mark.height=24;return mark;}
+function guestAuthDescription(signup){
+  return (signup?"Create an account to keep your conversations. ":"Continue to your ChatTPG workspace. ")+"ChatTPG is independent, not an OpenAI service.";
+}
 function paintAuthChoices(signup=false){
   $("dialog-title").removeAttribute("tabindex");
   presentDialog({title:signup?"Create your ChatTPG account":"Log in to ChatTPG",
-    text:"ChatTPG is independent, not an OpenAI service.",mark:chooserMark(),requiresAccount:false});
+    text:guestAuthDescription(signup),mark:chooserMark(),requiresAccount:false});
   paintMethods(signup);
 }
 // Fixed, local artwork; use the existing reviewed Google mark only on the
@@ -199,16 +202,60 @@ modal.addEventListener("cancel",event=>{
 });
 // On a page navigation, stop polling; unmatched/abandoned server grants expire.
 window.addEventListener("pagehide",()=>{
+  const email=document.getElementById("guest-auth-email");if(email)email.value="";
   if(guestQR){guestQRStopClock(guestQR);guestQR.picture.removeAttribute("src");guestQR.code.textContent="";guestQR=null;}
 });
 window.addEventListener("pageshow",event=>{
-  if(event.persisted&&modal.open&&modal.classList.contains("guest-qr-mode"))modal.close();
+  if(event.persisted&&modal.open&&modal.classList.contains("guest-auth-chooser"))modal.close();
 });
+// Address-only guest form. No password, OTP, account lookup or provider call
+// occurs here. The actual credential flow remains on ChatTPG's auth document.
+function guestEmailEntry(signup,target,status){
+  const entry=document.createElement("form");entry.className="guest-email-entry";entry.dataset.authMethod="email";
+  entry.setAttribute("aria-label","Continue with your ChatTPG email");entry.noValidate=true;
+  const divider=document.createElement("div");divider.className="guest-email-divider";divider.textContent="Or use your email";
+  divider.setAttribute("aria-hidden","true");
+  const label=document.createElement("label");label.htmlFor="guest-auth-email";label.textContent="Email address for ChatTPG";
+  const email=document.createElement("input");email.id=label.htmlFor;email.type="email";email.required=true;
+  email.maxLength=254;email.autocomplete="email";email.autocapitalize="none";email.spellcheck=false;email.placeholder="Email address";
+  // No field name: even if script handling failed, there is no address to serialize.
+  const send=document.createElement("button");send.type="submit";send.className="pill primary guest-email-continue";
+  send.textContent="Continue";send.setAttribute("aria-label","Continue with email");
+  entry.append(divider,label,email,send);
+  email.addEventListener("input",()=>{email.removeAttribute("aria-invalid");status.textContent="";delete status.dataset.emailValidation;});
+  entry.addEventListener("submit",event=>{
+    event.preventDefault();
+    const address=email.value.trim();
+    if(!address||address.length>254||!/^[\x21-\x7e]+$/.test(address)||!/^\S+@[^\s@]+\.[^\s@]+$/.test(address)||!email.validity.valid){
+      email.setAttribute("aria-invalid","true");status.dataset.emailValidation="true";
+      status.textContent="Enter a valid email address for your ChatTPG account.";email.focus();return;
+    }
+    const dest=new URL(target,location.origin);
+    if(dest.origin!==location.origin||dest.pathname!=="/auth/firebase/login"||dest.search||dest.hash!==(signup?"#signup":"")){
+      status.textContent="This sign-in route is unavailable.";return;
+    }
+    clearAuthMethod();
+    try{
+      sessionStorage.setItem(authMethodKey,JSON.stringify({method:"email",signup,expiresAt:Date.now()+120000}));
+      if(event.isTrusted){
+        const value=JSON.stringify({address,signup,issuedAt:Date.now()});
+        sessionStorage.setItem(emailHandoffKey,value);
+        setTimeout(()=>{try{if(sessionStorage.getItem(emailHandoffKey)===value)sessionStorage.removeItem(emailHandoffKey);}catch{}},30000);
+      }
+    }catch{}
+    // Forward only an origin referrer to the exact first-party auth route;
+    // the address is never a navigation parameter or a form submission.
+    email.value="";send.disabled=true;
+    const next=document.createElement("a");next.href=dest.href;next.referrerPolicy="origin";next.hidden=true;
+    document.body.append(next);next.click();next.remove();
+  });
+  return {entry,input:email};
+}
 async function paintMethods(signup){
   const version=++chooserVersion;clearAuthMethod();
   const actions=$("dialog-actions"), title=$("dialog-title"), description=$("dialog-description");
   title.textContent=signup?"Create your ChatTPG account":"Log in to ChatTPG";
-  description.textContent="ChatTPG is independent, not an OpenAI service.";
+  description.textContent=guestAuthDescription(signup);
   actions.replaceChildren();
   const status=document.createElement("p");status.className="auth-method-status";status.setAttribute("role","status");
   status.textContent="Checking available sign-in methods…";
@@ -243,6 +290,10 @@ async function paintMethods(signup){
         methodContent(item,method,labels[method],true);item.onclick=()=>showGuestQR(signup);
         first??=item;continue;
       }
+      if(method==="email"){
+        const {entry,input}=guestEmailEntry(signup,target,status);
+        methodLinks[method].replaceWith(entry);first??=input;continue;
+      }
       const link=document.createElement("a");link.className="pill";link.href=target;link.dataset.authMethod=method;
       methodContent(link,method,labels[method],true);
       // The auth document may run the already-reviewed redirect mode only
@@ -253,7 +304,7 @@ async function paintMethods(signup){
       link.addEventListener("click",event=>{
         if(!inPage(event)||event.defaultPrevented)return;
         try{
-          sessionStorage.removeItem(googleHandoffKey);
+          sessionStorage.removeItem(googleHandoffKey);sessionStorage.removeItem(emailHandoffKey);
           sessionStorage.setItem(authMethodKey,JSON.stringify({method,signup,expiresAt:Date.now()+120000}));
           if(reviewedGoogle&&event.isTrusted&&(!navigator.userActivation||navigator.userActivation.isActive))
             sessionStorage.setItem(googleHandoffKey,JSON.stringify({issuedAt:Date.now(),signup}));
@@ -278,7 +329,7 @@ for (const link of document.querySelectorAll("#demo-account-actions a[href], #de
   link.addEventListener("click",event=>{
     if (!inPage(event) || event.defaultPrevented || link.hidden || !document.body.dataset.guestAuth) return;
     event.preventDefault();
-    guestTitleBeforeAuth=document.title;
+    if(!authChooserTrigger||!guestTitleBeforeAuth)guestTitleBeforeAuth=document.title;
     authChooserTrigger=link;
     modal.classList.add("guest-auth-chooser");
     modal.setAttribute("aria-describedby","dialog-description");
@@ -288,7 +339,10 @@ for (const link of document.querySelectorAll("#demo-account-actions a[href], #de
   });
 }
 modal.addEventListener("close",()=>{
-  if(!authChooserTrigger) return;
+  if(!authChooserTrigger||modal.open)return;
+  // Closing the chooser discards the address immediately, even while the
+  // closed dialog's DOM remains present until its next render.
+  const email=document.getElementById("guest-auth-email");if(email)email.value="";
   if(guestQR){const run=guestQR;guestQR=null;guestQRStopClock(run);run.picture.removeAttribute("src");run.code.textContent="";
     if(run.grant&&!run.busy)void guestQRPost("cancel",run.grant).catch(()=>{});
   }
@@ -303,3 +357,14 @@ window.addEventListener("hashchange",()=>paintPreviewRoute());
 applyOxygenLocale();
 paintPreviewRoute(false);
 controls();
+try{
+  const key="oxygen.auth.return-picker.v1",raw=sessionStorage.getItem(key);sessionStorage.removeItem(key);
+  if(raw){
+    const v=JSON.parse(raw),age=Date.now()-v.issuedAt;
+    if(Object.keys(v).sort().join(",")==="issuedAt,signup"&&typeof v.signup==="boolean"&&Number.isSafeInteger(v.issuedAt)&&age>=0&&age<=30000){
+      const signup=v.signup&&document.body.dataset.guestAuth==="signup";
+      const trigger=document.querySelector(signup?"#demo-account-actions a[href$='#signup']:not([hidden])":"#demo-account-actions a[href='/auth/firebase/login']:not([hidden])");
+      trigger?.click();
+    }
+  }
+}catch{}

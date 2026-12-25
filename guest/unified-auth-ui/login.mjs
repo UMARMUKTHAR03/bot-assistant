@@ -28,15 +28,29 @@ reviewConnectorIntent();
 document.querySelectorAll('a[href="/oxygen-app/"]').forEach(link=>link.addEventListener("click",clearConnectorIntent));
 const form=document.querySelector("form"), status=document.querySelector("#status");
 // The UI preference alone never launches or authorizes authentication.
-let selectedMethod=null,explicitGoogleHandoff=false;
+let selectedMethod=null,explicitGoogleHandoff=false,handedEmail=null,authEntry="protected";
 try {
   const key="oxygen.auth.method.v1", raw=sessionStorage.getItem(key);
   sessionStorage.removeItem(key);
   if(raw){
     const v=JSON.parse(raw),now=Date.now();
-    if(["google","qr","apple","phone","email"].includes(v.method)&&typeof v.signup==="boolean"&&v.signup===(location.hash==="#signup")&&["","#signup"].includes(location.hash)&&Number.isSafeInteger(v.expiresAt)&&v.expiresAt>now&&v.expiresAt<=now+120000) selectedMethod=v.method;
+    if(["google","qr","apple","phone","email"].includes(v.method)&&typeof v.signup==="boolean"&&v.signup===(location.hash==="#signup")&&["","#signup"].includes(location.hash)&&Number.isSafeInteger(v.expiresAt)&&v.expiresAt>now&&v.expiresAt<=now+120000){selectedMethod=v.method;authEntry="guest";}
   }
  }catch{}
+// Consume the address-only preference once. It is neither an identity check
+// nor a permission to request verification or submit credentials.
+try{
+  const key="oxygen.auth.email-handoff.v1",raw=sessionStorage.getItem(key);
+  sessionStorage.removeItem(key);
+  if(raw){
+    const v=JSON.parse(raw),age=Date.now()-v.issuedAt;
+    if(selectedMethod==="email"&&location.pathname==="/auth/firebase/login"&&!location.search&&
+      ["","#signup"].includes(location.hash)&&document.referrer===location.origin+"/"&&
+      performance.getEntriesByType("navigation")[0]?.type==="navigate"&&Object.keys(v).sort().join(",")==="address,issuedAt,signup"&&
+      typeof v.signup==="boolean"&&v.signup===(location.hash==="#signup")&&Number.isSafeInteger(v.issuedAt)&&age>=0&&age<=30000&&
+      typeof v.address==="string"&&v.address.length<=254&&/^[\x21-\x7e]+$/.test(v.address)&&/^\S+@[^\s@]+\.[^\s@]+$/.test(v.address))handedEmail=v.address;
+  }
+}catch{}
 // Independently consume a fresh, exact first-party click handoff. Neither
 // marker grants an identity/session, influences the selected Google account,
 // or substitutes for the Firebase SDK and the strict server verification.
@@ -51,6 +65,26 @@ try{
       typeof v.signup==="boolean"&&v.signup===(location.hash==="#signup")&&Number.isSafeInteger(v.issuedAt)&&age>=0&&age<=15000;
   }
 }catch{}
+
+// Preserve only the harmless view choice in this own history entry. Refresh
+// and browser Back must not rehydrate the general chooser, a private address,
+// or an automatic provider launch. The actual SDK/session remains authoritative.
+const ownAuthViewRoute=location.pathname==="/auth/firebase/login"&&!location.search&&["","#signup"].includes(location.hash);
+function rememberAuthView(method){
+  if(!ownAuthViewRoute||!["email","google"].includes(method))return;
+  try{const old=history.state;history.replaceState({...((old&&typeof old==="object"&&!Array.isArray(old))?old:{}),
+    oxygenAuthEntry:authEntry,oxygenAuthView:{method,signup:location.hash==="#signup"}},"",location.href);}catch{}
+}
+if(ownAuthViewRoute){
+  try{
+    const prior=history.state?.oxygenAuthView;
+    if(!selectedMethod&&["guest","protected"].includes(history.state?.oxygenAuthEntry))authEntry=history.state.oxygenAuthEntry;
+    if(!selectedMethod&&prior&&Object.keys(prior).sort().join(",")==="method,signup"&&["email","google"].includes(prior.method)&&
+       typeof prior.signup==="boolean"&&prior.signup===(location.hash==="#signup"))selectedMethod=prior.method;
+    if(selectedMethod)rememberAuthView(selectedMethod);
+    else history.replaceState({...((history.state&&typeof history.state==="object")?history.state:{}),oxygenAuthEntry:authEntry},"",location.href);
+  }catch{}
+}
 
 try {
   const response=await fetch("/auth/firebase/config",{credentials:"same-origin",cache:"no-store",redirect:"error"});
@@ -138,11 +172,14 @@ try {
     if(automatic&&!useRedirect)return;
     checking=true;google.disabled=true;form.setAttribute("aria-busy","true");hidePassword();form.elements.password.value="";status.textContent=useRedirect?"Opening Google in this tab…":"Opening the Google sign-in window…";
     try{
+      if(useRedirect&&ownAuthViewRoute){
+        try{sessionStorage.setItem("oxygen.auth.redirect-view.v1",JSON.stringify({entry:authEntry,signup:location.hash==="#signup",issuedAt:Date.now()}));}catch{}
+      }
       const result=useRedirect ? await flow.startGoogleRedirect() : await flow.googleLogin();
       if(result==="onboarding_required")showSetup();else if(result==="signed_in_for_qr")showPhoneReady();
       else if(automatic){offerPopup();status.textContent="If Google did not open, continue with the Google popup.";}
     }
-    catch(error){if(["auth/popup-closed-by-user","auth/cancelled-popup-request"].includes(error?.code))clearConnectorIntent();if(useRedirect)offerPopup();showLoginFailure(status,error,"google");}
+    catch(error){try{sessionStorage.removeItem("oxygen.auth.redirect-view.v1");}catch{}if(["auth/popup-closed-by-user","auth/cancelled-popup-request"].includes(error?.code))clearConnectorIntent();if(useRedirect)offerPopup();showLoginFailure(status,error,"google");}
     finally{checking=false;google.disabled=false;form.removeAttribute("aria-busy");}
   };
   google.addEventListener("click",()=>launchGoogle());
@@ -317,8 +354,40 @@ try {
   cancel.addEventListener("click",async()=>{clearConnectorIntent();try{await flow.cancelVerification();}catch{}restore("Verification check cancelled. Sign in again.");});
   document.addEventListener("visibilitychange",()=>{if(!document.hidden&&autoCheck)void verify();});
   window.addEventListener("focus",()=>{if(autoCheck)void verify();});
-  window.addEventListener("pagehide",()=>{clearResetTimer();flow.cancelOnboarding?.();clearPhoneUI();clearQR();profileForm.reset();void flow.cancelVerification().catch(()=>{});});
-  if(useRedirect && flow.hasGoogleRedirect()){
+  window.addEventListener("pagehide",()=>{clearResetTimer();flow.cancelOnboarding?.();clearPhoneUI();clearQR();profileForm.reset();hidePassword();form.elements.password.value="";form.elements.email.value="";void flow.cancelVerification().catch(()=>{});});
+  window.addEventListener("pageshow",event=>{if(event.persisted&&selectedMethod==="email")location.reload();});
+  const returnGuestMethods=()=>{
+    if(checking||form.getAttribute("aria-busy")==="true")return;
+    hidePassword();form.elements.password.value=form.elements.email.value="";
+    try{
+      for(const key of ["oxygen.auth.method.v1","oxygen.auth.google-handoff.v1","oxygen.auth.email-handoff.v1"])sessionStorage.removeItem(key);
+      sessionStorage.setItem("oxygen.auth.return-picker.v1",JSON.stringify({signup:signupMode,issuedAt:Date.now()}));
+    }catch{}
+    if(authEntry==="protected"&&ownAuthViewRoute){
+      try{sessionStorage.removeItem("oxygen.auth.return-picker.v1");history.replaceState({oxygenAuthEntry:"protected"},"",location.href);}catch{}
+      location.reload();
+    }else location.replace("/oxygen-app/");
+  };
+  const returningGoogle=useRedirect&&flow.hasGoogleRedirect();
+  if(returningGoogle&&!qrPhone&&ownAuthViewRoute){
+    try{
+      const key="oxygen.auth.redirect-view.v1",raw=sessionStorage.getItem(key);sessionStorage.removeItem(key);
+      if(raw){const v=JSON.parse(raw),age=Date.now()-v.issuedAt;
+        if(Object.keys(v).sort().join(",")==="entry,issuedAt,signup"&&["guest","protected"].includes(v.entry)&&
+           v.signup===(location.hash==="#signup")&&Number.isSafeInteger(v.issuedAt)&&age>=0&&age<=600000)authEntry=v.entry;}
+    }catch{}
+    selectedMethod="google";rememberAuthView("google");
+  }else{try{sessionStorage.removeItem("oxygen.auth.redirect-view.v1");}catch{}}
+  const googleOnly=selectedMethod==="google"&&!google.hidden&&!qrPhone;
+  if(googleOnly){
+    // Returning from a cancelled reviewed provider attempt must also keep
+    // this same purpose-specific Google surface, not reveal other fields.
+    for(const item of form.querySelectorAll(".provider-list > button:not(#google-login),.auth-divider,#auth-email-mode,.auth-field,#auth-provider-availability,#auth-unavailable-info,#signup-notice,.auth-links > *,button[type=submit]"))item.hidden=true;
+    form.elements.email.disabled=form.elements.password.disabled=true;
+    const others=document.createElement("button");others.type="button";others.textContent="Other sign-in methods";
+    form.querySelector(".auth-links").append(others);others.onclick=returnGuestMethods;
+  }
+  if(returningGoogle){
     status.textContent="Finishing Google sign-in…";
     let result;
     try {result=await flow.finishGoogleRedirect();}
@@ -327,13 +396,7 @@ try {
     else if(result==="signed_in_for_qr")showPhoneReady();
     else if(result==="no_redirect"){form.hidden=false;offerPopup();status.textContent="Choose a sign-in method to continue.";}
   }else{
-    if(selectedMethod==="google"&&!google.hidden){
-      // No repeated choice list: only the selected provider and an explicit
-      // switch back to the other methods. Firebase owns the provider screen.
-      for(const item of form.querySelectorAll(".provider-list > button:not(#google-login),.auth-divider,#auth-email-mode,.auth-field,#auth-provider-availability,#auth-unavailable-info,#signup-notice,.auth-links > *,button[type=submit]"))item.hidden=true;
-      form.elements.email.disabled=form.elements.password.disabled=true;
-      const others=document.createElement("button");others.type="button";others.textContent="Other sign-in methods";
-      form.querySelector(".auth-links").append(others);others.onclick=()=>location.reload();
+    if(googleOnly){
       if(explicitGoogleHandoff&&useRedirect&&config.googleRedirectEnabled===true&&config.expectedOrigin===location.origin){
         // The guest click already selected Google. The secure auth route
         // remains in place to run Firebase's reviewed redirect implementation.
@@ -345,9 +408,10 @@ try {
       google.focus({preventScroll:false});
     }else {
     form.hidden=false;status.textContent="";
-    // An explicit guest email choice opens a dedicated first step on the real
-    // ChatTPG auth origin. Nothing is transmitted or persisted on this step.
-    if(selectedMethod==="email"){
+    // Protected feature/direct auth is a different entry surface: display
+    // genuine method options and the address first, not a raw password form.
+    // A guest email selection skips those repeated provider choices.
+    if(selectedMethod==="email"||(!selectedMethod&&ownAuthViewRoute&&!qrPhone)){
       const email=form.elements.email, password=form.elements.password, field=password.closest(".auth-field");
       const submit=form.querySelector("button[type=submit]"), submitLabel=submit.textContent;
       const passwordHelp=document.querySelector("#auth-password-help");
@@ -355,26 +419,36 @@ try {
       const change=document.createElement("button");change.type="button";change.textContent="Change email";change.hidden=true;
       const others=document.createElement("button");others.type="button";others.textContent="Other sign-in methods";
       form.querySelector(".auth-links").prepend(change,others);
-      others.onclick=()=>{password.value="";location.reload();};
-      form.querySelector(".provider-list").hidden=true;form.querySelector(".auth-divider").hidden=true;
-      document.querySelector("#auth-provider-availability").hidden=true;document.querySelector("#auth-unavailable-info").hidden=true;
-      const first=()=>{
+      const gateChoices=authEntry==="protected";
+      const choices=[...form.querySelectorAll(".provider-list,.auth-divider,#auth-provider-availability,#auth-unavailable-info")].map(node=>({node,hidden:node.hidden}));
+      const toggleChoices=show=>choices.forEach(({node,hidden})=>node.hidden=!show||hidden);
+      const first=(focus=true)=>{
         step=1;email.readOnly=false;password.value="";hidePassword();password.disabled=true;field.hidden=true;
-        change.hidden=true;submit.textContent="Continue with email";status.textContent="";email.focus();
+        toggleChoices(gateChoices);others.hidden=gateChoices;change.hidden=true;submit.textContent="Continue with email";
+        status.textContent="";if(focus)email.focus();
       };
-      change.onclick=first;
+      const second=()=>{
+        step=2;email.readOnly=true;field.hidden=false;password.disabled=false;change.hidden=false;
+        toggleChoices(false);others.hidden=false;submit.textContent=submitLabel;
+        status.textContent=signupMode?"Create a password for your new ChatTPG account.":"Enter the password for your ChatTPG account.";
+        password.setAttribute("aria-describedby",passwordHelp.id);password.focus();
+      };
+      change.onclick=()=>first();
+      others.onclick=gateChoices?()=>{if(checking)return;email.value="";first();}:returnGuestMethods;
       form.addEventListener("submit",event=>{
         if(step!==1)return;
         event.preventDefault();event.stopImmediatePropagation();
         if(!email.reportValidity())return;
-        step=2;email.readOnly=true;field.hidden=false;password.disabled=false;change.hidden=false;
-        submit.textContent=submitLabel;
-        status.textContent=signupMode?"Create a password for your new ChatTPG account.":"Enter the password for your ChatTPG account.";
-        password.setAttribute("aria-describedby",passwordHelp.id);password.focus();
+        second();
       },true);
-      first();
+      // Display a validated address from the immediate own navigation only;
+      // the separate password submit still performs the genuine Firebase auth.
+      if(handedEmail!==null&&config.expectedOrigin===location.origin){
+        email.value=handedEmail;handedEmail=null;
+        if(email.validity.valid)second();else{email.value="";first();}
+      }else first(!gateChoices);
     }
-    const target=selectedMethod==="google"?document.querySelector("#google-login"):selectedMethod==="qr"?document.querySelector("#qr-login"):selectedMethod==="apple"?document.querySelector("#apple-login"):selectedMethod==="phone"?document.querySelector("#phone-login"):selectedMethod==="email"?document.querySelector("#auth-email"):null;
+    const target=selectedMethod==="google"?document.querySelector("#google-login"):selectedMethod==="qr"?document.querySelector("#qr-login"):selectedMethod==="apple"?document.querySelector("#apple-login"):selectedMethod==="phone"?document.querySelector("#phone-login"):null;
     if(target&&!target.hidden&&!target.disabled)target.focus({preventScroll:false});
     }
   }

@@ -8,17 +8,17 @@
 <p id="qr-phone-instructions" hidden>Sign in on this phone, then return to the QR approval tab. Signing in alone does not approve the laptop.</p>
 <p id="status" role="status" aria-live="polite" aria-atomic="true">Loading sign-in…</p>
 <form id="auth-form" hidden aria-label="Log in to ChatTPG">
-<p id="auth-provider-availability" hidden aria-live="polite"></p>
-<div id="auth-unavailable-info" class="auth-unavailable-info" hidden>
-<button id="apple-unavailable" type="button" hidden>Apple sign-in <span>Unavailable · Details</span></button>
-<button id="phone-unavailable" type="button" hidden>Phone sign-in <span>Unavailable · Details</span></button>
-</div>
 <div class="provider-list" aria-label="Other sign-in options" role="group">
 <button class="provider" type="button" id="google-login" hidden><img class="provider-mark" src="/auth/firebase/art/google-g.png" alt="" width="20" height="20"><span class="provider-label">Continue with Google</span></button>
 <button class="provider" type="button" id="apple-login" hidden><picture><img class="provider-mark apple" src="/auth/firebase/art/apple-black.png" alt="" width="210" height="44"></picture><span class="visually-hidden">Continue with Apple</span><small class="availability" aria-hidden="true" hidden>Unavailable</small></button>
 <button class="provider" type="button" id="phone-login" hidden><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="6.5" y="2.5" width="11" height="19" rx="2.8"/><path stroke-linecap="round" d="M10.5 5h3M11 18.5h2"/></svg><span>Continue with phone</span><small class="availability" aria-hidden="true" hidden>Unavailable</small></button>
 <button class="provider" type="button" id="qr-login" hidden><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h4v4h-7v-2"/></svg><span class="provider-label">Continue with QR code</span><small class="availability" aria-hidden="true" hidden>Unavailable</small></button>
-</div><div class="auth-divider" aria-hidden="true">OR</div>
+</div><p id="auth-provider-availability" hidden aria-live="polite"></p>
+<div id="auth-unavailable-info" class="auth-unavailable-info" hidden>
+<button id="apple-unavailable" type="button" hidden>Apple sign-in <span>Unavailable · Details</span></button>
+<button id="phone-unavailable" type="button" hidden>Phone sign-in <span>Unavailable · Details</span></button>
+</div>
+<div class="auth-divider" aria-hidden="true">OR</div>
 <p id="auth-email-mode"><strong>Sign in by email</strong></p>
 <div class="auth-field"><label for="auth-email">Email address</label><input id="auth-email" type="email" name="email" required autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="254"></div>
 <div class="auth-field"><label for="auth-password">ChatTPG password</label><p id="auth-password-help">ChatTPG password only. Never enter your Google, Apple or ChatGPT password here.</p><div class="auth-password-field"><input id="auth-password" aria-describedby="auth-password-help" type="password" name="password" required autocomplete="current-password" maxlength="256"><button type="button" id="auth-password-toggle" class="auth-password-toggle" aria-label="Show password" aria-pressed="false" aria-controls="auth-password"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.8-6.5 10-6.5S22 12 22 12s-3.8 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="2.8"/><path class="eye-slash" d="M4 4l16 16"/></svg></button></div></div>
@@ -32,5 +32,5 @@
 <section id="verification-return" hidden><h2>Check your email</h2><p id="verification-instructions">Verify using your existing email link, then return to this tab. No new email was sent.</p><label id="watch-label"><input type="checkbox" id="watch-verification">Check email verification when I return to this tab (up to four minutes).</label><button type="button" id="send-default-verification" hidden>Send Firebase verification email</button><button type="button" id="send-verification" hidden>Send ChatTPG verification email</button><button type="button" id="check-verification">Check verification</button><button type="button" id="cancel-verification">Cancel</button><a id="verification-return-home" class="auth-return-link" href="/oxygen-app/">Return to ChatTPG</a></section>
 <section id="first-profile" hidden><h2>Confirm your age</h2><form id="profile-form"><label>Full name <input autocomplete="name" name="name" required maxlength="80"></label><label>Birthday <input name="birthday" type="date" required></label><label><input name="acknowledged" type="checkbox" required> I confirm these details.</label><button type="submit">Continue to workspace</button><button type="button" id="cancel-profile">Cancel</button><a id="profile-return-home" class="auth-return-link" href="/oxygen-app/">Return to ChatTPG</a></form></section>
 </main>
-<footer class="auth-footer"><span>Sign-in provided by Firebase.</span></footer>
+<footer class="auth-footer"><span>Sign-in provided by Firebase.</span><a href="/oxygen-app/#?panel=terms">Terms</a><a href="/oxygen-app/#?panel=privacy">Privacy</a><a href="/oxygen-app/#?panel=data-use">Data use</a></footer>
 <script type="module" src="/auth/firebase/login.js"></script></body></html>
