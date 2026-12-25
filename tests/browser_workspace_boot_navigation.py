@@ -54,7 +54,7 @@ def seed_session(server, context, origin, owner, name):
     return token
 
 
-def run():
+def run(entry_only=False):
     with TemporaryDirectory() as folder, sync_playwright() as pw:
         tmp=Path(folder)
         subprocess.run(["openssl","req","-x509","-newkey","rsa:2048","-nodes","-days","1","-subj","/CN=localhost",
@@ -85,6 +85,25 @@ def run():
                 owner=f"{width:032x}"
                 seed_session(server,ctx,origin,owner,f"First{width}")
                 workspace=server.accounts.workspace(owner)
+                if entry_only:
+                    # Observe the first settled workspace surface only. No account
+                    # menus, chat history contents, or post-login features are opened.
+                    p=ctx.new_page();p.set_default_timeout(15000)
+                    cases=[(None,"","__draft__"),(None,"?thread=dot","dot"),
+                           ("Dot","","dot"),("Dot","?view=new","__draft__"),
+                           ("Chat","","__draft__")]
+                    for pref,query,target in cases:
+                        if pref:workspace.state.update_config({"ui_prefs_patch":{"workspace":pref}})
+                        p.goto(origin+"/"+query,wait_until="domcontentloaded")
+                        p.wait_for_function("() => typeof window.releaseBootStatus==='function'")
+                        p.evaluate("window.releaseBootStatus()")
+                        p.wait_for_function("() => chatReady")
+                        assert p.evaluate("activeThreadId")==target, (pref,query,target)
+                        expect(p.locator(".chat")).to_be_visible()
+                        assert urlsplit(p.url).netloc==urlsplit(origin).netloc
+                    assert not denied,denied
+                    ctx.close();print(f"PASS {width}x{height}: fresh Chat, explicit TOD link, saved TOD, explicit new-chat override, saved Chat",flush=True)
+                    continue
                 marker=f"TOD history fixture {width}"
                 workspace.turn(marker,thread_id="dot")
                 state=workspace.state
@@ -277,4 +296,4 @@ def run():
 
 
 if __name__=="__main__":
-    run()
+    run(entry_only=os.environ.get("OXYGEN_QA_ENTRY_ONLY")=="1")

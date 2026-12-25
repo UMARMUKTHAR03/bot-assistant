@@ -44,20 +44,15 @@ navigate=function(key,category="") {
 // Only account CTAs open the compact chooser. Feature gates and connector
 // links keep their existing fixed auth routes and intent behavior. The chooser
 // never receives credentials; its links lead to ChatTPG's actual auth page.
-let authChooserTrigger = null, chooserVersion=0;
+let authChooserTrigger = null, chooserVersion=0, guestTitleBeforeAuth="";
 const authMethodKey="oxygen.auth.method.v1";
 function clearAuthMethod(){try{sessionStorage.removeItem(authMethodKey);}catch{}}
 function chooserMark(){const mark=document.createElement("img");mark.src="./assets/oxygen-mark.svg";mark.alt="";mark.width=24;mark.height=24;return mark;}
-function paintAuthChoices(focus=false){
-  ++chooserVersion;clearAuthMethod();$("dialog-title").removeAttribute("tabindex");
-  presentDialog({title:document.body.dataset.guestAuth==="signup"?"Log in or sign up":"Log in to ChatTPG",
-    text:"ChatTPG is independent, not an OpenAI service.",mark:chooserMark()});
-  const links=[...$("dialog-actions").querySelectorAll("a[href]")];
-  for(const link of links)link.addEventListener("click",event=>{
-    if(!inPage(event)||link.hidden||event.defaultPrevented)return;
-    event.preventDefault();paintMethods(link.hash==="#signup");
-  });
-  if(focus)links.find(link=>!link.hidden)?.focus();
+function paintAuthChoices(signup=false){
+  $("dialog-title").removeAttribute("tabindex");
+  presentDialog({title:signup?"Create your ChatTPG account":"Log in to ChatTPG",
+    text:"ChatTPG is independent, not an OpenAI service.",mark:chooserMark(),requiresAccount:false});
+  paintMethods(signup);
 }
 // Fixed, local artwork; use the existing reviewed Google mark only on the
 // configured Google action. Other marks describe the method, not a vendor.
@@ -95,9 +90,9 @@ async function paintMethods(signup){
   actions.replaceChildren();
   const status=document.createElement("p");status.className="auth-method-status";status.setAttribute("role","status");
   status.textContent="Checking available sign-in methods…";
-  const methodLinks={},labels={};
-  for(const [method,label] of [["google","Continue with Google"],["qr","Continue with QR code"],["apple","Continue with Apple"],["phone","Continue with phone"],["email","Continue with email"]]){
-    const item=document.createElement("button");item.type="button";item.className="pill";item.dataset.authMethod=method;labels[method]=label;
+  const methodLinks={},labels={google:"Continue with Google",apple:"Continue with Apple",phone:"Continue with phone",qr:"Continue with QR code",email:"Continue with email"};
+  for(const [method,label] of Object.entries(labels)){
+    const item=document.createElement("button");item.type="button";item.className="pill";item.dataset.authMethod=method;
     methodContent(item,method,label,false,true);
     item.setAttribute("aria-disabled","true");
     item.onclick=()=>{
@@ -106,7 +101,7 @@ async function paintMethods(signup){
     actions.append(item);methodLinks[method]=item;
   }
   actions.append(status);
-  const back=document.createElement("button");back.type="button";back.className="pill auth-method-back";back.textContent="Back";back.onclick=()=>paintAuthChoices(true);actions.append(back);
+  const back=document.createElement("button");back.type="button";back.className="pill auth-method-back";back.textContent="Back";back.onclick=()=>modal.close();actions.append(back);
   title.tabIndex=-1;title.focus();
   try{
     const res=await fetch("/auth/firebase/config",{credentials:"same-origin",cache:"no-store",redirect:"error"});
@@ -117,7 +112,7 @@ async function paintMethods(signup){
     const available={google:enabled&&config.googleEnabled===true,qr:enabled&&config.qrEnabled===true,apple:enabled&&config.appleEnabled===true,phone:enabled&&config.phoneEnabled===true,email:enabled};
     let first=null;
     const target=guestAuthTarget(signup?"#signup":"#login");
-    for(const method of ["google","qr","apple","phone","email"]){
+    for(const method of Object.keys(labels)){
       if(!available[method]||!target)continue;
       const link=document.createElement("a");link.className="pill";link.href=target;link.dataset.authMethod=method;
       methodContent(link,method,labels[method],true);
@@ -144,15 +139,19 @@ for (const link of document.querySelectorAll("#demo-account-actions a[href], #de
   link.addEventListener("click",event=>{
     if (!inPage(event) || event.defaultPrevented || link.hidden || !document.body.dataset.guestAuth) return;
     event.preventDefault();
+    guestTitleBeforeAuth=document.title;
     authChooserTrigger=link;
     modal.classList.add("guest-auth-chooser");
     modal.setAttribute("aria-describedby","dialog-description");
-    paintAuthChoices();
+    const signup=link.hash==="#signup" || link.hasAttribute("data-signup-gate");
+    document.title=signup?"Create your ChatTPG account":"Log in to ChatTPG";
+    paintAuthChoices(signup);
   });
 }
 modal.addEventListener("close",()=>{
   if(!authChooserTrigger) return;
   ++chooserVersion;clearAuthMethod();const previous=authChooserTrigger;authChooserTrigger=null;
+  if(guestTitleBeforeAuth)document.title=guestTitleBeforeAuth;guestTitleBeforeAuth="";
   modal.classList.remove("guest-auth-chooser");
   modal.removeAttribute("aria-describedby");
   if(previous.isConnected && previous.getClientRects().length) previous.focus({preventScroll:true});

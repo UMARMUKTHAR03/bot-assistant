@@ -12,19 +12,20 @@ function controls() {
   $("stop").hidden = !request;
   resizePrompt();
 }
+function guestDefaultPlaceholder(){return document.body.dataset.guestAuth?"Ask ChatTPG":"Ask anything";}
 function guestSearchPlaceholder() {
-  return document.body.dataset.guestSearch==="tavily-basic" ? "Search the web with Tavily" : "Search preview (not connected)";
+  return document.body.dataset.guestSearch==="tavily-basic" ? "Search the web" : "Search preview (not connected)";
 }
 function setSearch(on, moveFocus = true) {
   search = on;
   $("composer").classList.toggle("search-preview", on);
   $("search-chip").hidden = !on;
   $("search-mode").setAttribute("aria-checked",String(on));
-  prompt.placeholder = uiText(on ? guestSearchPlaceholder() : "Ask anything");
+  prompt.placeholder = uiText(on ? guestSearchPlaceholder() : guestDefaultPlaceholder());
   setMenu(false);
   controls();
   if (!request) say(on ? (document.body.dataset.guestSearch==="tavily-basic"
-    ? uiText("Send shares only this query with Tavily. No chat history or files are sent.")
+    ? uiText("Web search")
     : "Web search is not connected. No lookup will be made.") : "");
   if (moveFocus) prompt.focus({preventScroll:true});
 }

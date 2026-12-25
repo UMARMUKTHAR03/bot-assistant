@@ -45,6 +45,9 @@ jobs:
       - name: Check compact sign-in, signup, QR and provider gates
         run: |
           python -m tests.browser_auth_layout
+          python -m tests.browser_google_mode
+          python -m tests.browser_email_steps
+          OXYGEN_QA_ENTRY_ONLY=1 python -m tests.browser_workspace_boot_navigation
           python -m tests.browser_auth_trust
           python -m tests.browser_guest_navigation
           python -m tests.browser_compact_auth_methods

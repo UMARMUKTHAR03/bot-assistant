@@ -67,7 +67,8 @@ def run():
             wide = width > 1024 and not touch
             if wide:
                 expect(rail).to_be_visible()
-                expect(page.locator(".top-start .compact-brand")).to_be_visible()
+                expect(page.locator(".top-start .compact-brand")).to_be_hidden()
+                expect(rail).to_have_accessible_name("Open sidebar")
                 expect(sidebar).to_have_js_property("inert", True)
                 expect(page.locator(".sidebar-frame")).to_have_css("width", "55px")
                 for item in [rail, *page.locator("#rail-shortcuts .nav-item").all()]:
@@ -98,11 +99,12 @@ def run():
                 assert box and box["width"] > 0 and 0 <= box["x"] <= width-box["width"]+.5, id_
 
             field = page.locator("#prompt")
+            expect(field).to_have_attribute("placeholder","Ask ChatTPG")
+            if wide: expect(field).to_have_css("font-size","17px")
             field.fill("Keep this local draft")
             expect(field).to_have_css("outline-style", "none")
             expect(field).to_have_css("background-color", "rgba(0, 0, 0, 0)")
-            # The public guest tool panel aligns to the whole composer, rather
-            # than a fixed 244px popover. It must remain inside the actual stage
+            # The guest tool panel anchors to Add without covering the whole composer. It must remain inside the actual stage
             # and preserve the user's draft and keyboard path at every width.
             plus = page.locator("#more")
             plus.click()
@@ -113,8 +115,9 @@ def run():
             composer = page.locator("#composer").bounding_box()
             stage = page.locator("#stage").bounding_box()
             assert panel and composer and stage
-            assert abs(panel["width"] - composer["width"]) <= 2, (width,panel,composer)
-            assert abs(panel["x"] - composer["x"]) <= 2, (width,panel,composer)
+            assert panel["width"] <= 237 and panel["width"] < composer["width"], (width,panel,composer)
+            anchor=plus.bounding_box()
+            assert abs(panel["x"]-anchor["x"])<=2, (width,panel,anchor)
             assert panel["y"] >= stage["y"] - 1
             assert panel["y"]+panel["height"] <= min(height,stage["y"]+stage["height"])+1
             expect(page.locator("#attach")).to_be_focused()
@@ -163,7 +166,12 @@ def run():
                 expect(rail).to_be_focused()
                 page.keyboard.press("Enter")
                 expect(close).to_be_focused()
+                if wide:
+                    c=close.bounding_box();assert min(c["height"],c["width"])>=44,c
+                    expect(sidebar.locator("nav .nav-item").first).to_have_css("border-radius","10px")
                 expect(rail).to_be_hidden()
+                expect(sidebar.locator(".brand")).to_be_visible()
+                expect(sidebar.locator(".brand")).to_contain_text("ChatTPG")
                 for item in sidebar.locator('nav[aria-label="ChatTPG"] .nav-item').all():
                     box=item.bounding_box()
                     assert box and box["height"] >= (44 if touch else 36)

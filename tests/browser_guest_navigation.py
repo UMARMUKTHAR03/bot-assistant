@@ -210,7 +210,12 @@ def fixture(guest, browser, touch, enabled):
             if side and (not p.locator("#demo-sidebar-account a.pill:visible").count() or p.locator("#sidebar").evaluate("el=>el.inert")):
                 p.locator("#open-sidebar" if touch else "#rail-open").click()
             triggers = p.locator("#demo-sidebar-account a.pill:visible" if side else "#demo-account-actions a:visible")
-            trigger = triggers.last if signup else triggers.first
+            if signup:
+                trigger=triggers.and_(p.locator("a[href$='#signup']"))
+                if not trigger.count():
+                    assert side, "Header must expose signup on a signup-enabled deployment"
+                    continue # Only exercise actual CTAs; desktop sidebar intentionally has login only.
+            else:trigger=triggers.first
             count = len(auth)
             expect(trigger).to_have_attribute("aria-haspopup", "dialog")
             trigger.focus(); trigger.press("Enter")
@@ -219,16 +224,15 @@ def fixture(guest, browser, touch, enabled):
             expect(dialog).to_contain_text("ChatTPG is independent, not an OpenAI service.")
             expect(p).to_have_url(APP)
             assert len(auth)==count and dialog.locator("input,textarea").count()==0
-            assert dialog.bounding_box()["width"]<=380 and dialog.bounding_box()["x"]>=0
+            assert dialog.bounding_box()["width"]<=416 and dialog.bounding_box()["x"]>=0
             links=dialog.locator("#dialog-actions a:visible")
-            expect(links).to_have_count(2 if enabled else 1)
+            expect(links).to_have_count(3) # genuine configured Google, QR and own email
             p.keyboard.press("Escape")
             expect(dialog).to_be_hidden(); expect(trigger).to_be_focused()
             trigger.click(); expect(dialog).to_be_visible()
             p.locator("#info .dialog-close button").click()
             expect(dialog).to_be_hidden(); expect(trigger).to_be_focused()
             trigger.click(); expect(dialog).to_be_visible()
-            (links.last if signup else links.first).click()
             expect(dialog).to_be_visible(); expect(p).to_have_url(APP)
             expect(dialog.locator('[data-auth-method="google"]')).to_have_attribute("href", "/auth/firebase/login"+("#signup" if signup else ""))
             expect(dialog.locator('[data-auth-method="qr"]')).to_be_visible()
@@ -239,8 +243,8 @@ def fixture(guest, browser, touch, enabled):
             expect(p).to_have_url(APP); assert len(auth)==count
             assert dialog.locator("input,textarea").count()==0
             dialog.get_by_role("button", name="Back", exact=True).click()
-            expect(links).to_have_count(2 if enabled else 1)
-            (links.last if signup else links.first).click()
+            expect(dialog).to_be_hidden();expect(trigger).to_be_focused()
+            trigger.click();expect(dialog).to_be_visible()
             method=dialog.locator('a[data-auth-method="email"]')
             gate(method,signup=signup)
             marker=p.evaluate("JSON.parse(sessionStorage.getItem('oxygen.auth.method.v1'))")

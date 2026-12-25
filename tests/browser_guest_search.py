@@ -52,11 +52,15 @@ def exercise(page):
     def mode():
         page.locator("#more").click()
         page.locator("#search-mode").click()
-        expect(field).to_have_attribute("placeholder","Search the web with Tavily")
+        expect(field).to_have_attribute("placeholder","Search the web")
     mode()
-    expect(page.locator("#status")).to_contain_text("Send shares only this query")
+    notice=page.locator("#guest-search-consent")
+    expect(notice).to_be_visible();expect(notice).to_contain_text("Send shares only this query with Tavily")
+    expect(page.locator("#search-chip")).to_have_accessible_name("Turn off web search")
+    page.locator("#search-chip").click();expect(notice).to_be_hidden();expect(field).to_be_focused()
+    mode();expect(notice).to_be_visible()
     page.evaluate("oxygenPreference='ta';applyOxygenLocale()")
-    expect(field).to_have_attribute("placeholder","Tavily மூலம் இணையத்தில் தேடுங்கள்")
+    expect(field).to_have_attribute("placeholder","இணையத்தில் தேடவும்")
     page.evaluate("oxygenPreference='en';applyOxygenLocale()")
     field.fill("SpaceX latest news")
     assert count()==0

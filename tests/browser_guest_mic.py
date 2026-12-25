@@ -363,6 +363,14 @@ def run():
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.clock.install()
             page.goto("https://oxygen.test/index.html?fixture-query=not-for-referrer")
+            voice=page.locator("#voice");mic=page.locator("#dictate");starter=page.locator("#starter")
+            expect(voice).to_have_accessible_name("Start Voice")
+            expect(mic).to_have_accessible_name("Start dictation")
+            for target in (voice,mic):
+                bounds=target.bounding_box();assert min(bounds["width"],bounds["height"])>=44,bounds
+            assert voice.evaluate("e=>getComputedStyle(e,'::before').width")=="32px"
+            expect(starter).to_have_css("font-weight","600");expect(starter.locator("i")).to_be_hidden()
+
             exercise(page)
             continuous_preview(page)
             transport_preview(page,observed)

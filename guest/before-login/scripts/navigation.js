@@ -132,7 +132,7 @@ function showPanel(key, focus=true) {
     else link.removeAttribute("aria-current");
   });
   const brand=document.body.dataset.guestAuth?"ChatTPG":uiText("ChatTPG preview");
-  document.title=panel ? uiText(panel.title)+" · "+brand : brand;
+  document.title=panel ? uiText(panel.title)+" · "+brand : document.body.dataset.guestAuth?"ChatTPG · Guest chat":brand;
   if (!panel) return;
   const back = document.createElement("a");
   const backToCatalog = reference && (topic || referenceRoute().query);

@@ -102,7 +102,7 @@ function placeGuestTools() {
   const trigger = $("more").getBoundingClientRect();
   const composer = $("composer").getBoundingClientRect();
   const unified = Boolean(document.body.dataset.guestAuth);
-  const anchor = unified ? composer : trigger;
+  const anchor = trigger;
   const gutter = 6, gap = 8;
   const viewLeft = vv?.offsetLeft ?? 0;
   const viewTop = vv?.offsetTop ?? 0;
@@ -112,14 +112,14 @@ function placeGuestTools() {
   const maxX = Math.floor(Math.min(stage.right,viewRight)-gutter);
   const minY = Math.ceil(Math.max(stage.top,viewTop)+gutter);
   const maxY = Math.floor(Math.min(stage.bottom,viewBottom)-gutter);
-  const width = Math.min(unified ? Math.round(composer.width) : 244,Math.max(1,maxX-minX));
+  const width = Math.min(unified ? 236 : 244,Math.max(1,maxX-minX));
   menu.style.width = width+"px";
   menu.style.left = Math.max(minX,Math.min(anchor.left,maxX-width))+"px";
   const full = menu.scrollHeight + 2*menu.clientTop;
   const upper = Math.min(maxY,Math.max(minY,Math.floor(anchor.top-gap)));
   const lower = Math.min(maxY,Math.max(minY,Math.ceil(anchor.bottom+gap)));
   const above = upper-minY, below = maxY-lower;
-  // Keep the centered home panel aligned below the full composer when
+  // Keep the centered home panel anchored below the Add button when
   // three rows fit; for a lower thread composer or short touch viewport,
   // allow the panel to flip and scroll rather than disappear off screen.
   const homeBelow = unified && !chat.classList.contains("has-messages") && below>=150;

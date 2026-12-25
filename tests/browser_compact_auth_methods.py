@@ -32,13 +32,25 @@ def run():
             p=ctx.new_page();p.set_default_timeout(30000);p.set_default_navigation_timeout(60000)
             p.on("pageerror",lambda e: errors.append(str(e)))
             p.goto(APP,wait_until="domcontentloaded")
+            def no_personalization():
+                visible=p.locator("body").inner_text().lower()
+                assert "response style" not in visible and "tailored to you" not in visible
+            no_personalization()
+            opener=p.locator("#rail-open" if width>1024 else "#open-sidebar")
+            if opener.is_visible() and not p.locator("#close-sidebar").is_visible():
+                opener.click();expect(p.locator("#sidebar .brand")).to_be_visible()
+                no_personalization()
+                p.locator("#close-sidebar").click()
             trigger=p.locator("#demo-account-actions a:visible").first
-            trigger.click();d=p.locator("#info.guest-auth-chooser");expect(d).to_be_visible()
+            expect(p).to_have_title("ChatTPG · Guest chat")
+            trigger.click();expect(p).to_have_title("Log in to ChatTPG");d=p.locator("#info.guest-auth-chooser");expect(d).to_be_visible()
+            no_personalization()
+            expect(d.locator("#dialog-description")).to_have_count(1)
             expect(d).to_contain_text("ChatTPG is independent")
-            d.get_by_role("link",name="Log in",exact=True).click()
             expect(d.locator('a[data-auth-method="google"]')).to_be_visible()
             expect(d.locator('a[data-auth-method="qr"]')).to_be_visible()
             expect(d.locator('a[data-auth-method="email"]')).to_be_visible()
+            assert d.locator("[data-auth-method]").evaluate_all("xs=>xs.map(x=>x.dataset.authMethod)")==["google","apple","phone","qr","email"]
             assert not nav and p.url==APP and d.locator("input,textarea").count()==0
             assert d.bounding_box()["width"]<=width and d.bounding_box()["height"]<=height
             expect(d.locator('a[data-auth-method="google"] img')).to_have_attribute("src","/auth/firebase/art/google-g.png")
@@ -55,12 +67,14 @@ def run():
                 expect(d.locator('[role="status"]')).to_contain_text("Service unavailable")
                 assert not nav
             d.get_by_role("button",name="Back",exact=True).click()
-            d.get_by_role("link",name="Sign up for free",exact=True).click()
+            expect(d).to_be_hidden();expect(p).to_have_title("ChatTPG · Guest chat")
+            p.locator("#demo-account-actions a[href$='#signup']").click()
+            expect(p).to_have_title("Create your ChatTPG account")
             expect(d.locator('a[data-auth-method="email"]')).to_have_attribute("href","/auth/firebase/login#signup")
             p.keyboard.press("Escape")
             expect(d).to_be_hidden()
-            expect(trigger).to_be_focused()
-            trigger.click();d.get_by_role("link",name="Log in",exact=True).click()
+            expect(p.locator("#demo-account-actions a[href$='#signup']")).to_be_focused()
+            trigger.click()
             method=d.locator('a[data-auth-method="email"]');expect(method).to_be_visible()
             method.click();expect(p.get_by_role("heading",name="Secure route fixture")).to_be_visible()
             assert len(nav)==1
@@ -70,7 +84,7 @@ def run():
                 # Config is not an authority for a different host. Fail closed
                 # before navigation and never show an active provider logo.
                 cfg["expectedOrigin"]="https://incorrect.invalid"
-                p.goto(APP);trigger.click();d.get_by_role("link",name="Log in",exact=True).click()
+                p.goto(APP);trigger.click()
                 expect(d.locator('[role="status"]')).to_have_text("Sign-in is currently unavailable.")
                 expect(d.locator('a[data-auth-method]')).to_have_count(0)
                 expect(d.locator('[data-auth-method="google"] img')).to_have_count(0)
@@ -79,7 +93,7 @@ def run():
                 # Optional providers only become real-route choices when the
                 # real server configuration advertises them.
                 cfg.update(expectedOrigin=HOST,appleEnabled=True,phoneEnabled=True)
-                p.goto(APP);trigger.click();d.get_by_role("link",name="Log in",exact=True).click()
+                p.goto(APP);trigger.click()
                 expect(d.locator('a[data-auth-method="apple"]')).to_have_attribute("href","/auth/firebase/login")
                 expect(d.locator('a[data-auth-method="phone"]')).to_have_attribute("href","/auth/firebase/login")
                 assert len(nav)==1

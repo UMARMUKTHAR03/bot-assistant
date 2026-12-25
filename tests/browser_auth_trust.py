@@ -90,7 +90,7 @@ def run():
                 expect(page.locator('head meta[name="google-site-verification"]')).to_have_attribute("content", VERIFICATION)
                 expect(page.locator("#landing-disclosure")).to_have_text("ChatTPG · Independent, not an OpenAI service.")
                 expect(page.locator(".topbar .preview-badge")).to_have_count(0)
-                expect(page).to_have_title("ChatTPG")
+                expect(page).to_have_title("ChatTPG · Guest chat")
                 expect(page.locator("#landing-disclosure a")).to_be_visible()
                 expect(page.locator("#landing-disclosure a")).to_have_attribute("href", REPO)
                 if theme=="dark": page.evaluate("document.documentElement.dataset.theme='dark'")

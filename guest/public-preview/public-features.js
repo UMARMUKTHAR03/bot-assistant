@@ -514,7 +514,9 @@
     panels["data-use"].cards[2] = ["Model processing","Chat uses Groq with bounded recent context. Web Search is separate: "+searchNotice];
     panels.plans.cards[1] = ["What is included","Limited guest chat, dictation and opt-in web search.","previewHelp"];
     oxygenDictionary[searchNotice]="அனுப்பு அழுத்தினால் இந்தத் தேடல் மட்டும் Tavily-க்கு அனுப்பப்படும். பழைய உரையாடல்களும் கோப்புகளும் அனுப்பப்படாது.";
-    oxygenDictionary["Search the web with Tavily"]="Tavily மூலம் இணையத்தில் தேடுங்கள்";
+    const notice=document.createElement("p");
+    notice.className="guest-search-consent";notice.id="guest-search-consent";notice.dataset.oxygenText=searchNotice;
+    notice.textContent=uiText(searchNotice);document.getElementById("composer").after(notice);
   }
   let searchUntil = 0, cooldownTimer = 0;
   const retrySearch = $("retry-sample");

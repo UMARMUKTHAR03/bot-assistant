@@ -84,7 +84,6 @@ def run():
                     trigger = page.locator("#demo-account-actions a:visible").first
                     trigger.click()
                     dialog = page.locator("#info.guest-auth-chooser")
-                    dialog.get_by_role("link",name="Log in",exact=True).click()
                     row=dialog.get_by_role("link",name="Continue with Google")
                     expect(row).to_have_attribute("href","/auth/firebase/login")
                     # Request is held on the real handler, not fulfilled by Playwright.
@@ -115,12 +114,17 @@ def run():
                     if capture:
                         dialog.screenshot(path=str(Path(capture)/f"chooser-{width}-{theme}.png"))
                     rect=dialog.bounding_box()
-                    assert rect["width"]<=min(380,width) and rect["height"]<=height
+                    assert min(416,width-44)<=rect["width"]<=min(416,width-24) and rect["height"]<=height,rect
+                    assert abs(rect["x"]+rect["width"]/2-width/2)<2
+                    assert dialog.locator(".dialog-close button").bounding_box()["height"]>=44
+                    assert all(x.bounding_box()["height"]>=48 for x in dialog.locator("[data-auth-method]").all())
+                    expect(dialog.locator("#dialog-icon img")).to_have_attribute("src","./assets/oxygen-mark.svg")
+                    expect(dialog.get_by_role("heading",name="Log in to ChatTPG")).to_be_visible()
                     assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
                     expect(dialog).to_contain_text("ChatTPG is independent")
                     expect(dialog.locator("input")).to_have_count(0)
                     dialog.get_by_role("button",name="Back").click()
-                    page.keyboard.press("Escape");expect(trigger).to_be_focused()
+                    expect(dialog).to_be_hidden();expect(trigger).to_be_focused()
                     assert not blocked and not policy_errors, (blocked,policy_errors)
                     ctx.close()
                     print(f"PASS HTTPS / → chooser {width}×{height} {theme}, official mark " +

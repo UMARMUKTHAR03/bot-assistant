@@ -45,7 +45,8 @@ copyFileSync(join(root,"guest/public-preview/unified-guest-router.js"),join(gues
 for (const file of ["demo-auth.js","chooser-preview.js"]) unlinkSync(join(guest,"scripts",file));
 // The standalone preview badge describes the offline build, not this site.
 replaceOnce("index.html",'<span class="preview-badge">Public demo</span>',"");
-replaceOnce("index.html","<title>ChatTPG · Public demo</title>","<title>ChatTPG</title>");
+replaceOnce("index.html",'placeholder="Ask anything"','placeholder="Ask ChatTPG"');
+replaceOnce("index.html","<title>ChatTPG · Public demo</title>","<title>ChatTPG · Guest chat</title>");
 copyFileSync(join(root,"guest/public-preview/guest-voice.js"),join(guest,"scripts/guest-voice.js"));
 // The unified runtime provisions bounded guest chat + mic together. Keep the
 // button inert until its controller really initializes; don't inherit the

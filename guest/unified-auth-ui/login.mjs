@@ -112,12 +112,14 @@ try {
   const google=document.querySelector("#google-login");
   google.hidden=typeof flow.googleLogin!=="function";
   let useRedirect=typeof flow.startGoogleRedirect==="function";
-  const offerPopup=()=>{useRedirect=false;google.querySelector(".provider-label").textContent="Continue with Google in a popup";};
+  const describeGoogle=()=>{const note=useRedirect?"Google opens in this tab.":"Google opens in a separate window.";google.title=note;google.setAttribute("aria-description",note);};
+  describeGoogle();
+  const offerPopup=()=>{useRedirect=false;describeGoogle();google.querySelector(".provider-label").textContent="Continue with Google in a popup";};
   // A cancelled navigation may restore this page from bfcache with the old tap still pending.
   window.addEventListener("pageshow",event=>{if(event.persisted && useRedirect && flow.hasGoogleRedirect?.())location.reload();});
   google.addEventListener("click",async()=>{
     if(checking||google.disabled||form.getAttribute("aria-busy")==="true"||typeof flow.googleLogin!=="function")return;
-    checking=true;google.disabled=true;form.setAttribute("aria-busy","true");hidePassword();form.elements.password.value="";status.textContent="Opening Google sign-in…";
+    checking=true;google.disabled=true;form.setAttribute("aria-busy","true");hidePassword();form.elements.password.value="";status.textContent=useRedirect?"Opening Google in this tab…":"Opening the Google sign-in window…";
     try{const result=useRedirect ? await flow.startGoogleRedirect() : await flow.googleLogin();if(result==="onboarding_required")showSetup();else if(result==="signed_in_for_qr")showPhoneReady();}
     catch(error){if(["auth/popup-closed-by-user","auth/cancelled-popup-request"].includes(error?.code))clearConnectorIntent();if(useRedirect)offerPopup();showLoginFailure(status,error,"google");}
     finally{checking=false;google.disabled=false;form.removeAttribute("aria-busy");}
@@ -296,6 +298,35 @@ try {
     else if(result==="signed_in_for_qr")showPhoneReady();
     else if(result==="no_redirect"){form.hidden=false;offerPopup();status.textContent="Choose a sign-in method to continue.";}
   }else{form.hidden=false;status.textContent="";
+    // An explicit guest email choice opens a dedicated first step on the real
+    // ChatTPG auth origin. Nothing is transmitted or persisted on this step.
+    if(selectedMethod==="email"){
+      const email=form.elements.email, password=form.elements.password, field=password.closest(".auth-field");
+      const submit=form.querySelector("button[type=submit]"), submitLabel=submit.textContent;
+      const passwordHelp=document.querySelector("#auth-password-help");
+      let step=1;
+      const change=document.createElement("button");change.type="button";change.textContent="Change email";change.hidden=true;
+      const others=document.createElement("button");others.type="button";others.textContent="Other sign-in methods";
+      form.querySelector(".auth-links").prepend(change,others);
+      others.onclick=()=>{password.value="";location.reload();};
+      form.querySelector(".provider-list").hidden=true;form.querySelector(".auth-divider").hidden=true;
+      document.querySelector("#auth-provider-availability").hidden=true;
+      const first=()=>{
+        step=1;email.readOnly=false;password.value="";hidePassword();password.disabled=true;field.hidden=true;
+        change.hidden=true;submit.textContent="Continue with email";status.textContent="";email.focus();
+      };
+      change.onclick=first;
+      form.addEventListener("submit",event=>{
+        if(step!==1)return;
+        event.preventDefault();event.stopImmediatePropagation();
+        if(!email.reportValidity())return;
+        step=2;email.readOnly=true;field.hidden=false;password.disabled=false;change.hidden=false;
+        submit.textContent=submitLabel;
+        status.textContent=signupMode?"Create a password for your new ChatTPG account.":"Enter the password for your ChatTPG account.";
+        password.setAttribute("aria-describedby",passwordHelp.id);password.focus();
+      },true);
+      first();
+    }
     const target=selectedMethod==="google"?document.querySelector("#google-login"):selectedMethod==="qr"?document.querySelector("#qr-login"):selectedMethod==="apple"?document.querySelector("#apple-login"):selectedMethod==="phone"?document.querySelector("#phone-login"):selectedMethod==="email"?document.querySelector("#auth-email"):null;
     if(target&&!target.hidden&&!target.disabled)target.focus({preventScroll:false});
   }

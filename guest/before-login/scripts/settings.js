@@ -35,7 +35,7 @@ function applyOxygenLocale() {
       }
     }
   }
-  $("prompt").placeholder=uiText(search?guestSearchPlaceholder():"Ask anything");
+  $("prompt").placeholder=uiText(search?guestSearchPlaceholder():guestDefaultPlaceholder());
   const demoAddress=$("demo-address");
   if(demoAddress) demoAddress.placeholder=uiText("Email address (demo only)");
 }
