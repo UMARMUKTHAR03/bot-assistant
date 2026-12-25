@@ -84,7 +84,10 @@ def run():
                 ctx.add_init_script(HOLD_STATUS)
                 owner=f"{width:032x}"
                 seed_session(server,ctx,origin,owner,f"First{width}")
-                state=server.accounts.workspace(owner).state
+                workspace=server.accounts.workspace(owner)
+                marker=f"TOD history fixture {width}"
+                workspace.turn(marker,thread_id="dot")
+                state=workspace.state
                 state.update_config({"ui_prefs_patch":{"workspace":"Space"}})
                 thread=state.create_conversation("Private startup fixture")["id"]
                 p=ctx.new_page()
@@ -159,6 +162,72 @@ def run():
                 expect(search).to_be_focused()
                 assert p.evaluate("activeThreadId")==thread
                 print(f"PASS {width}x{height}: late history keeps newer Plugins view and search focus",flush=True)
+
+                # A newer action inside TOD is not a view/thread change. An actual
+                # history response is held until after the real header is used.
+                more=p.locator("#assistant-menu summary")
+                panel=p.locator("#assistant-action-options")
+                message=p.locator("#message")
+                def begin_tod_history():
+                    if not view.is_visible():go_plugins()
+                    expect(view).to_be_visible()
+                    if width<600:
+                        # The narrow full-page catalog has its own Back control.
+                        p.locator("#plugins-view-back").tap()
+                        p.locator("#sidebar-toggle").tap()
+                    p.evaluate("""() => {
+                        window.releaseBootHistory = undefined;
+                        sessionStorage.setItem('qa-delay-history','1');
+                    }""")
+                    p.locator("#dot-mode-btn").click()
+                    p.wait_for_function("() => typeof window.releaseBootHistory === 'function'")
+                    assert p.evaluate("activeThreadId === 'dot'")
+                    expect(more).to_be_visible()
+
+                def finish_tod_history():
+                    # switchThread finishes by refreshing and rendering Recents.
+                    # Wait for that actual render, then sample focus on the next frame.
+                    p.evaluate("""() => {
+                        window.recentsRendered=false;
+                        const observer=new MutationObserver(()=>{
+                            observer.disconnect();
+                            requestAnimationFrame(()=>{window.recentsRendered=true});
+                        });
+                        observer.observe(document.querySelector('#thread-list'),{childList:true});
+                        window.releaseBootHistory();
+                    }""")
+                    p.wait_for_function("() => window.recentsRendered")
+                    expect(p.locator("#conversation")).to_contain_text(marker)
+
+                begin_tod_history()
+                finish_tod_history()
+                if width>=600:expect(message).to_be_focused()
+                else:expect(message).not_to_be_focused()
+                print(f"PASS {width}x{height}: untouched TOD keeps desktop autofocus/mobile keyboard policy",flush=True)
+
+                begin_tod_history()
+                if width<600:more.tap()
+                else:more.click()
+                expect(panel).to_be_visible()
+                finish_tod_history()
+                state_after=p.evaluate("""() => ({open:document.querySelector('#assistant-menu').open,
+                    focus:document.activeElement.id || document.activeElement.tagName})""")
+                assert state_after["open"] and state_after["focus"]!="message", state_after
+                expect(more).to_be_focused()
+                more.press("Escape")
+                expect(panel).to_be_hidden()
+                print(f"PASS {width}x{height}: selecting More during TOD history keeps it open and focused",flush=True)
+
+                begin_tod_history()
+                more.focus();more.press("Enter");p.keyboard.press("Tab")
+                first_action=p.locator("#assistant-computer")
+                expect(first_action).to_be_focused()
+                finish_tod_history()
+                expect(panel).to_be_visible()
+                expect(first_action).to_be_focused()
+                p.keyboard.press("Escape")
+                expect(more).to_be_focused()
+                print(f"PASS {width}x{height}: pending history preserves keyboard-selected More action",flush=True)
 
                 # No explicit thread or subsequent navigation: persisted
                 # startup preferences still apply; view=new always takes precedence.

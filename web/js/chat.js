@@ -54,6 +54,13 @@ let threadEpoch = 0;
 // Full-page navigation is independent of the selected conversation. A view
 // chosen while the initial requests load must win over startup preferences.
 let workspaceViewEpoch = 0;
+// History may settle after the user has already operated another control
+// inside the same view. Track intent, not key values or event targets.
+let focusIntentEpoch = 0;
+const noteFocusIntent = () => { ++focusIntentEpoch; };
+for (const event of ["pointerdown", "keydown", "click", "focusin"]) {
+    document.addEventListener(event, noteFocusIntent, {capture:true, passive:true});
+}
 let threadListData = [];
 let activeSpeechAudio = null;
 
@@ -2770,6 +2777,7 @@ async function switchThread(threadId, {preserveView = false} = {}) {
         return;
     }
     showHistory([]);
+    const focusOnEntry = focusIntentEpoch;
     try {
         const data = await request(`/api/history?thread=${encodeURIComponent(activeThreadId)}`);
         if (epoch !== threadEpoch) return;
@@ -2782,7 +2790,7 @@ async function switchThread(threadId, {preserveView = false} = {}) {
     if (epoch !== threadEpoch || workspaceSessionBlocked) return;
     await loadConversations();
     if (!preserveView && epoch === threadEpoch && viewEpoch === workspaceViewEpoch &&
-        !workspaceSessionBlocked && !matchMedia("(max-width:42rem)").matches) input?.focus();
+        focusOnEntry === focusIntentEpoch && !workspaceSessionBlocked && !matchMedia("(max-width:42rem)").matches) input?.focus();
 }
 
 function closeMobileSidebar() {
