@@ -270,8 +270,9 @@ def voice_turns(page, observed):
     assert page.evaluate("voiceCalls.length")==1 and len(observed)==before+1
     assert page.evaluate("""JSON.parse(voiceCalls[0].o.body).context.length===0 &&
       voiceCalls[0].o.credentials==='omit' && voiceCalls[0].o.redirect==='error'""")
-    page.evaluate("voiceCalls[0].resolve(new Response(JSON.stringify({reply:'Fixture answer'})))")
+    page.evaluate("voiceCalls[0].resolve(new Response(JSON.stringify({reply:'Fixture answer',truncated:true})))")
     expect(page.locator("#guest-voice-reply")).to_have_text("Fixture answer")
+    expect(page.locator("#guest-voice-reply-limit")).to_have_text("Reply reached the guest response limit. Ask to continue.")
     page.clock.run_for(500)
     expect(start).to_have_text("Finish & reply")  # auto-rearmed after reply
     auto_turn()
@@ -287,6 +288,7 @@ def voice_turns(page, observed):
     expect(dialog).to_be_hidden()
     page.locator("#voice").click()
     expect(page.locator("#guest-voice-reply")).to_have_text("")
+    expect(page.locator("#guest-voice-reply-limit")).to_have_text("")
     # A fresh guest conversation has no previous turns.
     start.click();expect(start).to_have_text("Finish & reply")
     page.evaluate("sim.audio(48000,.25);sim.deliver()")
@@ -314,6 +316,7 @@ def voice_turns(page, observed):
     auto_turn()
     page.evaluate("voiceCalls[3].resolve(new Response(JSON.stringify({reply:'Spoken fixture'})))")
     expect(dialog).to_have_attribute("data-phase","playing")
+    expect(page.locator("#guest-voice-reply-limit")).to_have_text("")
     expect(start).to_have_text("Speak now")
     stop_count=page.evaluate("sim.stops")
     page.clock.run_for(1000)

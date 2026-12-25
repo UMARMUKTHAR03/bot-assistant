@@ -1336,18 +1336,33 @@ window.prefs = {
     contrast:"System", background:"", foreground:"", typeface:"System", motion:true, messageSize:"Default", codeSize:"Default", memory:true, personality:"Default", communication:"Default", replyLanguage:"Auto detect", skills:[], mobileTabs:null, compactMobileTabs:!window.account?.referenceCatalog, hideProjectRecents:false, temporaryPersonalized:false, customInstructionsEnabled:true, warmth:"Default", enthusiasm:"Default", structure:"Default", emojis:"Default",
 };
 const prefAccents = {Blue:"#039de4",Green:"#10825a",Purple:"#7951ce",Orange:"#ce6016",Pink:"#ca3881",Red:"#d43e43"};
+let accountTheme=validTheme(savedAccountTheme)?savedAccountTheme:"light";
+function applyEffectiveAppearance() {
+    const browserTheme=window.chatTPGAppearance?.get();
+    const browserOverride=validTheme(browserTheme)&&browserTheme!==accountTheme;
+    // An explicit shared browser choice wins visually; do not write that
+    // theme into a different account's saved server or owner-local settings.
+    window.prefs.theme=validTheme(browserTheme)?browserTheme:accountTheme;
+    applyTheme(window.prefs.theme,{persistAccount:!browserOverride});
+    const root=document.documentElement;
+    // A conflicting account-specific palette must not defeat a browser
+    // mode (e.g. white canvas with Black selected). Retain the saved values;
+    // apply them normally whenever the account and browser mode agree.
+    const background=browserOverride?"":window.prefs.background;
+    const foreground=browserOverride?"":window.prefs.foreground;
+    for(const [name,value] of [["--chat-backdrop",background],["--page",background],["--ink",foreground]]) {
+        root.style.setProperty(name,/^#[0-9a-f]{6}$/i.test(value)?value:"");
+    }
+}
 function applyPreferences() {
-    applyTheme(window.prefs.theme);
+    applyEffectiveAppearance();
     const root = document.documentElement;
-    const {contrast,background,foreground,typeface,motion} = window.prefs;
+    const {contrast,typeface,motion} = window.prefs;
     root.dataset.contrast = contrast;
     root.dataset.motion = motion ? "on" : "off";
     root.dataset.messageSize = ["Small","Default","Large"].includes(window.prefs.messageSize) ? window.prefs.messageSize.toLowerCase() : "default";
     root.dataset.codeSize = ["Small","Default","Large"].includes(window.prefs.codeSize) ? window.prefs.codeSize.toLowerCase() : "default";
     root.style.fontFamily = {Serif:"Georgia,serif",Mono:"monospace",Sans:"Arial,sans-serif"}[typeface] || "";
-    for (const [name, value] of [["--chat-backdrop",background],["--page",background],["--ink",foreground]]) {
-        root.style.setProperty(name, /^#[0-9a-f]{6}$/i.test(value) ? value : "");
-    }
     for (const token of ["--accent", "--user"]) {
         document.documentElement.style.setProperty(token, prefAccents[window.prefs.accent] || prefAccents.Blue);
     }
@@ -1359,7 +1374,8 @@ function applySavedPreferences(saved) {
     for (const key of Object.keys(window.prefs)) {
         if (typeof saved[key] === typeof window.prefs[key]) window.prefs[key] = saved[key];
     }
-    if(!validTheme(window.prefs.theme))window.prefs.theme="light";
+    if(Object.hasOwn(saved,"theme"))accountTheme=validTheme(saved.theme)?saved.theme:"light";
+    window.prefs.theme=accountTheme;
     // In older accounts the Chat voice setting applied to Dot as well.
     // An explicitly empty Dot voice is independent System default.
     if (!Object.hasOwn(saved,"dotVoice")) {
@@ -1369,8 +1385,26 @@ function applySavedPreferences(saved) {
 window.prefsReady = request("/api/settings").then(({config}) => {
     applySavedPreferences(JSON.parse(config.ui_prefs || "{}"));
 }).catch(() => {}).finally(applyPreferences);
+window.addEventListener("chattpg:appearancechange",()=>{
+    applyEffectiveAppearance();
+    // Keep visible Appearance controls in sync without rerendering unrelated
+    // settings, stealing focus or issuing a server preference patch.
+    document.querySelectorAll(".theme-samples [data-mode]").forEach(button=>
+        button.setAttribute("aria-pressed",String(button.dataset.mode===window.prefs.theme)));
+    document.querySelectorAll("select[data-browser-theme]").forEach(select=>select.value=window.prefs.theme);
+});
 let prefQueue = Promise.resolve();
 async function savePreferences(changes) {
+    // A user-selected theme is immediately a same-browser visual preference.
+    // The existing explicit patch still updates only the current account.
+    // Hydration/response callbacks must not overwrite a more recent choice.
+    if(Object.hasOwn(changes,"theme")&&validTheme(changes.theme)&&window.chatTPGAppearance){
+        window.chatTPGAppearance.choose(changes.theme);
+        window.prefs.theme=changes.theme;
+        applyTheme(changes.theme,{persistAccount:false});
+        if(changes.background===""){document.documentElement.style.removeProperty("--page");document.documentElement.style.removeProperty("--chat-backdrop");}
+        if(changes.foreground==="")document.documentElement.style.removeProperty("--ink");
+    }
     const save = prefQueue.then(async () => {
         await window.prefsReady;
         const {config} = await prefPost("/api/settings", {ui_prefs_patch:changes});
@@ -1384,6 +1418,7 @@ async function savePreferences(changes) {
 }
 function prefSelect(key, options, customChange) {
     const select = prefNode("select");
+    if(key==="theme")select.setAttribute("data-browser-theme","");
     for (const option of options) {
         const [id, name] = Array.isArray(option) ? option : [option,option];
         select.add(new Option(name,id));
@@ -2125,7 +2160,7 @@ async function renderFullSettings(cat = activeSettingsCat) {
                 sample.dataset.mode=mode;
                 modes.append(sample);
             }
-            row("Color mode",modes,"Use light or dark colors, or follow your system setting.");
+            row("Color mode",modes,"Choose the appearance in this browser. System uses ChatTPG’s light appearance.");
             row("High contrast mode",prefSelect("contrast",["System","On","Off"]),"Make muted text, icons and controls easier to see.");
             row("Theme",prefSelect("theme",[["system","System"],["light","Light"],["dark","Dark"],["black","Pure black"]],async theme=>{
                 await savePreferences({theme,background:"",foreground:""});

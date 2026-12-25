@@ -651,3 +651,105 @@ body[data-guest-auth] #chat #entry #starter > i {display:none}
 #info.guest-auth-chooser .guest-email-entry input:focus-visible {outline:2px solid #478691;outline-offset:1px}
 #info.guest-auth-chooser .guest-email-entry input[aria-invalid="true"] {border-color:#a84545}
 #info.guest-auth-chooser .guest-email-entry .guest-email-continue {justify-content:center;min-height:48px;background:#296a73;color:#fff;border:1px solid #296a73;font-weight:600}
+
+/* Provider-reported completion limit is separate from selected/copyable reply text. */
+.message.assistant .guest-reply-limit {font-size:.82rem;color:var(--muted);line-height:1.4;margin:.35rem 0}
+
+/* Boot-time account clicks wait for the real chooser without shifting the header. */
+[data-guest-auth] a[data-auth-pending] {cursor:progress;opacity:.72}
+#guest-auth-start-feedback:not([data-timeout]) {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#guest-auth-start-feedback[data-timeout] {
+  position:fixed;top:max(64px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);
+  width:min(340px,calc(100% - 24px));margin:0;padding:12px;z-index:20;
+  border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);
+  box-shadow:0 8px 24px #0003;font-size:13px;line-height:1.4;
+}
+
+/* A compact, recognizably ChatTPG account chooser. Keep the own mark and
+   disclosure, real methods, address-only entry, close and Back. The QR
+   challenge/approval layout remains independent. */
+#info.guest-auth-chooser:not(.guest-qr-mode) {
+  width:min(444px,calc(100% - 28px));
+  padding:22px clamp(18px,4vw,36px) 18px;
+}
+#info.guest-auth-chooser:not(.guest-qr-mode) .dialog-icon {
+  position:absolute;
+  inset-block-start:22px;
+  inset-inline-start:clamp(18px,4vw,36px);
+  width:30px;height:30px;margin:0;border-radius:8px;
+}
+#info.guest-auth-chooser:not(.guest-qr-mode) h2 {
+  padding-inline:38px 32px;
+  min-block-size:30px;
+  font-size:clamp(20px,3vw,24px);
+  line-height:1.22;
+  font-weight:600;
+  overflow-wrap:anywhere;
+}
+#info.guest-auth-chooser:not(.guest-qr-mode) #dialog-description {
+  font-size:15px;
+  margin:8px 0 14px;
+  line-height:1.4;
+}
+#info.guest-auth-chooser:not(.guest-qr-mode) .dialog-actions {gap:6px}
+#info.guest-auth-chooser:not(.guest-qr-mode) [data-auth-method]:not(form) {font-size:15px}
+#info.guest-auth-chooser:not(.guest-qr-mode) .guest-email-entry {gap:6px}
+#info.guest-auth-chooser:not(.guest-qr-mode) .guest-email-divider {margin-block:3px 1px}
+#info.guest-auth-chooser:not(.guest-qr-mode) .auth-method-back {
+  min-height:44px;
+  color:var(--fg);
+  background:transparent;
+}
+@media(max-width:340px) {
+  #info.guest-auth-chooser:not(.guest-qr-mode) {padding:18px 16px 14px}
+  #info.guest-auth-chooser:not(.guest-qr-mode) .dialog-icon {inset-inline-start:16px;inset-block-start:18px}
+  #info.guest-auth-chooser:not(.guest-qr-mode) [data-auth-method]:not(form) {font-size:13px}
+}
+
+/* Guest-only, page-level Settings: contextual return beside the title, primary
+   controls together and a quiet hierarchy instead of stacked boxed summaries. */
+[data-guest-auth] #panel.guest-settings-page {
+  width:min(700px,calc(100% - 32px));
+  padding:clamp(12px,2dvh,20px) 0 24px;
+}
+.guest-settings-page .guest-settings-header {
+  display:flex;align-items:center;justify-content:space-between;
+  gap:12px;padding-block-end:6px;margin-block-end:10px;border-block-end:1px solid var(--line);
+}
+.guest-settings-page .guest-settings-header h1 {
+  min-width:0;margin:0;font-size:26px;font-weight:600;line-height:1.2;
+}
+.guest-settings-page .guest-settings-header .guest-settings-back {
+  min-width:44px;min-height:44px;flex:none;margin:0;padding:0 6px;
+  border-radius:8px;justify-content:center;
+}
+.guest-settings-page .guest-settings-back:focus-visible {outline:2px solid #5a87d9;outline-offset:2px}
+.guest-settings-page .guest-settings-intro {font-size:14px;margin:0 0 14px}
+.guest-settings-page .settings-section {margin:16px 0 0}
+.guest-settings-page .settings-section>h2 {font-size:16px;margin-block-end:6px}
+.guest-settings-page .settings-row {padding:10px 0;gap:12px}
+.guest-settings-page .settings-row>div {min-width:0;flex:1}
+.guest-settings-page .settings-row p {margin:3px 0 0;line-height:1.4}
+.guest-settings-page .settings-row select {min-height:44px}
+.guest-settings-page .settings-row select:focus-visible {outline:2px solid #5a87d9;outline-offset:1px}
+.guest-settings-page .guest-language-reset {
+  min-height:44px;margin:6px 0 0;padding:0 2px;text-decoration:underline;text-underline-offset:.18em;
+  border:0;background:transparent;color:var(--fg);font-size:13px;font-weight:550;
+}
+.guest-settings-page .settings-note {
+  margin:0;padding:12px 0;border:0;border-radius:0;border-block-end:1px solid var(--line);
+}
+.guest-settings-page .settings-note .pill {min-height:44px}
+.guest-settings-page .guest-settings-account {margin-block-start:14px}
+.guest-settings-page #guest-settings-more {margin-block-start:12px}
+@media(max-width:480px) {
+  .guest-settings-page .guest-settings-header {gap:8px}
+  .guest-settings-page .guest-settings-header h1 {font-size:24px}
+  .guest-settings-page .guest-settings-header .guest-settings-back {padding:0 4px;font-size:13px}
+  .guest-settings-page .settings-row {flex-direction:column;align-items:stretch;gap:7px}
+  .guest-settings-page .settings-row select {width:100%;max-width:100%;font-size:16px}
+}
+@media(max-width:340px) {
+  .guest-settings-page .guest-settings-back-label {display:none}
+  .guest-settings-page .guest-settings-header .guest-settings-back {width:44px}
+}

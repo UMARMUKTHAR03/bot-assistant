@@ -133,8 +133,22 @@ def exercise(page):
     answer(200, {"reply":"STALE"})
     expect(page.locator(".assistant")).to_have_count(0)
     send("fresh")
-    answer(200, {"reply":"Recovered"})
+    answer(200, {"reply":"Recovered","truncated":True})
     expect(last).to_have_text("Recovered")
+    expect(page.locator(".assistant").last.locator(".guest-reply-limit")).to_have_text("Reply reached the guest response limit. Ask to continue.")
+    # Local share/download only: independently branded name and exactly the chosen reply.
+    page.locator(".assistant").last.get_by_role("button",name="Share").click()
+    expect(page.locator("#reply-share-text")).to_have_value("Recovered")
+    with page.expect_download() as result:
+        page.locator("#reply-share-download").click()
+    assert result.value.suggested_filename=="ChatTPG-reply.txt"
+    assert result.value.path().read_bytes()==b"Recovered"
+    page.get_by_role("button",name="Close reply text").click()
+    send("continue")
+    assert page.evaluate("calls.at(-1).body.context.at(-1).content")== "Recovered"
+    answer(200, {"reply":"Complete answer","truncated":"true"})
+    expect(last).to_have_text("Complete answer")
+    expect(page.locator(".assistant").last.locator(".guest-reply-limit")).to_have_count(0)
     assert page.evaluate("calls.every(c=>c.url==='/v1/text' && c.method==='POST' && c.credentials==='omit' && c.redirect==='error')")
     assert "sensitive diagnostic" not in page.locator("body").inner_text()
 
@@ -147,6 +161,9 @@ def run():
         subprocess.run(["node",str(work/"scripts/build_unified_guest.mjs"),str(work)],check=True,
                        env={**os.environ,"OXYGEN_PUBLIC_GUEST_FILES":"bounded"})
         dist=work/"public-preview-dist/oxygen-app"
+        markup=(dist/"index.html").read_text()
+        assert '<span id="conversation-disclosure">ChatTPG can make mistakes. Verify important replies.</span>' in markup
+        assert "These replies are simulated." not in markup
         browser=pw.chromium.launch(executable_path=os.getenv("OXYGEN_TEST_CHROMIUM"),
                                    args=["--disable-dev-shm-usage"])
         for width,height,touch in ((1366,850,False),(390,844,True)):

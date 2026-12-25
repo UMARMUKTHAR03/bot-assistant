@@ -134,6 +134,11 @@ function publicPreviewLimitHint(response) {
    const moveFocus=!document.body.dataset.guestAuth&&mayFocusReply(t,focusTarget);
    if(!finish(t))return;
    t.article.querySelector(".message-text").textContent=data.reply;
+   if(data.truncated===true){
+     const note=document.createElement("p");note.className="guest-reply-limit";
+     note.textContent="Reply reached the guest response limit. Ask to continue.";
+     t.article.append(note);
+   }
    t.article.append(previewReplyActions(data.reply));
    historyTurns=historyTurns.concat([{role:"user",content:message},{role:"assistant",content:clip(data.reply,900)}]).slice(-4);
    say("");

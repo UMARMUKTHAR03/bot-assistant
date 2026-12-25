@@ -18,7 +18,8 @@ def run():
     guest=GuestStatic(ROOT/"public-preview-dist");guest.enable_signup()
     with sync_playwright() as pw:
         b=pw.chromium.launch(executable_path=os.getenv("OXYGEN_TEST_CHROMIUM"))
-        for w,h,signup in [(1363,936,False),(390,844,True)]:
+        for w,h,signup,entry in [(1363,936,False,"gmail"),(390,844,True,"gmail"),
+                                  (1363,936,False,"drive-setup"),(1363,936,False,"drive-tool"),(390,844,True,"drive-tool")]:
             c=b.new_context(viewport={"width":w,"height":h},is_mobile=w<500,has_touch=w<500,service_workers="block")
             bad=[];errors=[];posts=[]
             def route(r):
@@ -38,21 +39,39 @@ def run():
                     m,d=FILES[u.path];return r.fulfill(content_type=m,body=d)
                 return r.abort()
             c.route("**/*",route);p=c.new_page();p.set_default_timeout(18000);p.on("pageerror",lambda err:errors.append(str(err)))
-            p.goto(CAT);p.locator('button.directory-card[data-tool="gmail"]').click()
-            d=p.locator("#info");expect(d).to_be_visible()
-            assert p.evaluate("(k)=>sessionStorage.getItem(k)",KEY) is None
-            d.locator('#dialog-actions a[href$="#signup"]' if signup else '#dialog-actions a[href="/auth/firebase/login"]').click()
+            connector="gmail" if entry=="gmail" else "google-drive"
+            if entry=="gmail":
+                p.goto(CAT);p.locator('button.directory-card[data-tool="gmail"]').click()
+            else:
+                # Exact reported live route: sidebar reference catalog,
+                # Drive detail, then direct setup or View ChatTPG tool.
+                p.goto(APP);p.locator("#open-sidebar" if w<500 else "#rail-open").click()
+                p.locator("#sidebar a[data-panel=plugins]").click()
+                p.get_by_role("link",name="About reference plugin Google Drive",exact=True).first.click()
+                expect(p.locator(".plugin-detail-article")).to_be_visible()
+                assert p.evaluate("(k)=>sessionStorage.getItem(k)",KEY) is None
+                if entry=="drive-setup":p.locator("#plugin-detail-login").click()
+                else:p.get_by_role("link",name="View ChatTPG tool").click()
+            if entry!="drive-setup":
+                d=p.locator("#info");expect(d).to_be_visible()
+                expect(d).not_to_have_class("guest-auth-chooser")
+                assert p.evaluate("(k)=>sessionStorage.getItem(k)",KEY) is None
+                d.locator('#dialog-actions a[href$="#signup"]' if signup else '#dialog-actions a[href="/auth/firebase/login"]').click()
             expected=LOGIN+("#signup" if signup else "")
             expect(p).to_have_url(expected)
             def verify_context():
                 data=p.evaluate("(k)=>JSON.parse(sessionStorage.getItem(k))",KEY)
-                assert data and data["provider"]=="gmail" and set(data)=={"provider","expiresAt"}
+                assert data and data["provider"]==connector and set(data)=={"provider","expiresAt"}
             def first():
                 expect(p.locator("#auth-project")).to_contain_text("not an OpenAI service")
                 expect(p.locator("#google-login")).to_be_visible();expect(p.locator("#qr-login")).to_be_visible()
                 expect(p.locator("#apple-login")).to_be_hidden();expect(p.locator("#phone-login")).to_be_hidden()
                 expect(p.locator("#apple-unavailable")).to_be_visible();expect(p.locator("#phone-unavailable")).to_be_visible()
                 expect(p.locator("#auth-email")).to_be_visible();expect(p.locator("#auth-password")).to_be_hidden()
+                expect(p.locator("#auth-form")).to_have_attribute("data-protected-choices","")
+                expect(p.locator("#auth-email-mode")).to_be_hidden()
+                expect(p.locator("#auth-provider-availability")).to_be_hidden()
+                assert p.locator(".provider-list > button:visible").evaluate_all("es=>es.map(e=>e.id)")==["google-login","apple-unavailable","phone-unavailable","qr-login"]
                 expect(p.get_by_role("button",name="Continue with email",exact=True)).to_be_visible()
                 expect(p.locator(".auth-footer")).to_contain_text("Terms")
                 assert p.evaluate("document.documentElement.scrollWidth<=innerWidth")
@@ -61,6 +80,8 @@ def run():
             p.locator("#auth-email").fill("fixture@example.test");p.get_by_role("button",name="Continue with email",exact=True).click()
             expect(p.locator("#auth-password")).to_be_focused()
             expect(p.locator("#auth-password-help")).to_be_visible()
+            expect(p.locator("#auth-form")).not_to_have_attribute("data-protected-choices","")
+            expect(p.locator("#auth-email-mode")).to_be_visible()
             expect(p.locator("#google-login")).to_be_hidden();expect(p.locator("#qr-login")).to_be_hidden()
             verify_context();assert not posts
             p.get_by_role("button",name="Other sign-in methods").click()
@@ -75,6 +96,6 @@ def run():
             p.get_by_role("button",name="Other sign-in methods").click()
             expect(p).to_have_url(expected);first()
             assert not bad and not errors and not posts,(bad,errors,posts)
-            c.close();print(f"PASS protected plugin {w}x{h} {'signup' if signup else 'login'}: real owned address-first gate, exact connector hint retained, provider Back stays within protected gate, no actual connection",flush=True)
+            c.close();print(f"PASS protected plugin {entry} {w}x{h} {'signup' if signup else 'login'}: real owned address-first gate, exact connector hint retained, provider Back stays within protected gate, no actual connection",flush=True)
         b.close()
 if __name__=="__main__":run()

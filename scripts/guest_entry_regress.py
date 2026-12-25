@@ -9,9 +9,9 @@ import sys
 from concurrent.futures import ThreadPoolExecutor,as_completed
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
-BROWSER=("guest_navigation","guest_responsive","auth_layout","auth_trust","compact_auth_art","compact_auth_methods","qr_handoff","google_mode","google_handoff","auth_return_state","protected_auth","email_steps","guest_email_handoff","email_journey","auth_reset","guest_search","guest_chat","guest_files","guest_images","guest_plugin_search","guest_mic","workspace_session","workspace_boot_navigation")
+BROWSER=("appearance_bridge","guest_auth_startup","guest_settings_layout","guest_navigation","guest_responsive","auth_layout","auth_trust","compact_auth_art","compact_auth_methods","qr_handoff","google_mode","google_handoff","auth_return_state","protected_auth","email_steps","guest_email_handoff","email_journey","auth_reset","guest_search","guest_chat","guest_files","guest_images","guest_plugin_search","guest_mic","workspace_session","workspace_boot_navigation")
 SUITES={name:[sys.executable,"-m","tests.browser_"+name] for name in BROWSER}
-SUITES["backend"]=[sys.executable,"-m","unittest","tests.test_unified_entry","tests.test_unified_runtime","tests.test_firebase_native","tests.test_guest_features","tests.test_guest_files","tests.test_guest_images","tests.test_guest_search","tests.test_guest_research","tests.test_guest_frame_headers","tests.test_guest_provider_status","tests.test_release_acceptance_local","tests.test_email_action_gate"]
+SUITES["backend"]=[sys.executable,"-m","unittest","tests.test_unified_entry","tests.test_unified_runtime","tests.test_firebase_native","tests.test_guest_features","tests.test_guest_files","tests.test_guest_images","tests.test_guest_search","tests.test_guest_research","tests.test_guest_frame_headers","tests.test_guest_provider_status","tests.test_guest_text_contract","tests.test_release_acceptance_local","tests.test_email_action_gate"]
 SUITES["provider-flow"]=["node","--test","tests/test_google_redirect_guard.mjs","tests/test_email_action_return.mjs"]
 def main():
     dst=Path(sys.argv[1]);dst.mkdir(parents=True,exist_ok=True)

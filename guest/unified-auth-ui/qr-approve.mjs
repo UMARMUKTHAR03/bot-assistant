@@ -1,6 +1,6 @@
 import {authPostReferrer} from "/auth/firebase/flow.mjs";
-// Honor explicit guest theme choices; fresh accounts start in light mode.
-try {
+// The synchronous shared appearance script normally handles this before CSS.
+if(!window.chatTPGAppearance)try {
   const theme=localStorage.getItem("oxygen-preview-theme");
   if(["light","dark","black","system"].includes(theme))document.documentElement.dataset.authTheme=theme;
 } catch {}

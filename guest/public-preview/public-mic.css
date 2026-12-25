@@ -63,3 +63,5 @@
   #public-mic-wave {gap:5px;padding-inline:4px}
   #public-mic-live-label {font-size:10px}
 }
+
+#guest-voice #guest-voice-reply-limit {font-size:13px;color:var(--muted);line-height:1.4}

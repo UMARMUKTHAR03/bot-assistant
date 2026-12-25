@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from urllib.parse import urlsplit
 
 # Import from the exact copied public-text-backend source, not from main or a private launcher.
-from server import Handler, Limits, ROUTE, MIC, DRAFT, bucket, unique_pairs
+from server import Handler, Limits, ROUTE, MIC, DRAFT, CHATTPG_SYSTEM, bucket, unique_pairs
 from guest_features import GuestFeatureError, MAX_FILE_BYTES
 from guest_files import parse_guest_file
 
@@ -47,7 +47,7 @@ class GuestAPI:
         self.workspace_dictation = bool(workspace_dictation and mic is not None)
         self.workers = BoundedSemaphore(12)
         self.state = SimpleNamespace(
-            provider=provider, quota=Limits(), mic=mic, draft_enabled=draft_enabled,
+            provider=provider, text_system_prompt=CHATTPG_SYSTEM, quota=Limits(), mic=mic, draft_enabled=draft_enabled,
             mic_quota=Limits(day=16,minute=4,hour=6,parallel=1),
             draft_quota=Limits(day=24,minute=6,hour=8,parallel=1),
             search_quota=Limits(day=16,minute=3,hour=4,parallel=1),

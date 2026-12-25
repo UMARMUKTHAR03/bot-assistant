@@ -83,6 +83,14 @@ class ResearchTests(unittest.TestCase):
             self.assertEqual((out["interpretation"],out["findings"]),("unavailable",[]))
             self.assertEqual(len(out["sources"]),5)
 
+    def test_truncated_interpretation_keeps_sources_without_claiming_completion(self):
+        class Capped(Model):
+            def complete(self,rows,turn,emit):
+                return {**super().complete(rows,turn,emit),"truncated":True}
+        out=self.brief(Search(),Capped(),True)
+        self.assertEqual((out["interpretation"],out["findings"]),("unavailable",[]))
+        self.assertEqual(len(out["sources"]),5)
+
     def test_model_uses_shared_quota(self):
         m=Model();quota=Limits(day=1)
         self.assertFalse(quota.charge("already"))

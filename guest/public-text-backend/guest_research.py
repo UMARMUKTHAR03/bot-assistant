@@ -38,7 +38,7 @@ def interpret(provider, question, sources):
     ]
     response = provider.complete(rows, Turn(), lambda _: None)
     reply = response.get("reply") if isinstance(response,dict) else None
-    if not isinstance(reply,str) or len(reply)>6000:
+    if not isinstance(reply,str) or len(reply)>6000 or response.get("truncated") is True:
         raise ValueError
     doc = json.loads(reply, object_pairs_hook=unique_pairs)
     if not isinstance(doc, dict) or set(doc) != {"findings"} or not isinstance(doc["findings"],list) or not 1<=len(doc["findings"])<=3:

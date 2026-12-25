@@ -259,3 +259,125 @@ body.oxygen-auth {--action:light-dark(#214b4d,#b9e6df);--action-ink:light-dark(#
 .oxygen-auth .auth-unavailable-info {display:flex;gap:.35rem;flex-wrap:wrap;align-items:center}
 .oxygen-auth .auth-unavailable-info button {display:inline-flex;align-items:center;flex-wrap:wrap;gap:.35rem;min-width:0;min-height:44px;padding:.35rem .6rem;font-size:.8rem;border:1px solid var(--line);border-radius:.65rem;background:transparent;color:var(--ink)}
 .oxygen-auth .auth-unavailable-info button span {color:var(--muted);font-size:.75rem}
+
+/* Protected feature entry: own-brand, address-only first step. This layout
+   deliberately does not apply to the guest modal, the password step, QR
+   approval or a returning provider-specific page. */
+body.oxygen-auth:has(#auth-form[data-protected-choices]:not([hidden])) .auth-column {
+    width:min(100%,24rem);
+    margin-block:clamp(.5rem,3vh,1.75rem) 0;
+    padding-block:.35rem .75rem;
+}
+body.oxygen-auth:has(#auth-form[data-protected-choices]:not([hidden])) .auth-footer {
+    margin-block-start:clamp(.4rem,3vh,1.75rem);
+}
+body.oxygen-auth:has(#auth-form[data-protected-choices]:not([hidden])) h1 {
+    margin-block-end:.45rem;
+}
+body.oxygen-auth:has(#auth-form[data-protected-choices]:not([hidden])) .auth-project {
+    margin-block-end:.8rem;
+}
+.oxygen-auth #auth-form[data-protected-choices] {
+    gap:.75rem;
+}
+.oxygen-auth #auth-form[data-protected-choices] .provider-list {
+    gap:.5rem;
+}
+.oxygen-auth #auth-form[data-protected-choices] .provider {
+    min-height:52px;
+    padding:.6rem .85rem;
+}
+.oxygen-auth #auth-form[data-protected-choices] .auth-unavailable-info {
+    display:grid;gap:.5rem;width:100%;
+}
+.oxygen-auth #auth-form[data-protected-choices] :is(#apple-unavailable,#phone-unavailable) {
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    flex-wrap:wrap;
+    width:100%;
+    min-height:52px;
+    padding:.55rem .85rem;
+    border:1px dashed var(--line);
+    border-radius:.8rem;
+    background:light-dark(#f7f8fa,#1b1b1e);
+    text-align:start;
+    gap:.2rem .65rem;
+    font-size:.875rem;
+    font-weight:550;
+    color:var(--ink);
+}
+.oxygen-auth #auth-form[data-protected-choices] :is(#apple-unavailable,#phone-unavailable) span {
+    font-size:.75rem;
+    font-weight:500;
+    color:var(--muted);
+}
+.oxygen-auth #auth-form[data-protected-choices] #auth-email {
+    min-height:56px;
+    border-radius:.9rem;
+    padding:.75rem .85rem;
+}
+.oxygen-auth #auth-form[data-protected-choices] button[type=submit] {
+    min-height:52px;
+}
+.oxygen-auth #auth-form[data-protected-choices] .auth-divider {
+    margin:.05rem 0;
+}
+.oxygen-auth #auth-form[data-protected-choices] .auth-field {
+    gap:.35rem;
+}
+@media (max-width:360px) {
+    body.oxygen-auth:has(#auth-form[data-protected-choices]:not([hidden])) .auth-column {
+        margin-block:.45rem 0;
+    }
+    .oxygen-auth #auth-form[data-protected-choices] {gap:.6rem}
+    .oxygen-auth #auth-form[data-protected-choices] .provider-list {gap:.4rem}
+}
+
+/* The independently branded credential step retains a distinct, explicit
+   account/credential warning; no external-provider password entry. */
+body.oxygen-auth:has(#auth-form[data-owned-password]:not([hidden])) .auth-column {
+    width:min(100%,24rem);
+    margin-block:clamp(.5rem,3vh,1.75rem) 0;
+    padding-block:.35rem .75rem;
+}
+body.oxygen-auth:has(#auth-form[data-owned-password]:not([hidden])) .auth-footer {
+    margin-block-start:clamp(.4rem,3vh,1.75rem);
+}
+.oxygen-auth #auth-form[data-owned-password] {
+    gap:.75rem;
+}
+.oxygen-auth #auth-form[data-owned-password] #auth-email-mode {
+    font-size:.9rem;
+}
+.oxygen-auth #auth-form[data-owned-password] .auth-field:has(#auth-email) {
+    grid-template-columns:minmax(0,1fr) auto;
+    align-items:center;
+    gap:.2rem .5rem;
+}
+.oxygen-auth #auth-form[data-owned-password] .auth-edit-address {
+    font-size:.85rem;
+    color:var(--ink);
+    min-height:44px;
+    min-width:44px;
+    border:none;
+    background:none;
+    padding:0 .15rem;
+    text-decoration:underline;
+    text-underline-offset:.2em;
+}
+.oxygen-auth #auth-form[data-owned-password] #auth-email {
+    grid-column:1/-1;
+    min-height:56px;
+    background:light-dark(#f7f8fa,#1b1b1e);
+}
+.oxygen-auth #auth-form[data-owned-password] #auth-password {
+    min-height:56px;
+}
+.oxygen-auth #auth-form[data-owned-password] button[type=submit] {
+    min-height:52px;
+}
+.oxygen-auth #auth-form[data-owned-password] #auth-password-help {
+    font-size:.875rem;
+    margin:.08rem 0 .25rem;
+}

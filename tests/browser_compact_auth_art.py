@@ -114,7 +114,10 @@ def run():
                     if capture:
                         dialog.screenshot(path=str(Path(capture)/f"chooser-{width}-{theme}.png"))
                     rect=dialog.bounding_box()
-                    assert min(416,width-44)<=rect["width"]<=min(416,width-24) and rect["height"]<=height,rect
+                    assert min(444,width-44)<=rect["width"]<=min(444,width-24) and rect["height"]<=height,rect
+                    if width>=500 and height>=650:assert rect["height"]<=620,rect
+                    expect(dialog.locator(".dialog-close button")).to_be_focused()
+                    print(f"MEASURED chooser {width}x{height} {theme}: {rect['width']}x{rect['height']}",flush=True)
                     assert abs(rect["x"]+rect["width"]/2-width/2)<2
                     assert dialog.locator(".dialog-close button").bounding_box()["height"]>=44
                     assert all(x.bounding_box()["height"]>=48 for x in dialog.locator("[data-auth-method]").all())

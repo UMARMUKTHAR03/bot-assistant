@@ -125,7 +125,12 @@ def run():
             def assert_no_session(c):
                 assert not any(x["name"]=="bot_session" for x in c.cookies())
             desktop=ctx(1363,936)
+            before=desktop.new_page()
+            before.goto(origin+"/oxygen-app/#?panel=settings")
+            before.locator("#guest-theme").select_option("black")
+            expect(before.locator("html")).to_have_attribute("data-theme","black");before.close()
             p,email=enter(desktop,True)
+            expect(p.locator("html")).to_have_attribute("data-auth-theme","black")
             pwd=p.get_by_label("ChatTPG password",exact=True)
             pwd.fill(PASS_A);p.locator("#auth-form button[type=submit]").click()
             expect(p.locator("#verification-return")).to_be_visible()
@@ -148,6 +153,33 @@ def run():
             p.locator("#profile-form button[type=submit]").click()
             expect(p).to_have_url(origin+"/");expect(p.locator(".chat")).to_be_visible()
             first=owner(desktop);p.wait_for_function("() => typeof chatReady !== 'undefined' && chatReady")
+            expect(p.locator("html")).to_have_attribute("data-theme","black")
+            assert p.evaluate("getComputedStyle(document.documentElement).backgroundColor")=="rgb(0, 0, 0)"
+            # Guest appearance is a browser override, not a silent server preference patch.
+            assert p.evaluate("async()=>JSON.parse((await request('/api/settings')).config.ui_prefs||'{}').theme||'light'")=="light"
+            p.evaluate("showPreferences('appearance')")
+            with p.expect_response(lambda r:r.url==origin+"/api/settings" and r.request.method=="POST"):
+                p.locator(".theme-samples button[data-mode='dark']").click()
+            p.wait_for_function("()=>window.chatTPGAppearance.get()==='dark' && window.prefs.theme==='dark'")
+            expect(p.locator("html")).to_have_attribute("data-theme","dark")
+            p.evaluate("void logoutAccount()")
+            expect(p).to_have_url(origin+"/oxygen-app/")
+            expect(p.locator("html")).to_have_attribute("data-theme","dark")
+            assert_no_session(desktop)
+            p.goto(origin+"/oxygen-app/#?panel=settings")
+            expect(p.locator("#guest-theme")).to_have_value("dark")
+            p.locator("#guest-theme").select_option("system")
+            expect(p.locator("html")).to_have_attribute("data-theme","system")
+            p,email=enter(desktop)
+            expect(p.locator("html")).to_have_attribute("data-auth-theme","system")
+            p.get_by_label("ChatTPG password",exact=True).fill(PASS_A)
+            p.locator("#auth-form button[type=submit]").click()
+            expect(p).to_have_url(origin+"/");p.wait_for_function("() => typeof chatReady !== 'undefined' && chatReady")
+            assert owner(desktop)==first
+            expect(p.locator("html")).to_have_attribute("data-theme","system")
+            assert p.evaluate("getComputedStyle(document.documentElement).colorScheme")=="light"
+            expect(p.locator(".chat")).to_have_css("background-color","rgb(255, 255, 255)")
+            assert p.evaluate("async()=>JSON.parse((await request('/api/settings')).config.ui_prefs||'{}').theme")=="dark"
             mobile=ctx(390,844,registered=True)
             p,email=enter(mobile);p.get_by_label("ChatTPG password",exact=True).fill(PASS_A)
             p.locator("#auth-form button[type=submit]").click()
@@ -172,7 +204,7 @@ def run():
             assert not denied and not errors,(denied,errors)
             for c in [desktop,mobile,recovery]: c.close()
             browser.close()
-            print("PASS email journey: signup, one verification request, unverified approval denied, verified onboarding and real local session, fresh email login, reset request/cooldown, prior password rejected and post-reset password opens same owner",flush=True)
+            print("PASS email journey: signup, one verification request, unverified approval denied, verified onboarding and real local session, fresh email login, reset request/cooldown, prior password rejected and post-reset password opens same owner; guest Black → actual local auth/workspace, workspace Dark → actual logout/guest, guest System → actual login with saved owner Dark preserved",flush=True)
         finally:server.shutdown();server.server_close()
 
 if __name__=="__main__":run()

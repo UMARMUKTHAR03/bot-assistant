@@ -49,7 +49,7 @@ const authMethodKey="oxygen.auth.method.v1",googleHandoffKey="oxygen.auth.google
 function clearAuthMethod(){try{sessionStorage.removeItem(authMethodKey);sessionStorage.removeItem(googleHandoffKey);sessionStorage.removeItem(emailHandoffKey);}catch{}}
 function chooserMark(){const mark=document.createElement("img");mark.src="./assets/oxygen-mark.svg";mark.alt="";mark.width=24;mark.height=24;return mark;}
 function guestAuthDescription(signup){
-  return (signup?"Create an account to keep your conversations. ":"Continue to your ChatTPG workspace. ")+"ChatTPG is independent, not an OpenAI service.";
+  return (signup?"Create an account to save your chats. ":"Continue to your workspace. ")+"ChatTPG is independent, not an OpenAI service.";
 }
 function paintAuthChoices(signup=false){
   $("dialog-title").removeAttribute("tabindex");
@@ -213,7 +213,7 @@ window.addEventListener("pageshow",event=>{
 function guestEmailEntry(signup,target,status){
   const entry=document.createElement("form");entry.className="guest-email-entry";entry.dataset.authMethod="email";
   entry.setAttribute("aria-label","Continue with your ChatTPG email");entry.noValidate=true;
-  const divider=document.createElement("div");divider.className="guest-email-divider";divider.textContent="Or use your email";
+  const divider=document.createElement("div");divider.className="guest-email-divider";divider.textContent="OR";
   divider.setAttribute("aria-hidden","true");
   const label=document.createElement("label");label.htmlFor="guest-auth-email";label.textContent="Email address for ChatTPG";
   const email=document.createElement("input");email.id=label.htmlFor;email.type="email";email.required=true;
@@ -273,7 +273,10 @@ async function paintMethods(signup){
   }
   actions.append(status);
   const back=document.createElement("button");back.type="button";back.className="pill auth-method-back";back.textContent="Back";back.onclick=()=>modal.close();actions.append(back);
-  title.tabIndex=-1;title.focus();
+  title.tabIndex=-1;
+  // Start with the safe dismissal control, not a provider. Availability
+  // hydration must not steal focus or trigger any authentication.
+  modal.querySelector(".dialog-close button").focus({preventScroll:true});
   try{
     const res=await fetch("/auth/firebase/config",{credentials:"same-origin",cache:"no-store",redirect:"error"});
     if(!res.ok)throw new Error();
@@ -281,18 +284,20 @@ async function paintMethods(signup){
     if(version!==chooserVersion||!modal.open||!authChooserTrigger)return;
     const enabled=config.expectedOrigin===location.origin&&config.enabled===true&&(!signup||config.signupEnabled===true);
     const available={google:enabled&&config.googleEnabled===true,qr:enabled&&config.qrEnabled===true,apple:enabled&&config.appleEnabled===true,phone:enabled&&config.phoneEnabled===true,email:enabled};
-    let first=null;
     const target=guestAuthTarget(signup?"#signup":"#login");
     for(const method of Object.keys(labels)){
       if(!available[method]||!target)continue;
       if(method==="qr"){
         const item=methodLinks[method];item.removeAttribute("aria-disabled");delete item.dataset.unavailable;
         methodContent(item,method,labels[method],true);item.onclick=()=>showGuestQR(signup);
-        first??=item;continue;
+        continue;
       }
       if(method==="email"){
         const {entry,input}=guestEmailEntry(signup,target,status);
-        methodLinks[method].replaceWith(entry);first??=input;continue;
+        const focused=document.activeElement===methodLinks[method];
+        methodLinks[method].replaceWith(entry);
+        if(focused)input.focus({preventScroll:true});
+        continue;
       }
       const link=document.createElement("a");link.className="pill";link.href=target;link.dataset.authMethod=method;
       methodContent(link,method,labels[method],true);
@@ -310,17 +315,17 @@ async function paintMethods(signup){
             sessionStorage.setItem(googleHandoffKey,JSON.stringify({issuedAt:Date.now(),signup}));
         }catch{}
       });
-      methodLinks[method].replaceWith(link);first??=link;
+      const focused=document.activeElement===methodLinks[method];
+      methodLinks[method].replaceWith(link);
+      if(focused)link.focus({preventScroll:true});
     }
     for(const method of Object.keys(methodLinks)){
       if(methodLinks[method].isConnected&&!(method==="qr"&&available.qr&&target))methodContent(methodLinks[method],method,labels[method]);
     }
     status.textContent=enabled?"":"Sign-in is currently unavailable.";
-    if(document.activeElement===title)(first||back).focus();
   }catch{if(version===chooserVersion&&modal.open){
     for(const method of Object.keys(methodLinks))methodContent(methodLinks[method],method,labels[method]);
     status.textContent="Sign-in availability could not be checked. Try again.";
-    if(document.activeElement===title)back.focus();
   }}
 }
 for (const link of document.querySelectorAll("#demo-account-actions a[href], #demo-sidebar-account a.pill[href]")) {
@@ -357,14 +362,23 @@ window.addEventListener("hashchange",()=>paintPreviewRoute());
 applyOxygenLocale();
 paintPreviewRoute(false);
 controls();
+// The early head listener holds only a deliberate guest account CTA click,
+// not credentials or provider authority. Once the real chooser is ready,
+// prefer the most recent explicit choice over an older return hint.
+const earlyAccountChoice=window.chatTPGGuestAuthStartup?.take();
+let returnSignup=null;
 try{
   const key="oxygen.auth.return-picker.v1",raw=sessionStorage.getItem(key);sessionStorage.removeItem(key);
   if(raw){
     const v=JSON.parse(raw),age=Date.now()-v.issuedAt;
-    if(Object.keys(v).sort().join(",")==="issuedAt,signup"&&typeof v.signup==="boolean"&&Number.isSafeInteger(v.issuedAt)&&age>=0&&age<=30000){
-      const signup=v.signup&&document.body.dataset.guestAuth==="signup";
-      const trigger=document.querySelector(signup?"#demo-account-actions a[href$='#signup']:not([hidden])":"#demo-account-actions a[href='/auth/firebase/login']:not([hidden])");
-      trigger?.click();
-    }
+    if(Object.keys(v).sort().join(",")==="issuedAt,signup"&&typeof v.signup==="boolean"&&Number.isSafeInteger(v.issuedAt)&&age>=0&&age<=30000)
+      returnSignup=v.signup;
   }
 }catch{}
+if(!earlyAccountChoice?.cancelled&&(earlyAccountChoice||returnSignup!==null)){
+  const signup=(earlyAccountChoice?.signup??returnSignup)&&document.body.dataset.guestAuth==="signup";
+  const visibleLink=earlyAccountChoice?.link;
+  const trigger=visibleLink?.isConnected&&!visibleLink.closest("[hidden],[inert]")&&visibleLink.getClientRects().length
+    ?visibleLink:document.querySelector(signup?"#demo-account-actions a[href$='#signup']:not([hidden])":"#demo-account-actions a[href='/auth/firebase/login']:not([hidden])");
+  trigger?.click(); // opens own methods only; never launches a provider
+}

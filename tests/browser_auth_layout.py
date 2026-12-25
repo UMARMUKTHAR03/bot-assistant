@@ -98,10 +98,19 @@ def run():
                 assert page.locator("html").evaluate("e=>getComputedStyle(e).colorScheme")=="light"
                 expect(page.locator(".auth-footer")).to_contain_text("Sign-in provided by Firebase.")
                 expect(page.locator("#auth-form")).to_be_visible()
-                for selector in ("#google-login", "#qr-login", "#auth-email", '#auth-form button[type="submit"]'):
-                    box = page.locator(selector).bounding_box()
-                    assert 44 <= box["height"] <= 50, (selector,box)
-                    assert box["width"] <= 348, (selector,box)
+                expect(page.locator("#auth-form")).to_have_attribute("data-protected-choices","")
+                box=page.locator("#auth-form").bounding_box();assert 0<box["width"]<=384
+                assert abs(box["x"]+box["width"]/2-width/2)<=1
+                if width>=500:assert box["width"]==384
+                order=page.locator(".provider-list > button:visible").evaluate_all("es=>es.map(e=>e.id)")
+                assert order==["google-login","apple-unavailable","phone-unavailable","qr-login"],order
+                for selector,min_height in (("#google-login",52),("#apple-unavailable",52),("#phone-unavailable",52),("#qr-login",52),("#auth-email",56),('#auth-form button[type="submit"]',52)):
+                    row=page.locator(selector).bounding_box()
+                    assert row["height"]>=min_height and abs(row["width"]-box["width"])<1,(selector,row,box)
+                expect(page.locator("#auth-email-mode")).to_be_hidden()
+                expect(page.locator("#auth-provider-availability")).to_be_hidden()
+                expect(page.locator('label[for="auth-email"]')).to_be_visible()
+                print(f"MEASURED protected {width}x{height} {theme}: form {box['width']}px, provider/Continue 52px minimum, address 56px minimum",flush=True)
                 expect(page.locator("#apple-login")).to_be_hidden()
                 expect(page.locator("#phone-login")).to_be_hidden()
                 expect(page.locator("#auth-provider-availability")).to_have_text("Apple and Phone sign-in unavailable.")
@@ -140,11 +149,25 @@ def run():
                 page.locator("#auth-email").fill("fixture@example.test")
                 page.get_by_role("button",name="Continue with email",exact=True).click()
                 expect(page.locator("#auth-password")).to_be_visible()
+                expect(page.locator("#auth-form")).not_to_have_attribute("data-protected-choices","")
+                expect(page.locator("#auth-email-mode")).to_be_visible()
+                expect(page.locator("#auth-form")).to_have_attribute("data-owned-password","")
+                expect(page.locator("#auth-email")).not_to_be_editable()
+                expect(page.locator(".auth-field:has(#auth-email) .auth-edit-address")).to_be_visible()
+                expect(page.locator("#status")).to_have_text("")
+                second=page.locator("#auth-form").bounding_box()
+                assert abs(second["x"]+second["width"]/2-width/2)<=1 and second["width"]<=384
+                for selector,height_min in (("#auth-email",56),("#auth-password",56),("#auth-form button[type=submit]",52)):
+                    actual=page.locator(selector).bounding_box()
+                    assert actual["height"]>=height_min and abs(actual["width"]-second["width"])<1,(selector,actual,second)
+                assert page.locator(".auth-edit-address").bounding_box()["height"]>=44
                 page.locator("#auth-password").fill("fixture-only-password")
                 page.locator("#auth-password-toggle").click()
                 expect(page.locator("#auth-password")).to_have_attribute("type", "text")
                 page.get_by_role("button",name="Other sign-in methods").click()
                 expect(page.locator("#auth-password")).to_be_hidden();expect(page.locator("#auth-password")).to_have_value("")
+                expect(page.locator("#auth-form")).not_to_have_attribute("data-owned-password","")
+                expect(page.locator(".auth-edit-address")).to_be_hidden()
                 page.locator("#qr-login").click()
                 expect(page.locator("#qr-panel")).to_be_visible()
                 expect(page.locator("#auth-form")).to_be_hidden()
@@ -215,6 +238,9 @@ def run():
                 expect(page.locator("#qr-login")).to_be_hidden()
                 expect(page.locator(".provider-list")).to_be_hidden()
                 expect(page.locator(".auth-divider")).to_be_hidden()
+                expect(page.locator("#apple-unavailable")).to_be_visible()
+                expect(page.locator("#phone-unavailable")).to_be_visible()
+                expect(page.locator("#auth-provider-availability")).to_be_hidden()
                 expect(page.locator("#apple-login")).to_be_hidden()
                 expect(page.locator("#phone-login")).to_be_hidden()
                 page.goto(ORIGIN + "/auth/qr/approve#" + "a"*32)

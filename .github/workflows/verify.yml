@@ -53,6 +53,9 @@ jobs:
           python -m tests.browser_guest_email_handoff
           python -m tests.browser_email_journey
           OXYGEN_QA_ENTRY_ONLY=1 python -m tests.browser_workspace_boot_navigation
+          python -m tests.browser_appearance_bridge
+          python -m tests.browser_guest_auth_startup
+          python -m tests.browser_guest_settings_layout
           python -m tests.browser_auth_trust
           python -m tests.browser_guest_navigation
           python -m tests.browser_compact_auth_methods

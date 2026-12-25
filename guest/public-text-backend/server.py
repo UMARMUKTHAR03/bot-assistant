@@ -23,10 +23,12 @@ ROUTE="/v1/text"
 MIC="/v1/mic"
 DRAFT="/v1/mic-draft"
 MIC_ROUTES=(MIC,DRAFT)
-SYSTEM=("You are Oxygen's public text preview. Answer briefly and accurately in the user's language. "
+TEXT_RULES=("Answer briefly and accurately in the user's language. "
         "Use the messages supplied from this chat to answer follow-ups, including facts the user just told you. "
         "If the detail is not in those messages, say you don't know or ask for it; do not guess. "
         "You cannot access other chats, saved memories, accounts, files, web search or tools.")
+SYSTEM="You are Oxygen's public text preview. "+TEXT_RULES
+CHATTPG_SYSTEM="You are ChatTPG's independent guest text assistant, not ChatGPT or an OpenAI service. "+TEXT_RULES
 MAX_BODY=10000
 
 class Invalid(ValueError):
@@ -47,14 +49,14 @@ def content(value,limit):
         raise Invalid("Invalid text")
     return value.strip()
 
-def rows(body):
+def rows(body, *, system_prompt=SYSTEM):
     data=json.loads(body.decode("utf-8"),object_pairs_hook=unique_pairs)
     if not isinstance(data,dict) or set(data)!={"message","context"}:
         raise Invalid("Invalid fields")
     ctx=data["context"]
     if not isinstance(ctx,list) or len(ctx)>4 or len(ctx)%2:
         raise Invalid("Invalid context")
-    out=[{"role":"system","content":SYSTEM}]
+    out=[{"role":"system","content":system_prompt}]
     for i,item in enumerate(ctx):
         role="assistant" if i%2 else "user"
         if not isinstance(item,dict) or set(item)!={"role","content"} or item["role"]!=role:
@@ -172,7 +174,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             raw=self.rfile.read(length)
             if len(raw)!=length:raise Invalid("Incomplete")
-            ctx=rows(raw)
+            ctx=rows(raw,system_prompt=getattr(self.server,"text_system_prompt",SYSTEM))
         except (ValueError,UnicodeError,TypeError,RecursionError,TimeoutError):
             return self.send(400,{"error":"Invalid message or context."},cors=True)
         quota=self.server.quota
@@ -185,7 +187,9 @@ class Handler(BaseHTTPRequestHandler):
             reply=result["reply"]
             if not isinstance(reply,str) or not reply.strip() or len(reply)>6000:
                 raise ValueError("Invalid provider reply")
-            return self.send(200,{"reply":reply},cors=True)
+            data={"reply":reply}
+            if result.get("truncated") is True:data["truncated"]=True
+            return self.send(200,data,cors=True)
         except ProviderError as exc:
             if exc.status==429:return self.limited(60)
             return self.send(503,{"error":"Chat unavailable. Try again later."},cors=True)

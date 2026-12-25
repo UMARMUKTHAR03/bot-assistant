@@ -104,7 +104,7 @@ $("reply-share-copy").onclick = async () => {
 $("reply-share-download").onclick = () => {
   const url = URL.createObjectURL(new Blob([shareText.value],{type:"text/plain;charset=utf-8"}));
   const link = document.createElement("a");
-  link.href = url; link.download = "oxygen-demo-reply.txt";
+  link.href = url; link.download = document.body.dataset.guestAuth ? "ChatTPG-reply.txt" : "oxygen-demo-reply.txt";
   link.click(); setTimeout(() => URL.revokeObjectURL(url),1000);
   shareStatus.textContent = "Reply text download requested.";
 };

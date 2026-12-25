@@ -8,13 +8,14 @@
   const dlg=create("dialog"), title=create("h2","Voice in ChatTPG");
   const info=create("p","Tap to talk starts the microphone in this dialog. After your speech and a pause, ChatTPG sends one recording to Groq for transcription and the text with recent turns for a reply. Mute or End stops listening. No background recording.");
   dlg.id="guest-voice";title.id="guest-voice-title";info.id="guest-voice-privacy";dlg.setAttribute("aria-labelledby",title.id);
-  const status=create("p"), heard=create("p"), reply=create("p"), readLabel=create("label"), read=create("input"), actions=create("div","","dialog-actions");
+  const status=create("p"), heard=create("p"), reply=create("p"), replyLimit=create("p"), readLabel=create("label"), read=create("input"), actions=create("div","","dialog-actions");
   status.id="guest-voice-status";status.setAttribute("role","status");
   heard.id="guest-voice-heard";reply.id="guest-voice-reply";reply.setAttribute("aria-live","polite");
+  replyLimit.id="guest-voice-reply-limit";replyLimit.setAttribute("aria-live","polite");
   read.type="checkbox";read.id="guest-voice-read";readLabel.append(read,document.createTextNode(" Read replies with a device voice"));
   const talk=create("button","Tap to talk","pill primary"), mute=create("button","Mute","pill"), leave=create("button","End","pill");
   talk.type=mute.type=leave.type="button";talk.id="guest-voice-talk";mute.id="guest-voice-mute";leave.id="guest-voice-end";talk.setAttribute("aria-describedby",info.id);
-  actions.append(talk,mute,leave);dlg.append(title,info,heard,reply,status,readLabel,actions);document.body.append(dlg);
+  actions.append(talk,mute,leave);dlg.append(title,info,heard,reply,replyLimit,status,readLabel,actions);document.body.append(dlg);
   let generation=0, phase="ready", history=[], pending=null, requestTimer=0, resumeTimer=0, sessionTimer=0, playTimer=0, utterance=null;
   let active=false, turns=0;
   const voice=()=>window.speechSynthesis?.getVoices().find(v=>v.localService && v.default)||
@@ -34,7 +35,7 @@
   function pause(note){stopCurrent();state("paused",note);}
   function cleanup(){
     stopCurrent();history=[];turns=0;read.checked=false;
-    heard.textContent=reply.textContent=status.textContent="";state("ready");
+    heard.textContent=reply.textContent=replyLimit.textContent=status.textContent="";state("ready");
   }
   function close(){cleanup();if(dlg.open)dlg.close();}
   dlg.addEventListener("cancel",e=>{e.preventDefault();close();});leave.onclick=close;
@@ -74,6 +75,7 @@
       const data=await res.json();if(!active||!dlg.open||g!==generation)return;
       if(typeof data?.reply!=="string"||!data.reply.trim()||data.reply.length>6000)throw Error();
       reply.textContent=data.reply;
+      replyLimit.textContent=data.truncated===true?"Reply reached the guest response limit. Ask to continue.":"";
       history=ctx.concat([{role:"user",content:text},{role:"assistant",content:Array.from(data.reply).slice(0,900).join("")}]).slice(-4);
       turns++;speak(data.reply,g);
     }catch{if(g===generation&&dlg.open)pause("Voice reply unavailable. Try again later.");}

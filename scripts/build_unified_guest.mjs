@@ -31,6 +31,10 @@ if ((researchMode && (researchMode!=="brief" || !searchMode)) || (synthesis && (
 if (researchMode) replaceOnce("index.html",'<body class="sidebar-closed"', '<body class="sidebar-closed" data-guest-research="brief"');
 if (synthesis) replaceOnce("index.html",'<body class="sidebar-closed"', '<body class="sidebar-closed" data-guest-synthesis="groq-snippets"');
 const entryPage=join(guest,"index.html");
+copyFileSync(join(root,"guest/public-preview/appearance-bootstrap.js"),join(guest,"scripts/appearance-bootstrap.js"));
+copyFileSync(join(root,"guest/public-preview/guest-auth-startup.js"),join(guest,"scripts/guest-auth-startup.js"));
+replaceOnce("index.html",'<link rel="stylesheet" href="./styles/oxygen.css">',
+  '<script src="./scripts/appearance-bootstrap.js"></script>\n<script src="./scripts/guest-auth-startup.js"></script>\n<link rel="stylesheet" href="./styles/oxygen.css">');
 // This is the production build, not the standalone offline UX fixture. Remove
 // the demo chooser and its handlers from the distribution for *all* visitors.
 const originalPage=readFileSync(entryPage,"utf8");
@@ -47,6 +51,9 @@ for (const file of ["demo-auth.js","chooser-preview.js"]) unlinkSync(join(guest,
 replaceOnce("index.html",'<span class="preview-badge">Public demo</span>',"");
 replaceOnce("index.html",'placeholder="Ask anything"','placeholder="Ask ChatTPG"');
 replaceOnce("index.html","<title>ChatTPG · Public demo</title>","<title>ChatTPG · Guest chat</title>");
+replaceOnce("index.html",
+  '<span id="conversation-disclosure" data-oxygen-text="ChatTPG can make mistakes. These replies are simulated.">ChatTPG can make mistakes. These replies are simulated.</span>',
+  '<span id="conversation-disclosure">ChatTPG can make mistakes. Verify important replies.</span>');
 copyFileSync(join(root,"guest/public-preview/guest-voice.js"),join(guest,"scripts/guest-voice.js"));
 // The unified runtime provisions bounded guest chat + mic together. Keep the
 // button inert until its controller really initializes; don't inherit the

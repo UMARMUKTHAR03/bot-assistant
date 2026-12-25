@@ -153,13 +153,15 @@ class GroqAdapter:
             if r.status != 200 or r.headers.get_content_type() != "text/event-stream":
                 raise ProviderError(503, GENERIC)
             visible = VisibleText(emit)
-            finished = False
+            finished = None
             for raw in events(r, check):
                 if raw == b"[DONE]":
                     check()
                     if not finished:
                         raise ProviderError(502, GENERIC)
-                    return visible.reply()
+                    result=visible.reply()
+                    if finished=="length":result["truncated"]=True
+                    return result
                 data = json.loads(raw)
                 if data.get("error") or data.get("model") != MODEL:
                     raise ProviderError(502, GENERIC)
@@ -185,7 +187,7 @@ class GroqAdapter:
                 if finish is not None:
                     if finish not in ("stop", "length"):
                         raise ProviderError(502, GENERIC)
-                    finished = True
+                    finished = finish
         except (ValueError, TypeError, AttributeError, KeyError, IndexError, OSError, http.client.HTTPException):
             check()
             raise ProviderError(503, GENERIC) from None

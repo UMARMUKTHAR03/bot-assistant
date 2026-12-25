@@ -1563,29 +1563,35 @@ document.querySelectorAll("[data-audio]").forEach((button) => {
 const themeChoices = document.querySelectorAll("[data-theme-choice]");
 const themeKey = "local-assistant-theme:" + (window.account?.storageKey || window.account?.email || "local");
 
-function applyTheme(choice) {
-    document.documentElement.dataset.theme = choice;
-    const themeColor=document.querySelector('meta[name="theme-color"]');
-    if(themeColor)themeColor.content=choice==="black"?"#000000":choice==="dark"?"#12151a":"#ffffff";
+function applyTheme(choice, {persistAccount=true}={}) {
+    if(window.chatTPGAppearance)window.chatTPGAppearance.paint(choice);
+    else {
+        document.documentElement.dataset.theme = choice;
+        const themeColor=document.querySelector('meta[name="theme-color"]');
+        if(themeColor)themeColor.content=choice==="black"?"#000000":choice==="dark"?"#12151a":"#ffffff";
+    }
     for (const button of themeChoices) {
         button.setAttribute("aria-pressed", String(button.dataset.themeChoice === choice));
     }
-    try {
+    if(persistAccount)try {
         localStorage.setItem(themeKey, choice);
     } catch {
         // The current page still uses the theme if storage is unavailable.
     }
 }
 
-let savedTheme;
-try {
-    savedTheme = localStorage.getItem(themeKey);
-} catch {
-    // Use the OS preference if storage is unavailable.
-}
+let savedAccountTheme;
+try {savedAccountTheme=localStorage.getItem(themeKey);} catch {}
 const validTheme = value => ["light", "dark", "black", "system"].includes(value);
-applyTheme(validTheme(savedTheme) ? savedTheme : "light");
+// Migrate only this authenticated workspace's existing local, non-default
+// appearance scalar, if no explicit same-browser choice already exists.
+// Never enumerate other accounts' storage or silently change server prefs.
+if(window.chatTPGAppearance&&!window.chatTPGAppearance.get()&&
+   ["dark","black","system"].includes(savedAccountTheme)) window.chatTPGAppearance.choose(savedAccountTheme);
+const sharedTheme=window.chatTPGAppearance?.get();
+let savedTheme=validTheme(sharedTheme)?sharedTheme:savedAccountTheme;
+applyTheme(validTheme(savedTheme)?savedTheme:"light", {persistAccount:!validTheme(sharedTheme)});
 
 for (const button of themeChoices) {
-    button.addEventListener("click", () => { const theme=button.dataset.themeChoice; if(window.prefsReady) void savePreferences({theme,background:"",foreground:""}).catch(()=>{}); else applyTheme(theme); });
+    button.addEventListener("click", () => { const theme=button.dataset.themeChoice; if(window.prefsReady) void savePreferences({theme,background:"",foreground:""}).catch(()=>{}); else {window.chatTPGAppearance?.choose(theme);applyTheme(theme);} });
 }

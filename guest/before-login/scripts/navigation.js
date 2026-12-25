@@ -127,6 +127,8 @@ function showPanel(key, focus=true) {
   const isCatalogOverview=key==="plugins" && category==="ref:all" && !referenceRoute().query;
   $("panel").classList.toggle("plugin-reference-overview",isCatalogOverview);
   $("panel").classList.toggle("images-page",key === "images");
+  const ownGuestSettings=key==="settings"&&Boolean(document.body.dataset.guestAuth);
+  $("panel").classList.toggle("guest-settings-page",ownGuestSettings);
   document.querySelectorAll(".nav-item[data-panel], #iphone-drawer-settings").forEach(link => {
     if (link.dataset.panel === key) link.setAttribute("aria-current","page");
     else link.removeAttribute("aria-current");
@@ -153,6 +155,15 @@ function showPanel(key, focus=true) {
     const header=document.createElement("header"), copy=document.createElement("div");
     header.className="plugin-page-header"; copy.className="plugin-page-heading";
     copy.append(title,intro); header.append(copy); $("panel").append(back,header);
+  } else if(ownGuestSettings){
+    const header=document.createElement("header"),backLabel=document.createElement("span");
+    header.className="guest-settings-header";
+    back.classList.add("guest-settings-back");
+    back.setAttribute("aria-label",uiText("Back to chat"));
+    backLabel.className="guest-settings-back-label";backLabel.textContent=uiText("Back to chat");
+    back.innerHTML=icon("back");back.append(backLabel);
+    intro.className="guest-settings-intro";
+    header.append(title,back);$("panel").append(header,intro);
   } else $("panel").append(back,title,intro);
   if (key === "settings") guestSettings($("panel"));
   else if (key === "images") imageComposer($("panel"));

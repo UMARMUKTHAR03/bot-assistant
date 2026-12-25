@@ -57,9 +57,14 @@ def run():
             email=p.locator("#auth-email");pwd=p.get_by_label("ChatTPG password",exact=True)
             expect(email).to_have_value(ADDRESS);expect(email).not_to_be_editable();expect(pwd).to_be_focused()
             expect(p.locator("#auth-password-help")).to_be_visible();assert p.evaluate("document.referrer")==ORIGIN+"/"
+            expect(p.locator("#auth-form")).to_have_attribute("data-owned-password","")
+            expect(p.locator(".auth-field:has(#auth-email) .auth-edit-address")).to_be_visible()
+            expect(p.locator("#status")).to_have_text("")
             assert p.evaluate("sessionStorage.getItem('oxygen.auth.email-handoff.v1')") is None and not posts
             p.get_by_role("button",name="Change email").click()
             expect(email).to_be_editable();expect(pwd).to_be_hidden();expect(email).to_be_focused()
+            expect(p.locator("#auth-form")).not_to_have_attribute("data-owned-password","")
+            expect(p.locator(".auth-edit-address")).to_be_hidden()
             email.fill("changed@example.test");email.press("Enter");expect(pwd).to_be_focused()
             assert not posts
             p.reload();expect(email).to_be_visible();expect(email).to_have_value("");expect(pwd).to_be_hidden()

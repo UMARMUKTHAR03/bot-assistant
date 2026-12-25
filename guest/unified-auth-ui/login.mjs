@@ -1,7 +1,9 @@
 import {createOxygenFirebaseBridge} from "/auth/firebase/bridge.mjs";
 import {authPostReferrer,mountNativeFirebaseForm,showLoginFailure,showResetCooldown,RESET_WAIT_MS} from "/auth/firebase/flow.mjs";
 // Honor explicit guest theme choices; fresh accounts start in light mode.
-try {
+// Backward-compatible fallback if an older standalone fixture lacks the
+// synchronous same-origin appearance bootstrap.
+if(!window.chatTPGAppearance)try {
   const theme=localStorage.getItem("oxygen-preview-theme");
   if(["light","dark","black","system"].includes(theme))document.documentElement.dataset.authTheme=theme;
 } catch {}
@@ -416,21 +418,44 @@ try {
       const submit=form.querySelector("button[type=submit]"), submitLabel=submit.textContent;
       const passwordHelp=document.querySelector("#auth-password-help");
       let step=1;
-      const change=document.createElement("button");change.type="button";change.textContent="Change email";change.hidden=true;
+      const change=document.createElement("button");change.type="button";change.textContent="Change email";change.className="auth-edit-address";change.hidden=true;
+      // Place the explicit edit beside the read-only address on the owned
+      // password screen, not among unrelated footer actions.
+      email.closest(".auth-field").insertBefore(change,email);
       const others=document.createElement("button");others.type="button";others.textContent="Other sign-in methods";
-      form.querySelector(".auth-links").prepend(change,others);
+      form.querySelector(".auth-links").prepend(others);
       const gateChoices=authEntry==="protected";
       const choices=[...form.querySelectorAll(".provider-list,.auth-divider,#auth-provider-availability,#auth-unavailable-info")].map(node=>({node,hidden:node.hidden}));
       const toggleChoices=show=>choices.forEach(({node,hidden})=>node.hidden=!show||hidden);
+      // Layout state only. The initial protected gate offers actual methods
+      // and clearly labelled availability information in one readable list.
+      // Keep the separate password, QR approval and provider-return screens
+      // untouched; moving info controls never enables a provider.
+      const mode=form.querySelector("#auth-email-mode"),appleInfo=form.querySelector("#apple-unavailable"),phoneInfo=form.querySelector("#phone-unavailable");
+      const protectedChoices=show=>{
+        if(!gateChoices)return;
+        form.toggleAttribute("data-protected-choices",show);
+        mode.hidden=show;
+        if(show){
+          providerAvailability.hidden=true; // each visible info row already states availability
+          if([google,apple,phone,qr].some(button=>!button.hidden)){
+            apple.after(appleInfo);phone.after(phoneInfo);
+            unavailableInfo.hidden=true;
+          }
+        }else unavailableInfo.append(appleInfo,phoneInfo);
+      };
       const first=(focus=true)=>{
-        step=1;email.readOnly=false;password.value="";hidePassword();password.disabled=true;field.hidden=true;
-        toggleChoices(gateChoices);others.hidden=gateChoices;change.hidden=true;submit.textContent="Continue with email";
+        step=1;form.removeAttribute("data-owned-password");email.readOnly=false;password.value="";hidePassword();password.disabled=true;field.hidden=true;
+        toggleChoices(gateChoices);protectedChoices(gateChoices);others.hidden=gateChoices;change.hidden=true;submit.textContent="Continue with email";
         status.textContent="";if(focus)email.focus();
       };
       const second=()=>{
-        step=2;email.readOnly=true;field.hidden=false;password.disabled=false;change.hidden=false;
-        toggleChoices(false);others.hidden=false;submit.textContent=submitLabel;
-        status.textContent=signupMode?"Create a password for your new ChatTPG account.":"Enter the password for your ChatTPG account.";
+        step=2;form.setAttribute("data-owned-password","");email.readOnly=true;field.hidden=false;password.disabled=false;change.hidden=false;
+        protectedChoices(false);toggleChoices(false);others.hidden=false;submit.textContent=submitLabel;
+        // Focus, the account-purpose heading, field label and credential
+        // warning provide the instruction without a duplicate status box.
+        // Real authentication errors/progress still populate the live status.
+        status.textContent="";
         password.setAttribute("aria-describedby",passwordHelp.id);password.focus();
       };
       change.onclick=()=>first();

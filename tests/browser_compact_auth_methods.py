@@ -58,6 +58,12 @@ def run():
             expect(d.locator('form[data-auth-method="email"] input[type=email]')).to_be_visible()
             expect(d.locator('button[data-auth-method="qr"] svg')).to_be_visible()
             expect(d.locator('[role="status"]')).to_be_empty()
+            expect(d.locator(".dialog-close button")).to_be_focused()
+            p.keyboard.press("Tab")
+            expect(d.locator('a[data-auth-method="google"]')).to_be_focused()
+            p.keyboard.press("Shift+Tab")
+            expect(d.locator(".dialog-close button")).to_be_focused()
+
             for row in d.locator('[data-auth-method]').all():
                 box=row.bounding_box()
                 assert box["height"]>=44 and box["x"]>=0 and box["x"]+box["width"]<=width,box

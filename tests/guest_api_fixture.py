@@ -61,6 +61,8 @@ with ThreadingHTTPServer(("127.0.0.1",0),Main) as main:
         # A new chat from the same connection peer gets neither the old fact nor reply.
         assert "blue" not in json.dumps(calls[2]) and fact in json.dumps(calls[1])
         policy=calls[1][0]["content"].lower()
+        assert "chattpg's independent guest text assistant" in policy and "not chatgpt or an openai service" in policy
+        assert "oxygen's public text preview" not in policy
         assert "from this chat" in policy and "cannot access other chats" in policy
         s,h,_=request("/v1/text",payload,"application/json")
         assert s==429 and int(h["retry-after"])>0

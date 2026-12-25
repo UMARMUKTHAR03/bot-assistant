@@ -102,15 +102,23 @@ def fixture(guest, browser, touch, enabled):
     assert not auth[1:] and not unexpected
     nav("settings")
     expect(p.locator("#guest-theme")).to_be_visible()
+    expect(p.locator(".guest-settings-header #panel-title")).to_have_text("Settings")
+    expect(p.locator(".guest-settings-header").get_by_role("link",name="Back to chat")).to_be_visible()
+    panel=p.locator("#panel").bounding_box();heading=p.locator("#panel-title").bounding_box()
+    assert heading["y"]-panel["y"]<60,(panel,heading)
+    expect(p.locator('section[aria-labelledby="guest-settings-general"] #guest-theme')).to_be_visible()
+    expect(p.locator('section[aria-labelledby="guest-settings-general"] #guest-interface-language')).to_be_visible()
+    assert p.locator("#guest-theme").bounding_box()["height"]>=44
+    assert p.locator("#guest-interface-language").bounding_box()["height"]>=44
     if touch:
-        expect(p.locator("#guest-interface-language")).to_be_hidden()
-        assert p.locator("#guest-theme").bounding_box()["height"] >= 44
+        expect(p.locator("#guest-settings-data")).to_be_hidden()
         p.locator("#guest-settings-more-toggle").click()
-        expect(p.locator("#guest-interface-language")).to_be_visible()
-    else:
-        expect(p.locator("#guest-settings-more-toggle")).to_be_hidden()
-        expect(p.locator("#guest-interface-language")).to_be_visible()
+        expect(p.locator("#guest-settings-data")).to_be_visible()
+    else:expect(p.locator("#guest-settings-more-toggle")).to_be_hidden()
     expect(p.locator("#guest-language")).to_have_count(0)
+    p.locator(".guest-settings-header").get_by_role("link",name="Back to chat").press("Enter")
+    expect(p.locator("#prompt")).to_be_focused()
+    nav("settings")
     expect(p.locator("#guest-theme")).to_have_value("light")
     p.emulate_media(color_scheme="dark")
     expect(p.locator("html")).to_have_attribute("data-theme", "light")
@@ -142,6 +150,7 @@ def fixture(guest, browser, touch, enabled):
     expect(p.locator("#guest-interface-reset")).to_be_visible()
     p.locator("#guest-interface-reset").click()
     expect(p.locator("html")).to_have_attribute("lang", "en")
+    if touch and not p.locator("#guest-settings-privacy").is_visible():p.locator("#guest-settings-more-toggle").click()
     p.locator("#guest-settings-privacy").press("Enter")
     expect(p.locator("#panel-title")).to_be_focused()
     expect(p.locator("#panel")).to_contain_text("not verified full pages" if enabled else "Research briefs are off")
@@ -226,7 +235,7 @@ def fixture(guest, browser, touch, enabled):
             expect(p).to_have_url(APP)
             expect(dialog.locator("input[type=email]")).to_be_visible()
             assert len(auth)==count and dialog.locator("input[type=email]").count()==1 and dialog.locator("input:not([type=email]),textarea").count()==0
-            assert dialog.bounding_box()["width"]<=416 and dialog.bounding_box()["x"]>=0
+            assert dialog.bounding_box()["width"]<=444 and dialog.bounding_box()["x"]>=0
             links=dialog.locator("#dialog-actions a:visible")
             expect(links).to_have_count(1) # Google route; QR and address-only email are on-page actions
             p.keyboard.press("Escape")

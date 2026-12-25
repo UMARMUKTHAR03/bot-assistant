@@ -62,8 +62,14 @@ let oxygenThemePreference = oxygenDefaultTheme;
 function applyShade(value) {
   oxygenThemePreference = oxygenThemes.some(([key]) => key === value) ? value : oxygenDefaultTheme;
   // System is ChatTPG’s default appearance (light), regardless of OS.
-  document.documentElement.dataset.theme = oxygenThemePreference;
+  if(window.chatTPGAppearance)window.chatTPGAppearance.paint(oxygenThemePreference);
+  else document.documentElement.dataset.theme = oxygenThemePreference;
 }
+window.addEventListener("chattpg:appearancechange",event=>{
+  applyShade(event.detail.theme);
+  const select=document.getElementById("guest-theme");
+  if(select)select.value=oxygenThemePreference;
+});
 const languages = [
   ["","Auto-detect (browser default)"],["en-US","English"],["ta-IN","தமிழ் — Tamil"],
   ["hi-IN","हिन्दी — Hindi"],["te-IN","తెలుగు — Telugu"],["ar-AE","العربية — Arabic"],
@@ -72,7 +78,7 @@ const languages = [
 ];
 let dictationLanguage = "";
 try {
-  applyShade(localStorage.getItem(oxygenThemeKey));
+  applyShade(window.chatTPGAppearance ? window.chatTPGAppearance.get() : localStorage.getItem(oxygenThemeKey));
   const saved = localStorage.getItem("oxygen-preview-dictation-language");
   if (languages.some(([value]) => value === saved)) dictationLanguage = saved;
 } catch {applyShade(null);}
@@ -130,7 +136,8 @@ function guestSettings(panel) {
     : "Dictation preferences do not change the interface. This preview does not use your microphone.";
   general.append(
     settingsSelect("guest-theme","Appearance","System uses ChatTPG’s light appearance. Your choice is saved in this browser.",oxygenThemes,oxygenThemePreference,value => {
-      applyShade(value); stored(savePreference(oxygenThemeKey,oxygenThemePreference),"Appearance");
+      applyShade(value);
+      stored(window.chatTPGAppearance ? window.chatTPGAppearance.choose(oxygenThemePreference) : savePreference(oxygenThemeKey,oxygenThemePreference),"Appearance");
     },"device"),
     settingsSelect("guest-interface-language","Interface language","Changes Home and Settings text. Catalog entries, some dialogs, and browser controls may remain in English.",oxygenLocalChoices,oxygenPreference,value=>setOxygenLocale(value),"globe"),
     settingsSelect("guest-language","Dictation language",dictationInfo,languages,dictationLanguage,value => {
@@ -185,7 +192,17 @@ function guestSettings(panel) {
   const summary=textNode("summary",uiText("More settings")); summary.id="guest-settings-more-toggle";
   more.open=!guestSettingsCompact.matches || guestSettingsMoreOpen || history.state?.oxygenGuestSettingsReturn==="privacy";
   summary.addEventListener("click",()=>{if(guestSettingsCompact.matches)guestSettingsMoreOpen=!more.open;});
-  more.append(summary,general.querySelector("#guest-interface-language").closest(".settings-row"),general.querySelector("#guest-language").closest(".settings-row"),resetLocale,localeStatus,controls,account);
-  if(document.body.dataset.guestAuth && more.querySelector("#guest-language")?.disabled) more.querySelector("#guest-language").closest(".settings-row").remove();
+  if(document.body.dataset.guestAuth){
+    // Keep actual Appearance and Language together as primary settings,
+    // including on a narrow screen. Details contains only additional data
+    // and account controls, not a second copy of the primary form.
+    const dictation=general.querySelector("#guest-language");
+    if(dictation?.disabled)dictation.closest(".settings-row").remove();
+    resetLocale.classList.add("guest-language-reset");
+    account.classList.add("guest-settings-account");
+    more.append(summary,controls,account);
+  }else{
+    more.append(summary,general.querySelector("#guest-interface-language").closest(".settings-row"),general.querySelector("#guest-language").closest(".settings-row"),resetLocale,localeStatus,controls,account);
+  }
   panel.append(more);
 }
