@@ -39,8 +39,8 @@
 #guest-mic-permission h2 {margin:0;font-size:1.25rem}
 #guest-mic-permission p {margin:.75rem 0 1.25rem}
 #guest-mic-permission .dialog-actions {display:flex;gap:.5rem;justify-content:flex-end}
-#guest-voice {width:min(395px,92vw);max-height:90dvh;overflow:auto;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:22px;padding:24px}
-#guest-voice::backdrop {background:#0006}
+#guest-voice {width:min(395px,92vw);max-height:90dvh;overflow:auto;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:20px;padding:24px}
+#guest-voice::backdrop {background:#0007}
 #guest-voice h2 {margin:0 0 .5rem}
 #guest-voice #guest-voice-privacy,#guest-voice label {color:var(--muted);font-size:.9rem}
 #guest-voice p:empty {display:none}

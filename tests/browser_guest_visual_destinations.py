@@ -44,6 +44,11 @@ def run():
                     assert p.locator('#panel input,#panel form').count()==0
                     if w==1363:assert abs(cards.first.bounding_box()['y']-cards.nth(1).bounding_box()['y'])<2
                 if key=='plugins':
+                    expect(p.locator('#panel')).to_contain_text('supported tools')
+                    archive=p.get_by_role('link',name='Reference directory archive',exact=True)
+                    expect(archive).to_be_visible()
+                    assert archive.bounding_box()['height']>=44
+                    archive.click()
                     expect(p.locator('.plugin-reference-overview')).to_be_visible()
                     search=p.locator('#reference-plugins-search');expect(search).to_be_visible()
                     r=search.bounding_box();assert r['height']>=44 and (w!=1363 or r['width']>=220),r

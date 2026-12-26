@@ -165,6 +165,9 @@ def fixture(guest, browser, touch, enabled):
     gate(p.locator("#panel").get_by_role("link", name="Log in", exact=True))
     p.goto(APP)
     nav("plugins")
+    expect(p.locator("#panel")).to_contain_text("supported tools")
+    p.get_by_role("link", name="Reference directory archive", exact=True).click()
+    expect(p.locator(".plugin-reference-overview")).to_be_visible()
     expect(p.locator("#reference-results .reference-entry-connect")).to_have_count(0)
     expect(p.locator("#reference-results a[href*='/auth/']")).to_have_count(0)
     auth_count = len(auth)
@@ -217,7 +220,8 @@ def fixture(guest, browser, touch, enabled):
     p.goto(APP)
     if touch:
         p.locator("#open-sidebar").click()
-        gate(p.locator("#iphone-sidebar-search"))
+        expect(p.locator("#iphone-sidebar-search")).to_be_hidden()
+        p.locator("#close-sidebar").click()
     # Main account CTAs first show a compact credential-free same-page chooser.
     # Its explicit final links retain the original fixed auth destinations.
     for side in (False, True):
@@ -229,8 +233,8 @@ def fixture(guest, browser, touch, enabled):
             if signup:
                 trigger=triggers.and_(p.locator("a[href$='#signup']"))
                 if not trigger.count():
-                    assert side, "Header must expose signup on a signup-enabled deployment"
-                    continue # Only exercise actual CTAs; desktop sidebar intentionally has login only.
+                    assert side or touch, "Desktop header must expose signup on a signup-enabled deployment"
+                    continue # Narrow mobile (<=420px) moves signup into the drawer account card.
             else:trigger=triggers.first
             count = len(auth)
             expect(trigger).to_have_attribute("aria-haspopup", "dialog")

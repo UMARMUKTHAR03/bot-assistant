@@ -107,18 +107,19 @@ function unifiedGuestPanel(key) {
   if (key==="research") return {title:"Deep research",intro:unifiedGuestTools().at(-1)[1],cards:[
     ["ChatTPG Help","See how the guest tools work before sharing a question.","previewHelp"]
   ]};
-  if (key==="privacy") return {title:"Guest privacy",intro:"Your choices and what leaves this signed-out page.",cards:[
-    ["Before sharing","Guest chat stays in this tab until you choose Send. Groq receives the message and up to two completed recent turns. Do not share confidential or personal information."],
-    ["Your controls","New chat, refresh or Clear guest chat remove this tab’s conversation. Clearing or stopping cannot recall any information already sent. Appearance and interface language can remain in this browser."],
-    ["Microphone and Voice",guestVoicePrivacyText()+" Dictation is separate: Stop sends audio for transcription, and optional live draft sends short clips. The transcript can be reviewed before sending a chat message."],
-    ["Other processing",unifiedGuestTools().at(-1)[1]+" Review the Data use page for search, image and file processing when available.","previewData"],
-    ["Account and provider privacy","This page does not open your signed-in account history or connect external accounts. Provider requests may be subject to the respective provider’s own privacy and service terms. No provider retention or deletion guarantee is made here."]
+  if (key==="privacy") return {title:"Guest privacy",intro:"Your choices, local browser storage, and what this signed-out page does not access.",cards:[
+    ["Local-only until you act","Drafts, starter text, and settings stay inside your browser tab unless you explicitly send a message, search query, image prompt, file parse, dictation recording (or optional live draft clips if enabled), or voice recording (after speech and a pause or Finish & reply; listening can resume while Voice stays active, and Mute, End, or closing stops it). Do not share confidential or personal information."],
+    ["Browser storage & retention","Appearance and interface language are saved locally in this browser. New chat, refresh, or Clear guest chat removes this tab’s conversation, though data already sent to a processor cannot be recalled."],
+    ["What is not accessed here","Signed-out guest mode never opens account chat history, connects external OAuth tools, runs ads tracking, or exposes a fake model-training switch."],
+    ["Per-feature processors",unifiedGuestTools().at(-1)[1]+" See Data use for the breakdown of Groq, Tavily, Cloudflare Workers AI, ChatTPG QR handoff, and Firebase Auth processing.","previewData"],
+    ["Independent project & terms","ChatTPG is independent, not an OpenAI service. External provider requests are governed by those providers’ own privacy policies; no provider retention or deletion guarantee is made here."]
   ]};
-  if (key==="data-use") return {title:"How ChatTPG uses guest data",intro:"What is sent, to whom, and when you select each action.",cards:[
-    ["Guest text · Groq","Send shares the message and up to two recent completed chat turns with Groq. Typing alone stays in the tab."],
-    ["Mic and dictation · Groq","Starting dictation needs microphone access. Stop to transcribe sends audio to Groq; enabling live draft sends short clips while recording. Review the text before sending a chat message."],
+  if (key==="data-use") return {title:"How ChatTPG uses guest data",intro:"Processor-by-processor breakdown: what is sent, to whom, and only when you trigger each action.",cards:[
+    ["Guest text · Groq","Pressing Send shares your message and up to two recent completed chat turns with Groq. Typing alone stays in this tab."],
+    ["Mic and dictation · Groq","Starting dictation requests microphone access. Stop to transcribe sends your recording to Groq; enabling optional live draft sends short clips while recording. Review transcripts before sending a chat message."],
     ["Voice · Groq",guestVoicePrivacyText()],
-    ["Browser preferences","Appearance and interface language can be saved in this browser. These are local browser choices."],
+    ["Sign-in · Firebase & ChatTPG QR","Opening the login dialog checks sign-in availability only. Google sign-in and email/password authentication use Firebase Auth. QR sign-in uses a ChatTPG-owned same-origin ticket approved by an already-signed-in device backed by verified Firebase authentication; the ticket is not placed in login URLs or browser storage."],
+    ["Browser preferences · Local only","Appearance and interface language are stored in this browser’s local storage and are not sent to any third-party service."],
     ...unifiedGuestTools()
   ]};
   return null;

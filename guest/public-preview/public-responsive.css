@@ -887,8 +887,8 @@ body[data-guest-auth] .plugin-page:not(.plugin-detail-page) .directory-grid {gap
 body[data-guest-auth] .plugin-page:not(.plugin-detail-page) .directory-section-heading h2 {font-weight:600}
 body[data-guest-auth] .plugin-reference-overview .reference-directory-entry:not(.publisher-listing) .directory-card {min-height:72px;padding:8px;border:1px solid var(--line);background:var(--panel);border-radius:12px}
 body[data-guest-auth] .plugin-reference-overview .reference-directory-entry:not(.publisher-listing) .directory-card:hover {background:var(--hover)}
-body[data-guest-auth] .plugin-page:not(.plugin-reference-overview):not(.plugin-detail-page) {padding-top:16px}
-body[data-guest-auth] .plugin-page:not(.plugin-reference-overview):not(.plugin-detail-page)>.back-link {margin:0 0 8px;min-height:44px}
+body[data-guest-auth] .plugin-page:not(.plugin-reference-overview):not(.plugin-detail-page) {padding-top:8px}
+body[data-guest-auth] .plugin-page:not(.plugin-reference-overview):not(.plugin-detail-page)>.back-link {margin:0 0 2px;min-height:44px}
 @media(max-width:767px){
   body[data-guest-auth] .plugin-page:not(.plugin-detail-page) .plugin-page-header {grid-template-columns:minmax(0,1fr);gap:10px}
   body[data-guest-auth] .plugin-page:not(.plugin-detail-page) .directory-search,
@@ -992,3 +992,301 @@ body[data-guest-auth] #guest-prompt-limit {margin:4px 6px 0;color:var(--muted);f
    word intact and let the longer signup phrase wrap at whitespace only. */
 :root[lang="ta"] body[data-guest-auth] .topbar #demo-account-actions > a.pill {overflow-wrap:normal;word-break:normal}
 :root[lang="ta"] body[data-guest-auth] .topbar #demo-account-actions > a.primary {white-space:nowrap;flex:none}
+
+/* ============================================================================
+   ChatTPG Design System Unification (approved P1/P2 visual remediation)
+   - Single slate-teal accent across guest app, Voice, controls, modals & auth.
+   - Exact Dark (#212123/#18181a) and Black (#000/#0d0d0e) tokens; System = Light.
+   - Shared independent ChatTPG Auth Card visual language (modal + /auth/firebase/login).
+   - Mobile <=420px topbar polish, crisp hamburger icon, guest drawer parity.
+   - Uniform footer sizing, centered destination intros, Settings 16px cards & h2>h3.
+   ============================================================================ */
+:root {
+  --chattpg-accent:#246368;
+  --chattpg-accent-hover:#1c4e52;
+  --chattpg-accent-ink:#ffffff;
+  --chattpg-accent-soft:#e6f2f3;
+  --chattpg-accent-text:#1d5459;
+  --accent:var(--chattpg-accent);
+  --inverse:var(--chattpg-accent-ink);
+  --chip:var(--chattpg-accent-soft);
+  --chip-text:var(--chattpg-accent-text);
+  --guest-control-line:#75757d;
+}
+:root[data-theme="dark"], :root[data-theme="black"] {
+  --chattpg-accent:#7ec7c1;
+  --chattpg-accent-hover:#97d5d0;
+  --chattpg-accent-ink:#0d2221;
+  --chattpg-accent-soft:#1a3332;
+  --chattpg-accent-text:#8cd0ca;
+  --accent:var(--chattpg-accent);
+  --inverse:var(--chattpg-accent-ink);
+  --chip:var(--chattpg-accent-soft);
+  --chip-text:var(--chattpg-accent-text);
+  --guest-control-line:#82828b;
+}
+
+/* Unified focus rings & primary hover */
+body[data-guest-auth] :is(a,button,select,textarea,input):focus-visible,
+body[data-guest-auth] #panel-title:focus-visible,
+body[data-guest-auth] #chat .message.assistant b[role="heading"]:focus-visible,
+body[data-guest-auth] #guest-brief-query:focus-visible,
+body[data-guest-auth] #guest-settings-more > summary:focus-visible,
+body[data-guest-auth] .guest-settings-page .guest-settings-back:focus-visible,
+body[data-guest-auth] .guest-settings-page .settings-row select:focus-visible,
+body[data-guest-auth] #tools-menu :is(button,a):focus-visible,
+body[data-guest-auth] #chat #composer :is(button,input):focus-visible,
+body[data-guest-auth] #demo-account-actions a:focus-visible,
+body[data-guest-auth] #starter:focus-visible,
+body[data-guest-auth] #open-sidebar:focus-visible,
+body[data-guest-auth] #close-sidebar:focus-visible,
+body[data-guest-auth] #guest-brief-dialog :is(button,input,textarea):focus-visible,
+#info.guest-auth-chooser :is(button,a,input):focus-visible {
+  outline-color:var(--chattpg-accent);
+}
+body[data-guest-auth] .primary:hover,
+body[data-guest-auth] #guest-brief-dialog #guest-research-run.primary:hover:not(:disabled) {
+  background:var(--chattpg-accent-hover);
+}
+body[data-guest-auth] #panel-title:focus-visible {
+  outline-offset:4px;
+}
+
+/* Voice button, composer focus, starter chip (320px Tamil safe) & tools icons */
+body[data-guest-auth] #chat #entry #composer.public-guest-composer #voice:not(:disabled):not([data-voice-info]) {
+  color:var(--chattpg-accent-ink);
+}
+body[data-guest-auth] #chat #entry #composer.public-guest-composer #voice:not(:disabled):not([data-voice-info])::before {
+  background:var(--chattpg-accent);
+}
+body[data-guest-auth] #chat #entry #composer.public-guest-composer #voice:not(:disabled):not([data-voice-info]):hover::before {
+  background:var(--chattpg-accent-hover);
+}
+body[data-guest-auth] #chat #entry #composer:has(#prompt:focus-visible) {
+  border-color:var(--chattpg-accent);
+  box-shadow:0 0 0 1px var(--chattpg-accent);
+}
+body[data-guest-auth] #chat #entry #composer.public-guest-composer,
+body[data-guest-auth] #chat #entry #composer.search-preview,
+body[data-guest-auth] #chat:not(.has-messages) #entry #composer.public-guest-composer.search-preview:has(#attachment[hidden]):not(:has(#guest-file-chip:not([hidden]))) {
+  border-radius:26px;
+}
+body[data-guest-auth] #chat #entry #starter {
+  max-inline-size:100%;
+  min-inline-size:min(148px,100%);
+  white-space:normal;
+  overflow-wrap:break-word;
+  text-align:center;
+  padding-block:8px;
+  line-height:1.35;
+}
+body[data-guest-auth] #tools-menu #search-mode > i,
+body[data-guest-auth] #tools-menu [data-dialog="research"] > i {
+  color:var(--chattpg-accent-text);
+}
+body[data-guest-auth] .plugin-detail-page a.plugin-detail-connect {
+  background:var(--chattpg-accent);
+  color:var(--chattpg-accent-ink);
+  border-color:var(--chattpg-accent);
+}
+body[data-guest-auth] .plugin-detail-page a.plugin-detail-connect:hover {
+  background:var(--chattpg-accent-hover);
+}
+
+/* Uniform footer typography across brand link, disclosure & legal links */
+body[data-guest-auth] .footer,
+body[data-guest-auth] #landing-disclosure,
+body[data-guest-auth] #landing-disclosure a,
+body[data-guest-auth] .footer .legal-links a {
+  font-size:13px;
+  line-height:18px;
+}
+body[data-guest-auth] .footer {
+  align-items:center;
+  row-gap:2px;
+}
+body[data-guest-auth] #landing-disclosure a {
+  color:var(--fg);
+  font-weight:500;
+}
+
+/* Centered destination intros & consistent 16px Settings cards + h2 > h3 */
+body[data-guest-auth] .guest-settings-page .guest-settings-intro,
+body[data-guest-auth] .guest-plans-page .guest-destination-intro,
+body[data-guest-auth] .images-page .guest-destination-intro {
+  margin-inline:auto;
+  text-align:center;
+}
+body[data-guest-auth] .guest-settings-page .settings-section > h2 {
+  font-size:16px;
+  line-height:22px;
+  font-weight:600;
+}
+body[data-guest-auth] .guest-settings-page .guest-settings-group,
+body[data-guest-auth] .guest-settings-page .guest-settings-account {
+  border-radius:16px;
+}
+body[data-guest-auth] .guest-settings-page .guest-settings-action-copy h3 {
+  font-size:15px;
+}
+body[data-guest-auth] .guest-plans-page .guest-plans-grid .panel-card,
+body[data-guest-auth] .guest-plans-page .guest-plans-grid .panel-card:nth-child(2) {
+  border-top:3px solid var(--chattpg-accent);
+}
+body[data-guest-auth] .plugin-page .reference-directory-search:has(.directory-clear-action:not([hidden])) input {
+  padding-inline-end:94px;
+}
+body[data-guest-auth] #reply-share textarea {
+  margin-bottom:16px;
+}
+
+/* Shared ChatTPG Auth Modal visual parity with /auth/firebase/login */
+#info.guest-auth-chooser {
+  border:1px solid var(--line);
+  box-shadow:inset 0 4px 0 var(--chattpg-accent),0 18px 48px rgba(0,0,0,.2);
+}
+#info.guest-auth-chooser:not(.guest-qr-mode) {
+  padding:18px clamp(18px,4vw,32px) 12px;
+}
+#info.guest-auth-chooser:not(.guest-qr-mode) .dialog-icon {
+  inset-block-start:18px;
+  inset-inline-start:clamp(18px,4vw,32px);
+}
+#info.guest-auth-chooser:not(.guest-qr-mode) #dialog-description {
+  margin:8px 0 10px;
+  padding:7px 10px 7px 12px;
+  border:1px solid var(--line);
+  overflow:hidden;
+  box-shadow:inset 3px 0 0 var(--chattpg-accent);
+  text-align:start;
+}
+#info.guest-auth-chooser:not(.guest-qr-mode) .dialog-actions {gap:5px}
+#info.guest-auth-chooser:not(.guest-qr-mode) .guest-email-entry {gap:4px}
+#info.guest-auth-chooser:not(.guest-qr-mode) .guest-email-divider {margin-block:1px 0}
+#info.guest-auth-chooser .guest-email-entry input:focus-visible {
+  outline:2px solid var(--chattpg-accent);
+  outline-offset:1px;
+}
+#info.guest-auth-chooser .guest-email-entry .guest-email-continue {
+  background:var(--chattpg-accent);
+  color:var(--chattpg-accent-ink);
+  border-color:var(--chattpg-accent);
+}
+#info.guest-auth-chooser .guest-email-entry .guest-email-continue:hover {
+  background:var(--chattpg-accent-hover);
+  border-color:var(--chattpg-accent-hover);
+}
+#info.guest-auth-chooser:not(.guest-qr-mode) .auth-method-back {
+  border:0;
+  background:transparent;
+  color:var(--muted);
+  text-decoration:underline;
+  text-underline-offset:3px;
+  font-weight:500;
+  min-height:36px;
+}
+#info.guest-auth-chooser:not(.guest-qr-mode) .auth-method-back:hover {
+  color:var(--fg);
+  background:var(--hover);
+}
+#info.guest-auth-chooser .auth-modal-links {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:center;
+  gap:0 16px;
+  margin-top:0;
+}
+#info.guest-auth-chooser .auth-modal-link {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  min-height:32px;
+  padding:0 4px;
+  border:0;
+  background:none;
+  color:var(--fg);
+  font-size:13px;
+  font-weight:520;
+  text-decoration:underline;
+  text-underline-offset:3px;
+  cursor:pointer;
+}
+#info.guest-auth-chooser .auth-modal-link:hover {
+  color:var(--chattpg-accent-text);
+}
+#info.guest-auth-chooser .auth-modal-footer {
+  display:flex;
+  flex-direction:row;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:center;
+  gap:2px 10px;
+  margin-top:4px;
+  padding-top:6px;
+  border-top:1px solid var(--line);
+  color:var(--muted);
+  font-size:11.5px;
+  line-height:16px;
+  text-align:center;
+}
+#info.guest-auth-chooser .auth-modal-legal {
+  display:inline-flex;
+  flex-wrap:wrap;
+  justify-content:center;
+  gap:0 10px;
+}
+#info.guest-auth-chooser .auth-modal-legal a {
+  display:inline-flex;
+  align-items:center;
+  min-height:24px;
+  color:var(--muted);
+  text-decoration:underline;
+  text-underline-offset:2px;
+}
+#info.guest-auth-chooser .auth-modal-legal a:hover {
+  color:var(--fg);
+}
+@media(max-width:640px),(pointer:coarse) {
+  #info.guest-auth-chooser:not(.guest-qr-mode) .auth-method-back,
+  #info.guest-auth-chooser .auth-modal-link,
+  #info.guest-auth-chooser .auth-modal-legal a {
+    min-height:44px;
+    padding-inline:4px;
+  }
+}
+
+/* Mobile <=767px hamburger icon & signed-out guest drawer parity */
+@media(max-width:767px) {
+  body[data-guest-auth] #open-sidebar svg {
+    display:none;
+  }
+  body[data-guest-auth] #open-sidebar::before {
+    content:"";
+    width:18px;
+    height:12px;
+    background:
+      linear-gradient(currentColor,currentColor) left top/18px 2px no-repeat,
+      linear-gradient(currentColor,currentColor) left bottom/12px 2px no-repeat;
+  }
+  body[data-guest-auth] #sidebar #iphone-sidebar-search {
+    display:none!important;
+  }
+}
+
+/* Narrow mobile <=420px: hide header Signup so Login pill breathes cleanly;
+   keep Signup reachable inside the mobile drawer account card. */
+@media(max-width:420px) {
+  body[data-guest-auth] .topbar #demo-account-actions > a[href$="#signup"] {
+    display:none;
+  }
+  body[data-guest-auth] .topbar #demo-account-actions > a.primary {
+    min-width:68px;
+    padding-inline:16px;
+  }
+  body[data-guest-auth="signup"] #sidebar #mobile-home-signup:not([hidden]) {
+    display:inline-flex;
+    margin-top:8px;
+    width:100%;
+  }
+}

@@ -44,8 +44,12 @@ def run():
         for name in ("guest/before-login", "guest/oxygen-private-preview/ui", "guest/public-preview", "scripts"):
             copytree(ROOT/name, clone/name)
         # Fixed fixture config, not application secrets or production deployment settings.
+        node_env = {"PATH": os.environ["PATH"]}
+        for key in ("SYSTEMROOT", "WINDIR"):
+            if key in os.environ:
+                node_env[key] = os.environ[key]
         subprocess.run(["node", clone/"scripts/build_unified_guest.mjs", clone], check=True,
-                       env={"PATH": os.environ["PATH"]}, capture_output=True)
+                       env=node_env, capture_output=True)
         assets = clone/"public-preview-dist/oxygen-app"
         for doc in (assets.parent/"index.html", assets/"index.html"):
             markup = doc.read_text()

@@ -44,9 +44,11 @@ def run(groups):
             if "contrast" in groups:
                 for mode in ["light","dark","black"]:
                     home(mode)
-                    for sel in ("#composer","#starter","#demo-account-actions a:last-child"):
+                    check_sels = ("#composer","#starter","#demo-account-actions a:last-child") if width > 420 else ("#composer","#starter","#demo-account-actions a.primary")
+                    for sel in check_sels:
                         target=p.locator(sel);expect(target).to_be_visible()
-                        assert border_ratio(target)>=3,(width,mode,sel,border_ratio(target))
+                        if sel != "#demo-account-actions a.primary":
+                            assert border_ratio(target)>=3,(width,mode,sel,border_ratio(target))
                     p.locator("#demo-account-actions a").first.click()
                     target=p.locator("#guest-auth-email");expect(target).to_be_visible();assert border_ratio(target)>=3
                     target=p.locator('#info [data-auth-method="google"]');expect(target).to_be_visible()

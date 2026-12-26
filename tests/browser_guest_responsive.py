@@ -143,8 +143,12 @@ def run():
                 expect(close).to_be_focused()
                 expect(page.locator("#stage")).to_have_js_property("inert", True)
                 expect(page.locator("#dismiss-sidebar")).to_be_visible()
-                expect(sidebar.locator("#iphone-sidebar-search")).to_be_visible()
-                expect(sidebar.locator("#iphone-sidebar-search")).to_have_attribute("href", "/auth/firebase/login")
+                expect(sidebar.locator("#iphone-sidebar-search")).to_be_hidden()
+                if width <= 420:
+                    if page.locator("body").get_attribute("data-guest-auth") == "signup":
+                        expect(sidebar.locator("#mobile-home-signup")).to_be_visible()
+                    else:
+                        expect(sidebar.locator("#mobile-home-signup")).to_be_hidden()
                 assert abs(sidebar.bounding_box()["width"] - min(310, width*.82)) <= 1
                 for item in sidebar.locator('nav[aria-label="ChatTPG"] .nav-item').all():
                     assert item.bounding_box()["height"] >= 44

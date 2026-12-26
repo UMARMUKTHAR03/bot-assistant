@@ -38,7 +38,11 @@ def run():
             c.route("**/*",route);c.add_init_script("window.launches=0")
             p=c.new_page();p.set_default_timeout(18000);p.on("pageerror",lambda err:errors.append(str(err)))
             p.goto(APP)
-            trigger=p.locator("#demo-account-actions a[href$='#signup']" if signup else "#demo-account-actions a:visible").first
+            if signup and w <= 420:
+                p.locator("#open-sidebar").click()
+                trigger=p.locator("#mobile-home-signup")
+            else:
+                trigger=p.locator("#demo-account-actions a[href$='#signup']" if signup else "#demo-account-actions a:visible").first
             trigger.click();d=p.locator("#info.guest-auth-chooser")
             expect(d.locator("#guest-auth-email")).to_be_visible()
             def layout():
@@ -63,7 +67,12 @@ def run():
                 if action=="escape":p.keyboard.press("Escape")
                 elif action=="back":d.get_by_role("button",name="Back",exact=True).click()
                 else:d.locator(".dialog-close button").click()
-                expect(d).to_be_hidden();expect(trigger).to_be_focused()
+                expect(d).to_be_hidden()
+                if signup and w <= 420 and action == "escape":
+                    expect(p.locator("#open-sidebar")).to_be_focused()
+                    p.locator("#open-sidebar").click()
+                else:
+                    expect(trigger).to_be_focused()
                 trigger.click();expect(d.locator("#guest-auth-email")).to_be_visible()
                 assert layout()==initial,(action,layout(),initial)
             assert not errors and not denied,(errors,denied)

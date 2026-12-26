@@ -62,7 +62,7 @@ try {
   sessionStorage.removeItem(key);
   if(raw){
     const v=JSON.parse(raw),now=Date.now();
-    if(["google","qr","apple","phone","email"].includes(v.method)&&typeof v.signup==="boolean"&&v.signup===(location.hash==="#signup")&&["","#signup"].includes(location.hash)&&Number.isSafeInteger(v.expiresAt)&&v.expiresAt>now&&v.expiresAt<=now+120000){selectedMethod=v.method;authEntry="guest";}
+    if(["google","qr","apple","phone","email","reset"].includes(v.method)&&typeof v.signup==="boolean"&&v.signup===(location.hash==="#signup")&&["","#signup"].includes(location.hash)&&Number.isSafeInteger(v.expiresAt)&&v.expiresAt>now&&v.expiresAt<=now+120000){selectedMethod=v.method;authEntry="guest";}
   }
  }catch{}
 // Consume the address-only preference once. It is neither an identity check
@@ -459,7 +459,7 @@ try {
     // Protected feature/direct auth is a different entry surface: display
     // genuine method options and the address first, not a raw password form.
     // A guest email selection skips those repeated provider choices.
-    if(selectedMethod==="email"||(!selectedMethod&&ownAuthViewRoute&&!qrPhone)){
+    if(selectedMethod==="email"||selectedMethod==="reset"||(!selectedMethod&&ownAuthViewRoute&&!qrPhone)){
       const email=form.elements.email, password=form.elements.password, field=password.closest(".auth-field");
       const submit=form.querySelector("button[type=submit]"), submitLabel=submit.textContent;
       const passwordHelp=document.querySelector("#auth-password-help");
@@ -517,6 +517,9 @@ try {
       if(handedEmail!==null&&config.expectedOrigin===location.origin){
         email.value=handedEmail;handedEmail=null;
         if(email.validity.valid)second();else{email.value="";first();}
+      }else if(selectedMethod==="reset"&&!signupMode){
+        first(true);
+        status.textContent="Enter your email address, then choose Forgot password? to request a reset link.";
       }else first(!gateChoices);
     }
     const target=selectedMethod==="google"?document.querySelector("#google-login"):selectedMethod==="qr"?document.querySelector("#qr-login"):selectedMethod==="apple"?document.querySelector("#apple-login"):selectedMethod==="phone"?document.querySelector("#phone-login"):null;

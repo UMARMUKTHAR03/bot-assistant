@@ -33,7 +33,12 @@ def run():
                     mime,data=FILES[u.path];return r.fulfill(content_type=mime,body=data)
                 return r.abort()
             c.route("**/*",route);p=c.new_page();p.set_default_timeout(18000);p.on("pageerror",lambda err:errors.append(str(err)))
-            p.goto(APP);trigger=p.locator("#demo-account-actions a[href$='#signup']" if signup else "#demo-account-actions a:visible").first
+            p.goto(APP)
+            if signup and width <= 420:
+                p.locator("#open-sidebar").click()
+                trigger=p.locator("#mobile-home-signup")
+            else:
+                trigger=p.locator("#demo-account-actions a[href$='#signup']" if signup else "#demo-account-actions a:visible").first
             trigger.click();d=p.locator("#info.guest-auth-chooser");field=d.locator("#guest-auth-email");send=d.get_by_role("button",name="Continue with email")
             expect(field).to_be_visible();expect(send).to_be_visible()
             assert d.locator("input").count()==1 and d.locator("input[type=password],input[name],textarea").count()==0

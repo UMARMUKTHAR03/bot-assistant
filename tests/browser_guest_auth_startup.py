@@ -36,12 +36,16 @@ async def run():
             await c.route("**/*",route);p=await c.new_page();p.set_default_timeout(20000)
             d=p.locator("#info.guest-auth-chooser")
             login=p.locator('#demo-account-actions a[href="/auth/firebase/login"]')
-            signup=p.locator('#demo-account-actions a[href$="#signup"]')
+            signup=p.locator('#mobile-home-signup' if w<=420 else '#demo-account-actions a[href$="#signup"]')
             async def queued(link):
                 await asyncio.wait_for(held.wait(),30)
+                if w<=420 and link==signup and not await link.is_visible():
+                    await p.locator("#open-sidebar").click()
                 await expect(link).to_be_visible(timeout=10000)
                 await link.click();await expect(p).to_have_url(APP)
                 await expect(link).to_have_attribute("aria-busy","true")
+                if w<=420 and link==signup:
+                    await p.locator("#close-sidebar").click()
                 assert not await d.is_visible()
             async def visible(title):
                 await expect(d).to_be_visible(timeout=20000)

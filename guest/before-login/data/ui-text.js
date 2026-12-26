@@ -70,3 +70,17 @@ Object.assign(oxygenDictionary,{"Message limit reached":"செய்தி வ�
 
 // A concise, natural Tamil imperative fits the existing account CTA.
 oxygenDictionary["Log in"]="உள்நுழைக";
+
+// Missing Settings, Plugins archive, and auth footer strings (Tamil parity).
+Object.assign(oxygenDictionary,{
+  "Privacy and model processing":"தனியுரிமையும் மாதிரிச் செயலாக்கமும்",
+  "See what stays in this tab and what is sent.":"இந்தத் தாவலில் என்ன இருக்கும், என்ன அனுப்பப்படும் என்பதைப் பாருங்கள்.",
+  "Reference directory archive":"குறிப்புப் பட்டியல் காப்பகம்",
+  "ChatTPG tools":"ChatTPG கருவிகள்",
+  "All reference categories":"அனைத்து குறிப்பு வகைகளும்",
+  "Create account":"கணக்கை உருவாக்கவும்",
+  "Already have an account? Log in":"ஏற்கனவே கணக்கு உள்ளதா? உள்நுழைக",
+  "Forgot password?":"கடவுச்சொல் மறந்ததா?",
+  "Sign-in provided by Firebase.":"உள்நுழைவு Firebase மூலம் வழங்கப்படுகிறது.",
+  "About this project":"இந்தத் திட்டத்தைப் பற்றி"
+});

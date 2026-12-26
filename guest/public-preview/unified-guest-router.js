@@ -55,15 +55,21 @@ navigate=function(key,category="") {
 // Only account CTAs open the compact chooser. Feature gates and connector
 // links keep their existing fixed auth routes and intent behavior. The chooser
 // never receives credentials; its links lead to ChatTPG's actual auth page.
-let authChooserTrigger = null, chooserVersion=0, guestTitleBeforeAuth="";
+let authChooserTrigger = null, chooserVersion=0, guestTitleBeforeAuth="", skipAuthFocusRestore=false;
 const authMethodKey="oxygen.auth.method.v1",googleHandoffKey="oxygen.auth.google-handoff.v1",emailHandoffKey="oxygen.auth.email-handoff.v1";
 function clearAuthMethod(){try{sessionStorage.removeItem(authMethodKey);sessionStorage.removeItem(googleHandoffKey);sessionStorage.removeItem(emailHandoffKey);}catch{}}
 function chooserMark(){const mark=document.createElement("img");mark.src="./assets/oxygen-mark.svg";mark.alt="";mark.width=24;mark.height=24;return mark;}
 function guestAuthDescription(signup){
   return (signup?"Create an account to save your chats. ":"Continue to your workspace. ")+"ChatTPG is independent, not an OpenAI service.";
 }
+function clearAuthModalExtras(){
+  $("auth-modal-links")?.remove();
+  $("auth-modal-footer")?.remove();
+}
 function paintAuthChoices(signup=false){
+  skipAuthFocusRestore=false;
   $("dialog-title").removeAttribute("tabindex");
+  clearAuthModalExtras();
   presentDialog({title:signup?"Create your ChatTPG account":"Log in to ChatTPG",
     text:guestAuthDescription(signup),mark:chooserMark(),requiresAccount:false});
   paintMethods(signup);
@@ -186,7 +192,7 @@ async function guestQRCreate(run) {
 }
 function showGuestQR(signup){
   if(guestQR||!modal.open||!authChooserTrigger)return;
-  ++chooserVersion;clearAuthMethod();modal.classList.add("guest-qr-mode");
+  ++chooserVersion;clearAuthMethod();clearAuthModalExtras();modal.classList.add("guest-qr-mode");
   $("dialog-title").textContent="Sign in to ChatTPG with QR code";
   document.title="QR sign-in · ChatTPG";
   // Retain the visibly independent first-party identity above the QR panel.
@@ -228,7 +234,7 @@ function guestEmailEntry(signup,target,status){
   divider.setAttribute("aria-hidden","true");
   const label=document.createElement("label");label.htmlFor="guest-auth-email";label.textContent="Email address for ChatTPG";
   const email=document.createElement("input");email.id=label.htmlFor;email.type="email";email.required=true;
-  email.maxLength=254;email.autocomplete="email";email.autocapitalize="none";email.spellcheck=false;email.placeholder="Email address";
+  email.maxLength=254;email.autocomplete="email";email.autocapitalize="none";email.spellcheck=false;email.placeholder="you@example.com";
   // No field name: even if script handling failed, there is no address to serialize.
   const send=document.createElement("button");send.type="submit";send.className="pill primary guest-email-continue";
   send.textContent="Continue";send.setAttribute("aria-label","Continue with email");
@@ -284,6 +290,23 @@ async function paintMethods(signup){
   }
   actions.append(status);
   const back=document.createElement("button");back.type="button";back.className="pill auth-method-back";back.textContent="Back";back.onclick=()=>modal.close();actions.append(back);
+  clearAuthModalExtras();
+  const authFooter=document.createElement("footer");authFooter.id="auth-modal-footer";authFooter.className="auth-modal-footer";
+  const firebaseNote=document.createElement("span");firebaseNote.textContent=uiText("Sign-in provided by Firebase.");
+  const legalRow=document.createElement("span");legalRow.className="auth-modal-legal";
+  for(const [label,panelKey] of [["Terms","terms"],["Privacy","privacy"],["Data use","data-use"]]){
+    const link=document.createElement("a");link.href="#?panel="+panelKey;link.textContent=uiText(label);
+    link.onclick=event=>{
+      if(!inPage(event))return;
+      event.preventDefault();
+      skipAuthFocusRestore=true;
+      modal.close();
+      navigate(panelKey);
+    };
+    legalRow.append(link);
+  }
+  authFooter.append(firebaseNote,legalRow);
+  actions.after(authFooter);
   title.tabIndex=-1;
   // Start with the safe dismissal control, not a provider. Availability
   // hydration must not steal focus or trigger any authentication.
@@ -334,6 +357,35 @@ async function paintMethods(signup){
       if(methodLinks[method].isConnected&&!(method==="qr"&&available.qr&&target))methodContent(methodLinks[method],method,labels[method]);
     }
     status.textContent=enabled?"":"Sign-in is currently unavailable.";
+    if(enabled&&target&&version===chooserVersion&&modal.open&&authChooserTrigger){
+      const modeLinks=document.createElement("nav");modeLinks.id="auth-modal-links";modeLinks.className="auth-modal-links";
+      modeLinks.setAttribute("aria-label","Account options");
+      if(signup){
+        const toLogin=document.createElement("button");toLogin.type="button";toLogin.className="auth-modal-link";
+        toLogin.dataset.authMode="login";toLogin.textContent=uiText("Already have an account? Log in");
+        toLogin.onclick=()=>{document.title="Log in to ChatTPG";paintAuthChoices(false);};
+        modeLinks.append(toLogin);
+      }else{
+        if(config.signupEnabled===true&&document.body.dataset.guestAuth==="signup"){
+          const toSignup=document.createElement("button");toSignup.type="button";toSignup.className="auth-modal-link";
+          toSignup.dataset.authMode="signup";toSignup.textContent=uiText("Create account");
+          toSignup.onclick=()=>{document.title="Create your ChatTPG account";paintAuthChoices(true);};
+          modeLinks.append(toSignup);
+        }
+        const loginHref=guestAuthTarget("#login");
+        if(loginHref){
+          const forgot=document.createElement("a");forgot.className="auth-modal-link";forgot.href=loginHref;
+          forgot.dataset.authReset="true";forgot.textContent=uiText("Forgot password?");
+          forgot.addEventListener("click",event=>{
+            if(!inPage(event)||event.defaultPrevented)return;
+            clearAuthMethod();
+            try{sessionStorage.setItem(authMethodKey,JSON.stringify({method:"reset",signup:false,expiresAt:Date.now()+120000}));}catch{}
+          });
+          modeLinks.append(forgot);
+        }
+      }
+      if(modeLinks.childElementCount)actions.after(modeLinks);
+    }
   }catch{if(version===chooserVersion&&modal.open){
     for(const method of Object.keys(methodLinks))methodContent(methodLinks[method],method,labels[method]);
     status.textContent="Sign-in availability could not be checked. Try again.";
@@ -363,11 +415,18 @@ modal.addEventListener("close",()=>{
     if(run.grant&&!run.busy)void guestQRPost("cancel",run.grant).catch(()=>{});
   }
   modal.classList.remove("guest-qr-mode");
+  clearAuthModalExtras();
+  const skipRestore=skipAuthFocusRestore;skipAuthFocusRestore=false;
   ++chooserVersion;clearAuthMethod();const previous=authChooserTrigger;authChooserTrigger=null;
-  if(guestTitleBeforeAuth)document.title=guestTitleBeforeAuth;guestTitleBeforeAuth="";
+  if(!skipRestore && guestTitleBeforeAuth)document.title=guestTitleBeforeAuth;guestTitleBeforeAuth="";
   modal.classList.remove("guest-auth-chooser");
   modal.removeAttribute("aria-describedby");
+  if(skipRestore)return;
   if(previous.isConnected && previous.getClientRects().length) previous.focus({preventScroll:true});
+  else {
+    const fallback=document.querySelector("#demo-account-actions a[href='/auth/firebase/login']:not([hidden]), #open-sidebar:not([hidden])");
+    if(fallback && fallback.getClientRects().length) fallback.focus({preventScroll:true});
+  }
 });
 window.addEventListener("hashchange",()=>paintPreviewRoute());
 applyOxygenLocale();

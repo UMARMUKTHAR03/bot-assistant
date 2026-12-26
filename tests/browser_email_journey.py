@@ -108,7 +108,11 @@ def run():
                 p.on("pageerror",lambda err:errors.append(str(err)))
                 p.goto(origin+"/")
                 expect(p).to_have_url(origin+"/oxygen-app/")
-                p.locator("#demo-account-actions a[href$='#signup']" if signup_choice else "#demo-account-actions a:visible").first.click()
+                if signup_choice and not p.locator("#demo-account-actions a[href$='#signup']").is_visible():
+                    p.locator("#open-sidebar").click()
+                    p.locator("#mobile-home-signup").click()
+                else:
+                    p.locator("#demo-account-actions a[href$='#signup']" if signup_choice else "#demo-account-actions a:visible").first.click()
                 p.locator("#guest-auth-email").fill(ADDRESS)
                 p.locator('#info form[data-auth-method="email"]').get_by_role("button",name="Continue with email").click()
                 expect(p).to_have_url(origin+"/auth/firebase/login"+("#signup" if signup_choice else ""))

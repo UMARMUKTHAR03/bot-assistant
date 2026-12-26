@@ -406,10 +406,206 @@ body.oxygen-auth:has(#auth-form[data-owned-password]:not([hidden])) .auth-footer
 
 /* Keep meaningful form-control edges readable against both owned auth
    surfaces; decorative separators and distinct disclosure are unchanged. */
-.oxygen-auth {--auth-control-line:light-dark(#85858d,#82828b)}
+.oxygen-auth {--auth-control-line:light-dark(#75757d,#82828b)}
 .oxygen-auth #auth-form .auth-field input:not([type=checkbox]),
 .oxygen-auth #auth-form .provider:not(#apple-login),
 .oxygen-auth #auth-form .auth-unavailable-info button,
 .oxygen-auth #auth-form[data-protected-choices] :is(#apple-unavailable,#phone-unavailable) {
   border-color:var(--auth-control-line);
+}
+
+/* ============================================================================
+   Unified ChatTPG Auth Design System & Shared Card Language
+   - Exact Dark (#212123/#18181a) and Black (#000/#0d0d0e) sync with guest app.
+   - Single slate-teal brand accent (#246368 Light / #7ec7c1 Dark & Black).
+   - Elevated 20px rounded card matching the guest Auth Modal; icons on
+     unavailable Apple/Phone rows; crisp contrast on all links & focus rings.
+   ============================================================================ */
+:root:has(body.oxygen-auth),
+body.oxygen-auth {
+  color-scheme:light;
+  --bg:#ffffff;
+  --ink:#18181b;
+  --secondary:#5d5d63;
+  --muted:#5d5d63;
+  --line:#e5e5e8;
+  --surface:#f9f9fa;
+  --card-bg:#ffffff;
+  --action:#246368;
+  --action-hover:#1c4e52;
+  --action-ink:#ffffff;
+  --accent-text:#1d5459;
+  --auth-control-line:#75757d;
+}
+:root[data-auth-theme="dark"]:has(body.oxygen-auth),
+:root[data-auth-theme="dark"] body.oxygen-auth {
+  color-scheme:dark;
+  --bg:#212123;
+  --ink:#f5f5f6;
+  --secondary:#bcbcc1;
+  --muted:#bcbcc1;
+  --line:#3b3b3e;
+  --surface:#18181a;
+  --card-bg:#18181a;
+  --action:#7ec7c1;
+  --action-hover:#97d5d0;
+  --action-ink:#0d2221;
+  --accent-text:#8cd0ca;
+  --auth-control-line:#82828b;
+}
+:root[data-auth-theme="black"]:has(body.oxygen-auth),
+:root[data-auth-theme="black"] body.oxygen-auth {
+  color-scheme:dark;
+  --bg:#000000;
+  --ink:#f5f5f6;
+  --secondary:#bcbcc1;
+  --muted:#bcbcc1;
+  --line:#303032;
+  --surface:#0d0d0e;
+  --card-bg:#0d0d0e;
+  --action:#7ec7c1;
+  --action-hover:#97d5d0;
+  --action-ink:#0d2221;
+  --accent-text:#8cd0ca;
+  --auth-control-line:#82828b;
+}
+:root[data-auth-theme="system"]:has(body.oxygen-auth) {
+  color-scheme:light;
+}
+body.oxygen-auth {
+  background:var(--bg);
+  color:var(--ink);
+}
+.oxygen-auth .auth-column {
+  width:min(100%,442px);
+  padding:26px 28px 20px;
+  border:1px solid var(--line);
+  border-radius:20px;
+  background:var(--card-bg);
+  overflow:hidden;
+  box-shadow:inset 0 4px 0 var(--action),0 12px 36px light-dark(rgba(0,0,0,.07),rgba(0,0,0,.38));
+}
+body.oxygen-auth:has(#auth-form[data-protected-choices]:not([hidden])) .auth-column,
+body.oxygen-auth:has(#auth-form[data-owned-password]:not([hidden])) .auth-column {
+  width:min(100%,442px);
+  padding:26px 28px 20px;
+}
+@media(max-width:480px) {
+  .oxygen-auth .auth-column,
+  body.oxygen-auth:has(#auth-form[data-protected-choices]:not([hidden])) .auth-column,
+  body.oxygen-auth:has(#auth-form[data-owned-password]:not([hidden])) .auth-column {
+    padding:22px 16px 18px;
+    border-radius:18px;
+  }
+}
+.oxygen-auth :is(button:focus-visible,a:focus-visible,input:focus-visible) {
+  outline:2px solid var(--action);
+  outline-offset:2px;
+}
+.oxygen-auth .auth-project {
+  background:var(--surface);
+  border:1px solid var(--line);
+  border-radius:12px;
+  padding:.55rem .8rem .55rem .9rem;
+  overflow:hidden;
+  box-shadow:inset 3px 0 0 var(--action);
+  color:var(--ink);
+}
+.oxygen-auth #auth-form[data-owned-password] #auth-password-help {
+  background:var(--surface);
+  border:1px solid var(--line);
+  border-radius:10px;
+  padding:.55rem .8rem .55rem .9rem;
+  overflow:hidden;
+  box-shadow:inset 3px 0 0 var(--action);
+  color:var(--ink);
+}
+.oxygen-auth :is(button[type=submit],#qr-approve,#qr-direct-login,#qr-close-tab,#check-verification):hover:not(:disabled) {
+  background:var(--action-hover);
+  opacity:1;
+}
+.oxygen-auth #auth-form .provider:not(#apple-login):not([disabled]):hover {
+  background:light-dark(#e6f2f3,#283b3a);
+}
+.oxygen-auth #auth-form :is(#apple-unavailable,#phone-unavailable),
+.oxygen-auth #auth-form[data-protected-choices] :is(#apple-unavailable,#phone-unavailable) {
+  display:grid;
+  grid-template-columns:20px minmax(0,1fr) auto;
+  align-items:center;
+  gap:10px;
+  width:100%;
+  min-height:52px;
+  padding:.55rem .85rem;
+  border:1px dashed var(--auth-control-line);
+  border-radius:14px;
+  background:transparent;
+  color:var(--muted);
+  text-align:start;
+  font-size:.93rem;
+  font-weight:500;
+}
+.oxygen-auth #auth-form :is(#apple-unavailable,#phone-unavailable) > span:not(.unavailable-note),
+.oxygen-auth #auth-form[data-protected-choices] :is(#apple-unavailable,#phone-unavailable) > span:not(.unavailable-note) {
+  font-size:.93rem;
+  font-weight:500;
+  color:var(--muted);
+  background:none;
+  padding:0;
+  text-align:start;
+  justify-self:start;
+}
+.oxygen-auth #auth-form :is(#apple-unavailable,#phone-unavailable) .unavailable-mark,
+.oxygen-auth #auth-form[data-protected-choices] :is(#apple-unavailable,#phone-unavailable) .unavailable-mark {
+  display:block;
+  width:20px;
+  height:20px;
+  flex:none;
+  color:var(--muted);
+}
+.oxygen-auth #auth-form :is(#apple-unavailable,#phone-unavailable) .unavailable-note,
+.oxygen-auth #auth-form[data-protected-choices] :is(#apple-unavailable,#phone-unavailable) .unavailable-note {
+  font-size:.75rem;
+  font-weight:550;
+  color:var(--muted);
+  padding:2px 6px;
+  border-radius:6px;
+  background:var(--surface);
+  justify-self:end;
+  white-space:nowrap;
+}
+.oxygen-auth #auth-form .auth-links :is(a,button) {
+  color:var(--ink);
+  opacity:1;
+}
+.oxygen-auth #auth-form .auth-links :is(a,button):hover {
+  color:var(--accent-text);
+  opacity:1;
+}
+.oxygen-auth #auth-email {
+  background:var(--bg);
+}
+.oxygen-auth #auth-form[data-owned-password] #auth-email {
+  background:var(--surface);
+}
+.oxygen-auth .auth-return-pill {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  min-height:44px;
+  padding:0 20px;
+  border-radius:999px;
+  background:var(--action);
+  color:var(--action-ink);
+  text-decoration:none;
+  font-weight:600;
+}
+.oxygen-auth .auth-return-pill:hover {
+  background:var(--action-hover);
+}
+/* No-script 404 stays intentionally light (consistent with System=Light and
+   zero-script CSP; no JS or CSP weakening is introduced to read browser theme). */
+.oxygen-auth.oxygen-404 {
+  color-scheme:light;
+  background:var(--bg);
+  color:var(--ink);
 }

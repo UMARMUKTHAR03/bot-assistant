@@ -457,7 +457,7 @@ function pluginDirectory(panel, category) {
         navigation.append(pluginCategoryLink(descriptor.title,slug,"pill"));
       }
     }
-    navigation.append(referenceLink("Browse verified reference names","all"));
+    navigation.append(referenceLink("Reference directory archive","all"));
     panel.append(navigation);
   }
   panel.append(count,results);

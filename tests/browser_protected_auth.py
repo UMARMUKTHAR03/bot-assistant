@@ -47,6 +47,7 @@ def run():
                 # Drive detail, then direct setup or View ChatTPG tool.
                 p.goto(APP);p.locator("#open-sidebar" if w<500 else "#rail-open").click()
                 p.locator("#sidebar a[data-panel=plugins]").click()
+                p.get_by_role("link",name="Reference directory archive",exact=True).click()
                 p.get_by_role("link",name="About reference plugin Google Drive",exact=True).first.click()
                 expect(p.locator(".plugin-detail-article")).to_be_visible()
                 assert p.evaluate("(k)=>sessionStorage.getItem(k)",KEY) is None

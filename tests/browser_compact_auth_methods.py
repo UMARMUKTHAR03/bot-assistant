@@ -82,12 +82,19 @@ def run():
                 assert not nav
             d.get_by_role("button",name="Back",exact=True).click()
             expect(d).to_be_hidden();expect(p).to_have_title("ChatTPG · Guest chat")
-            p.locator("#demo-account-actions a[href$='#signup']").click()
+            if width<=420:
+                p.locator("#open-sidebar").click()
+                expect(p.locator("#mobile-home-signup")).to_be_visible()
+                p.locator("#mobile-home-signup").click()
+            else:
+                p.locator("#demo-account-actions a[href$='#signup']").click()
             expect(p).to_have_title("Create your ChatTPG account")
             expect(d.locator('form[data-auth-method="email"] input')).to_be_visible()
             p.keyboard.press("Escape")
             expect(d).to_be_hidden()
-            expect(p.locator("#demo-account-actions a[href$='#signup']")).to_be_focused()
+            expect(p.locator("#mobile-home-signup" if width<=420 else "#demo-account-actions a[href$='#signup']")).to_be_focused()
+            if width<=420:
+                p.locator("#close-sidebar").click()
             trigger.click()
             method=d.locator('form[data-auth-method="email"]');expect(method).to_be_visible()
             method.locator("input").fill("test@example.test");method.get_by_role("button",name="Continue with email").click();expect(p.get_by_role("heading",name="Secure route fixture")).to_be_visible()

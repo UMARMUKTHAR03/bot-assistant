@@ -159,7 +159,7 @@ function guestSettings(panel) {
   localeStatus.id="guest-interface-status";localeStatus.className="panel-note settings-feedback";
   localeStatus.setAttribute("role","status");
   general.append(resetLocale,localeStatus);
-  const controls = section("guest-settings-data","Data controls","clip");
+  const controls = section("guest-settings-data","Data controls","shield");
   const data = document.createElement("div"), action = textNode("button",uiText("Clear guest chat")), status = document.createElement("p");
   data.className = "settings-note"; action.className = "pill"; action.type = "button";
   status.setAttribute("role","status");
